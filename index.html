@@ -4583,10 +4583,11 @@ function dlqLaunchGoogleMaps(){
 //   · 이름·미납액이 비면 ○○○로 두고 경고 — 고쳐서 보내도록
 //   · 보내는 순서: 본인 번호로 발송(08~21시) → 대응 상세내용에 기록 → 그다음 KCB 조회 (사전고지 증빙)
 var DLQ_KCB_TEL = '02-6933-0099';   /* 대표번호 — 중도퇴실 중요사항 안내와 같은 번호 */
-function dlqKcbNoticeText(nm, amtTxt){
+function dlqKcbNoticeText(nm, amtTxt, guarOf){   /* [v753] guarOf = 연대보증인 문자일 때 계약자 이름 */
   return '[개런티즈] 개인신용정보 조회 사전 안내\n\n'
     + '안녕하세요, 케이알지그룹 주식회사(개런티즈)입니다.\n'
-    + nm + '님께서 당사로부터 임차하신 목적물의 월세 등 ' + amtTxt + '원이 현재까지 납부되지 않았습니다.\n'
+    + (guarOf ? (nm + '님께서 연대보증하신 ' + guarOf + '님 임대차 계약의 월세 등 ' + amtTxt + '원이 현재까지 납부되지 않았습니다.\n')
+              : (nm + '님께서 당사로부터 임차하신 목적물의 월세 등 ' + amtTxt + '원이 현재까지 납부되지 않았습니다.\n'))
     + '이에 채권추심을 목적으로 코리아크레딧뷰로 주식회사(KCB)가 제공하는 신용정보서비스를 통하여 아래와 같이 개인신용정보를 제공받을 예정임을 알려 드립니다.\n\n'
     + '1. 제공받는 항목: 자택정보(주소, 연락처), 회사정보(직장명, 주소, 연락처), 기타 정보(휴대폰번호, 대출, 신용평점)\n'
     + '2. 제공받는 기간: 본 문자 발송 시부터 채무 완제 시점까지\n'
@@ -4600,23 +4601,31 @@ function dlqGenerateKcbNotice(){
   var rows = (window._dlqTableRows||[]).filter(function(r){ return sel.includes(String(r.cno)); });
   if (!rows.length){ alert('선택된 연체자 데이터를 찾을 수 없습니다.'); return; }
   var esc = function(t){ return String(t==null?'':t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); };
-  var cards = rows.map(function(r, i){
-    var nm = String(r.nm==null?'':r.nm).trim(), nmOk = !!nm && nm !== '-'; if (!nmOk) nm = '○○○';
+  var list = [];   /* [v753] 계약자 + 공동전차인·연대보증인 — 사람마다 카드 한 장 */
+  rows.forEach(function(r){
+    var P = (typeof _dlqParties === 'function') ? _dlqParties(r) : { main: '', co: '', coRole: '' };
+    list.push({ r: r, nm: r.nm, role: P.co ? '계약자' : '', guarOf: '' });
+    if (P.co) list.push({ r: r, nm: P.co, role: P.coRole, guarOf: (P.coRole === '연대보증인') ? ((P.main && P.main !== '-') ? P.main : '○○○') : '' });
+  });
+  var cards = list.map(function(it, i){
+    var r = it.r;
+    var nm = String(it.nm==null?'':it.nm).trim(), nmOk = !!nm && nm !== '-'; if (!nmOk) nm = '○○○';
     var amt = parseInt(String(r.amt==null?'':r.amt).replace(/[^0-9-]/g,''), 10), amtOk = !isNaN(amt) && amt > 0;
     var amtTxt = amtOk ? amt.toLocaleString('ko-KR') : '○○○';
     var miss = [nmOk ? '' : '이름', amtOk ? '' : '미납액'].filter(Boolean).join('·');
     var id = 'kcb' + i;
     return '<div class="np">'
       + '<div class="ttl">KCB 사전고지 문자</div>'
-      + '<div class="meta">' + esc(nmOk ? nm : '(이름 없음)') + '님 · 계약번호 ' + esc(String(r.cno)) + (amtOk ? ' · 미납 ' + esc(amtTxt) + '원' : '') + '</div>'
+      + '<div class="meta">' + esc(nmOk ? nm : '(이름 없음)') + '님 · 계약번호 ' + esc(String(r.cno)) + (it.role ? ' · ' + esc(it.role) : '') + (amtOk ? ' · 미납 ' + esc(amtTxt) + '원' : '') + '</div>'
       + (miss ? '<div class="warn">⚠ ' + esc(miss) + '이 비어 있어 ○○○로 두었습니다 — 고쳐서 보내세요</div>' : '')
-      + '<pre class="bd" id="' + id + '">' + esc(dlqKcbNoticeText(nm, amtTxt)) + '</pre>'
+      + '<pre class="bd" id="' + id + '">' + esc(dlqKcbNoticeText(nm, amtTxt, it.guarOf)) + '</pre>'
       + '<div style="text-align:center"><button class="cpy" onclick="cpyTxt(\'' + id + '\',this)">📋 텍스트 복사</button></div>'
       + '</div>';
   }).join('');
   var guide = '<div class="gd"><b>보내는 순서</b> ① 본인 번호로 문자 발송(08~21시) → ② 대응 상세내용에 “KCB 사전고지 문자 발송” 기록 → ③ 그다음 KCB 조회'
-    + '<br><span>직장 정보는 급여 압류 등 법적 절차에만 씁니다 — 직장에 미납 사실을 알리는 연락은 하지 않습니다.</span></div>';
-  var html = '<!DOCTYPE html><html lang="ko"><head><meta charset="UTF-8"><title>KCB 사전고지 문자 (' + rows.length + '건)</title>'
+    + '<br><span>직장 정보는 급여 압류 등 법적 절차에만 씁니다 — 직장에 미납 사실을 알리는 연락은 하지 않습니다.</span>'
+    + (list.length > rows.length ? '<br><span>공동전차인·연대보증인은 카드가 따로 있습니다 — 사람마다 본인 번호로 보내세요.</span>' : '') + '</div>';
+  var html = '<!DOCTYPE html><html lang="ko"><head><meta charset="UTF-8"><title>KCB 사전고지 문자 (' + list.length + '건)</title>'
     +'<style>*{box-sizing:border-box;margin:0;padding:0}body{font-family:"Noto Sans KR","Malgun Gothic",sans-serif;background:#f3f4f6;padding:24px;color:#1f2937}'
     +'.gd{max-width:680px;margin:0 auto 16px;background:#eff6ff;border:1px solid #bfdbfe;border-radius:10px;padding:12px 16px;font-size:13px;line-height:1.7;color:#1e3a8a}.gd span{font-size:12px;color:#475569}'
     +'.np{max-width:680px;margin:0 auto 22px;background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:26px 30px;box-shadow:0 2px 8px rgba(0,0,0,.05)}'
@@ -4967,6 +4976,33 @@ function buildDlqSmsTextHtml(rows, contractDetails) {
 }
 
 // ── 내용증명서 (정식 공문 양식) ─────────────────────────
+/* ▶ [v753] 공동계약 수신인 — 계약관리 C열 '이름'(계약자) + BA열 공동계약자(O열 계약정보: 공동전차인·연대보증인) (관리자 승인 2026-11-30)
+   · 내용증명(민사·민사&형사·문자 발송)·KCB 사전고지를 사람마다 따로 한 부씩 — 같은 내용, 증서번호 뒤 -2
+   · 연대보증인 부는 사실 관계·통지 요지를 연대보증인 기준 문장으로, 형사상 조치는 넣지 않음
+   · 공동계약자 이름 뒤 괄호 관계 표기(예: 홍길동(부))는 이름에서 뺌 */
+function _dlqParties(r){
+  var cno = String((r && r.cno) == null ? '' : r.cno).trim(), v = null;
+  try {
+    var V = (typeof vacancyRawData !== 'undefined' && Array.isArray(vacancyRawData)) ? vacancyRawData : (Array.isArray(window.vacancyRawData) ? window.vacancyRawData : []);
+    v = V.find(function(x){ return String((x && x.no) == null ? '' : x.no).trim() === cno; }) || null;
+  } catch(_){}
+  var main = String((r && r.nm) == null ? '' : r.nm).trim();
+  var co = v ? String(v.coName == null ? '' : v.coName).replace(/\s*[\(（][^)）]*[\)）]\s*$/, '').trim() : '';
+  if (co === '-' || co === main) co = '';
+  var ci = v ? String(v.contractInfo == null ? '' : v.contractInfo) : '';
+  var coRole = co ? (/연대|보증/.test(ci) ? '연대보증인' : (/공동전차/.test(ci) ? '공동전차인' : '')) : '';
+  if (!coRole) co = '';   /* 계약정보가 공동전차인·연대보증인일 때만 (단독계약 등은 전과 같이 계약자 한 사람) */
+  return { main: main, co: co, coRole: coRole };
+}
+function _dlqCertRecipients(r){
+  var P = _dlqParties(r), e = function(t){ return String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); };
+  var cell = P.co ? (e(P.main) + ' · ' + e(P.co) + '(' + P.coRole + ')') : e(P.main);
+  var list = [{ nm: e(P.main), role: '계약자', guar: false, suffix: '', hasCo: !!P.co, partyCell: cell, mainNm: e(P.main),
+                coLine: P.co ? (P.coRole + ' ' + e(P.co) + ' 님에게도 같은 내용으로 통지함') : '' }];
+  if (P.co) list.push({ nm: e(P.co), role: P.coRole, guar: P.coRole === '연대보증인', suffix: '-2', hasCo: true, partyCell: cell, mainNm: e(P.main),
+                        coLine: '계약자 ' + e(P.main) + ' 님에게도 같은 내용으로 통지함' });
+  return list;
+}
 function buildDlqSmsNoticeHtml(rows, contractDetails, options) {
   // [v31] options.includeCriminal === true → 4. 형사상 조치 항목 추가, 번호 자동 조정
   var includeCriminal    = !!(options && options.includeCriminal);
@@ -5048,17 +5084,21 @@ function buildDlqSmsNoticeHtml(rows, contractDetails, options) {
       return _use.getFullYear() + '. ' + (_use.getMonth()+1) + '. ' + _use.getDate();
     })();
 
-    var _safeName = (r.nm || '').replace(/[^a-z0-9\uAC00-\uD7AF]/gi, '');
+    var _rcps = _dlqCertRecipients(r);   /* [v753] 계약자 + 공동전차인·연대보증인 — 사람마다 한 부씩 */
+    _rcps.forEach(function(rc){
+    var _safeName = (rc.nm || '').replace(/[^a-z0-9\uAC00-\uD7AF]/gi, '');
+    var _ref = refNo(cno) + rc.suffix, _crim = includeCriminal && !rc.guar;   /* 연대보증인 부에는 형사상 조치 없음 */
+    var _n납부 = _crim ? '5' : '4', _n결론 = _crim ? '6' : '5';
     pages += '<div class="np" data-name="' + _safeName + '" data-pageseq="1">'
       + '<div class="cm-title">내 용 증 명</div>'
       + '<div class="cm-subtitle">— 본 문서는 「우편법 시행규칙」에 따른 내용증명 우편물입니다 —</div>'
-      + '<div class="cm-meta-row"><div>증서번호: ' + refNo(cno) + '</div><div>작성일자: ' + todayKo + '</div></div>'
+      + '<div class="cm-meta-row"><div>증서번호: ' + _ref + '</div><div>작성일자: ' + todayKo + '</div></div>'
 
       // 수신인
       + '<div class="cm-box"><div class="cm-box-title">수 신 인</div>'
       + '<div class="cm-box-body">'
-      + '<div class="cm-row"><div class="cm-lbl">성    명</div><div class="cm-val cm-val-emp">' + (r.nm||'') + ' 귀하</div></div>'
-      + '<div class="cm-row"><div class="cm-lbl">공동수신</div><div class="cm-val">상기 계약 관련 공동계약자 전원에게 동일한 효력으로 통지함</div></div>'
+      + '<div class="cm-row"><div class="cm-lbl">성    명</div><div class="cm-val cm-val-emp">' + rc.nm + ' 귀하' + (rc.hasCo ? ' <span style="font-size:9.5pt;font-weight:700">(' + rc.role + ')</span>' : '') + '</div></div>'
+      + '<div class="cm-row"><div class="cm-lbl">공동수신</div><div class="cm-val">' + (rc.hasCo ? rc.coLine : '상기 계약 관련 공동계약자 전원에게 동일한 효력으로 통지함') + '</div></div>'
       + (addr ? '<div class="cm-row"><div class="cm-lbl">계약 주소</div><div class="cm-val">' + addr + '</div></div>' : '')
       + '</div></div>'
 
@@ -5077,9 +5117,9 @@ function buildDlqSmsNoticeHtml(rows, contractDetails, options) {
       // 본문 (격식체)
       + '<div class="cm-body">'
       + '<p><strong>1. 인사 말씀</strong><br>&nbsp;&nbsp;&nbsp;&nbsp;귀하의 무궁한 발전을 기원합니다. 본 문서는 위 발신인이 귀하에게 다음과 같은 내용을 통지하기 위하여 작성한 내용증명입니다.</p>'
-      + '<p><strong>2. 사실 관계</strong><br>&nbsp;&nbsp;&nbsp;&nbsp;귀하는 본 발신인과 체결한 임대차 계약에 따라 매월 임대료 및 부수 비용을 지급할 의무를 부담하고 있으나, 현재 다음과 같이 임대료를 장기간 미납하고 있는 사실이 확인되었습니다.</p>'
+      + '<p><strong>2. 사실 관계</strong><br>&nbsp;&nbsp;&nbsp;&nbsp;' + (rc.guar ? ('귀하는 ' + rc.mainNm + ' 님이 본 발신인과 체결한 임대차 계약의 연대보증인으로서 위 계약에 따른 임대료 및 부수 비용을 연대하여 지급할 의무를 부담하고 있으나, 현재 다음과 같이 임대료가 장기간 미납되고 있는 사실이 확인되었습니다.') : '귀하는 본 발신인과 체결한 임대차 계약에 따라 매월 임대료 및 부수 비용을 지급할 의무를 부담하고 있으나, 현재 다음과 같이 임대료를 장기간 미납하고 있는 사실이 확인되었습니다.') + '</p>'
       + '<table class="cm-amt-tbl"><tr><th style="width:30%">계약자</th><th style="width:25%">연체 일수</th><th>미납 금액 (발행일 기준 누적)</th></tr>'
-      + '<tr><td>' + (r.nm||'') + '</td><td class="days">' + (r.days||0) + '일</td><td class="amt">금 ' + fmtKRW(r.amt) + '원 정 (₩' + fmtKRW(r.amt) + ')</td></tr>'
+      + '<tr><td>' + rc.partyCell + '</td><td class="days">' + (r.days||0) + '일</td><td class="amt">금 ' + fmtKRW(r.amt) + '원 정 (₩' + fmtKRW(r.amt) + ')</td></tr>'
       + '</table>'
       // [v446] 위약금 대상자 — 위약금·총합계금액 표 + 청구근거는 표 아래 각주(※)로
       + (_hasPenalty ? (
@@ -5095,10 +5135,10 @@ function buildDlqSmsNoticeHtml(rows, contractDetails, options) {
       + '</div>'  // [v30] 페이지1 .np 닫기
       // [v30] 페이지 2 시작 — [v39] data-name + data-pageseq=2
       + '<div class="np" data-name="' + _safeName + '" data-pageseq="2">'
-      + '<div style="text-align:right;font-size:9pt;color:#374151;margin-bottom:14px;border-bottom:1.5px solid #1f2937;padding-bottom:6px"><b>내용증명서</b> (계속) &nbsp;|&nbsp; 증서번호: ' + refNo(cno) + '</div>'
+      + '<div style="text-align:right;font-size:9pt;color:#374151;margin-bottom:14px;border-bottom:1.5px solid #1f2937;padding-bottom:6px"><b>내용증명서</b> (계속) &nbsp;|&nbsp; 증서번호: ' + _ref + '</div>'
       + '<div class="cm-body">'  // [v30] 페이지2 cm-body 시작
       // [v41] 페이지1에서 옮겨온 '3. 본 통지의 요지'
-      + '<p><strong>3. 본 통지의 요지</strong><br>&nbsp;&nbsp;&nbsp;&nbsp;귀하의 위 미납은 임대차 계약의 중대한 위반에 해당하며, 본 발신인은 이로 인한 손해를 회복하기 위하여 아래와 같이 조치할 예정입니다.</p>'
+      + '<p><strong>3. 본 통지의 요지</strong><br>&nbsp;&nbsp;&nbsp;&nbsp;' + (rc.guar ? '위 미납은 임대차 계약의 중대한 위반에 해당하며, 본 발신인은 연대보증인인 귀하에게도 이로 인한 손해를 회복하기 위하여 아래와 같이 조치할 예정입니다.' : '귀하의 위 미납은 임대차 계약의 중대한 위반에 해당하며, 본 발신인은 이로 인한 손해를 회복하기 위하여 아래와 같이 조치할 예정입니다.') + '</p>'
       + '<ol class="cm-list">'
       + '<li><strong>지급명령(독촉절차) 신청</strong> — 관할 법원에 지급명령을 신청하며, 이의 신청이 없을 경우 즉시 확정됩니다.</li>'
       + '<li><strong>강제집행 절차 개시</strong> — 급여, 예금, 보증금, 유체동산, 부동산 등 귀하의 모든 재산을 대상으로 압류 및 추심합니다.</li>'
@@ -5106,16 +5146,16 @@ function buildDlqSmsNoticeHtml(rows, contractDetails, options) {
       + '<li><strong>소송 비용 일체 부담</strong> — 본 절차로 발생하는 인지대, 송달료, 변호사 비용 등 일체의 비용은 귀하가 부담합니다.</li>'
       + '<li><strong>신용정보 등록</strong> — 한국신용정보원 등에 채무불이행 정보가 등록되어 향후 금융 거래에 제약이 발생할 수 있습니다.</li>'
       + '</ol>'
-      + (includeCriminal ? '<p><strong>4. 형사상 조치</strong><br>&nbsp;&nbsp;&nbsp;&nbsp;또한, 귀하의 행위는 단순한 채무불이행을 넘어서는 형사범죄에 해당합니다.</p>' +
+      + (_crim ? '<p><strong>4. 형사상 조치</strong><br>&nbsp;&nbsp;&nbsp;&nbsp;또한, 귀하의 행위는 단순한 채무불이행을 넘어서는 형사범죄에 해당합니다.</p>' +
           '<ol class="cm-list">' +
           '<li><strong>계약 당시부터 납부를 피하고 임대차 계약을 체결한 점</strong> → 사기죄 (형법 제347조)</li>' +
           '<li><strong>반복적 수신 회피 및 고의적 업무 방해</strong> → 업무방해죄 (형법 제314조)</li>' +
           '<li>이에 따라 당사는 귀하를 상대로 <strong>검찰·경찰에 형사고소를 병행 진행</strong>할 예정임을 분명히 밝힙니다.</li>' +
           '</ol>'
         : '')
-      + '<p><strong>' + num납부 + '. 납부 기한</strong><br>&nbsp;&nbsp;&nbsp;&nbsp;본 문서 도달일로부터 3일 이내, 또는 늦어도 아래 기한까지 미납 금액 전액을 본 발신인의 계좌로 입금하여 주시기 바랍니다.</p>'
+      + '<p><strong>' + _n납부 + '. 납부 기한</strong><br>&nbsp;&nbsp;&nbsp;&nbsp;본 문서 도달일로부터 3일 이내, 또는 늦어도 아래 기한까지 미납 금액 전액을 본 발신인의 계좌로 입금하여 주시기 바랍니다.</p>'
       + '<div class="cm-deadline">최종 납부 기한 <span class="cm-deadline-date">' + dueDateStr + '</span> 까지</div>'
-      + '<p><strong>' + num결론 + '. 결    론</strong><br>&nbsp;&nbsp;&nbsp;&nbsp;본 통지서는 향후 발생할 수 있는 일체의 분쟁 및 소송에 있어 증빙자료로 사용될 것임을 알려드립니다. 귀하의 신속하고 성실한 이행을 촉구합니다.</p>'
+      + '<p><strong>' + _n결론 + '. 결    론</strong><br>&nbsp;&nbsp;&nbsp;&nbsp;본 통지서는 향후 발생할 수 있는 일체의 분쟁 및 소송에 있어 증빙자료로 사용될 것임을 알려드립니다. 귀하의 신속하고 성실한 이행을 촉구합니다.</p>'
       + '</div>'
 
       // 발신일자 (정중앙)
@@ -5131,9 +5171,10 @@ function buildDlqSmsNoticeHtml(rows, contractDetails, options) {
       // 우체국 안내
       + '<div class="cm-postal"><div class="cm-postal-inner">'
       + '<div><b>※ 내용증명 우편 안내</b><br>본 문서는 동일 내용 3부를 작성하여 우체국에 제출, 1부는 우체국 보관, 1부는 발신인 보관, 1부는 수신인에게 등기 발송됩니다.</div>'
-      + '<div style="text-align:right;min-width:140px"><b>증서번호</b><br>' + refNo(cno) + '<br><b>발행일</b><br>' + todayKo + '</div>'
+      + '<div style="text-align:right;min-width:140px"><b>증서번호</b><br>' + _ref + '<br><b>발행일</b><br>' + todayKo + '</div>'
       + '</div></div>'
       + '</div>';
+    });   /* [v753] 수신인별 */
   });
 
   // [v34] 상단 단순 텍스트 prefix
