@@ -1677,6 +1677,11 @@ let srStatusFilter   = '전체';  // 계약상태 필터 현재값
 let currentPeriod    = 'daily';
 // ── 공유 체크리스트 API (Google Apps Script Web App URL) ──
 const CK_API_URL = 'https://script.google.com/macros/s/AKfycby7414_o1bxespzyDZrWwwCo-dpAjxp-nOZWy86MWToIRuX9X2YjFd_KMFI_Y7RGqHVaQ/exec'; // [v218] 통합본 (체크리스트 + KPI 로그 + 미러 동기화)
+/* [v759] CK_API_URL 요청(<script> JSONP)은 모두 쿠키 없이(익명) 보냄 — script.crossOrigin = 'anonymous'
+   · 쿠키가 함께 가면 크롬에 구글 계정이 2개 이상 로그인된 PC에서 구글이 주소를 /u/N/… 로 바꾸며 응답이 오지 않음
+     (데스크탑 크롬에서만 빠른 메모 기록 실패 · 같은 PC 엣지·노트북 크롬은 정상이던 원인)
+   · 웹앱은 '모든 사용자(익명 포함)' 배포 · 응답(302·200)에 CORS 허용(*) → 익명 요청 그대로 동작 (엣지와 같은 조건)
+   · 서버(Apps Script)·시트·요청 항목 변경 없음 · fetch()로 부르는 getDaeung·TSV 자동입력은 원래 쿠키를 보내지 않음 */
 // [v346/v349/v350] 계약서 발행 TSV 자동 입력 API — 운영팀 Apps Script 배포 완료
 // [v350] URL 갱신 — 헤더 중복 대응 + 단독/공동계약 분기 + BE/BF 매핑 정정 적용된 새 배포
 // Apps Script 측은 CFG_DRY_RUN = true 상태 — 실제 시트 변경 0, 안전 검증 단계
@@ -1880,6 +1885,7 @@ function ckLoadShared(onDone) {
     if (onDone) onDone();
   };
   s.onerror = () => { delete window[cb]; if (onDone) onDone(); };
+  s.crossOrigin = 'anonymous';   /* [v759] 쿠키 없이(익명) 요청 — 구글 계정 여러 개 로그인된 크롬에서도 동작 (CK_API_URL 설명 참고) */
   s.src = `${CK_API_URL}?callback=${cb}&_=${Date.now()}`;
   document.head.appendChild(s);
   setTimeout(() => { if (window[cb]) { delete window[cb]; if (onDone) onDone(); } }, 10000);
@@ -1901,6 +1907,7 @@ function ckSyncToSheets(person, period, taskId, done) {
     if (currentView === 'dashboard') renderCkProgress();
   };
   s.onerror = () => { delete window[cb]; };
+  s.crossOrigin = 'anonymous';   /* [v759] 쿠키 없이(익명) 요청 — 구글 계정 여러 개 로그인된 크롬에서도 동작 (CK_API_URL 설명 참고) */
   s.src = `${CK_API_URL}?${params}&callback=${cb}`;
   document.head.appendChild(s);
   setTimeout(() => { if (window[cb]) { delete window[cb]; } }, 10000);
@@ -2893,6 +2900,7 @@ function syncMirrorNow(){
   var url = CK_API_URL + '?action=sync_mirror&callback=' + cb + '&_t=' + Date.now();
   var script = document.createElement('script');
   script.id = 'syncm-jsonp-' + cb;
+  script.crossOrigin = 'anonymous';   /* [v759] 쿠키 없이(익명) 요청 — 구글 계정 여러 개 로그인된 크롬에서도 동작 (CK_API_URL 설명 참고) */
   script.src = url;
   script.onerror = function(){
     cleanup();
@@ -5625,6 +5633,7 @@ function _dlqSiLog(p, done, late){   /* 빠른 메모 입력(okpi_form_submit)�
   tm = setTimeout(function(){ if (fired) return; fired = true; timedOut = true; done('timeout'); }, 25000);
   var q = new URLSearchParams({ action: 'kpi_log', callback: cb, date: p.date, person: p.person, cat1: p.cat1, cat2: p.cat2,
                                 contractNo: p.contractNo, tenant: p.tenant || '', dueDate: '', memo: p.memo, progress: p.progress });
+  sc.crossOrigin = 'anonymous';   /* [v759] 쿠키 없이(익명) 요청 — 구글 계정 여러 개 로그인된 크롬에서도 동작 (CK_API_URL 설명 참고) */
   sc.src = CK_API_URL + '?' + q.toString();
   document.head.appendChild(sc);
 }
@@ -28886,8 +28895,19 @@ function okpi_form_submit(){
     if (btn) { btn.disabled = true; btn.textContent = '저장 중...'; }
 
     var cb = 'okpi_cb_' + Date.now();
+    var _t0 = Date.now(), _late = false, _cnoSent = contractNo;   /* [v759] 걸린 시간 · 15초 뒤 늦게 온 응답 구분 */
+    var _sec = function(){ return (Math.round((Date.now() - _t0) / 100) / 10).toFixed(1); };
     window[cb] = function(resp){
       try {
+        if (_late) {   /* [v759] 15초 뒤 늦게 온 응답 — 그사이 다른 계약을 입력 중일 수 있어 폼은 그대로 두고 결과만 알림 */
+          if (resp && resp.status === 'ok') {
+            okpi_form_toast('✓ 앞서 보낸 기록' + (_cnoSent ? '(계약 ' + _cnoSent + ')' : '') + '이 늦게 저장됐습니다 — 다시 입력하지 마세요', 'success', 10000);
+            setTimeout(function(){ okpi_ensureRefresh(); }, 500);
+          } else {
+            okpi_form_toast('⚠ 앞서 보낸 기록 저장 실패: ' + (resp && resp.message ? resp.message : '응답 오류'), 'error');
+          }
+          return;
+        }
         if (btn) { btn.disabled = false; btn.textContent = '+ 기록'; }
         if (resp && resp.status === 'ok') {
           okpi_form_toast('✓ 시트 입력 완료 (1행 추가)', 'success');
@@ -28921,17 +28941,25 @@ function okpi_form_submit(){
     console.log('[v226] 최종 URL:', CK_API_URL + '?' + params.toString());
     var script = document.createElement('script');
     script.id = 'okpi-jsonp-' + cb;
+    script.crossOrigin = 'anonymous';   /* [v759] 쿠키 없이(익명) 요청 — 구글 계정 여러 개 로그인된 크롬에서도 동작 (CK_API_URL 설명 참고) */
     script.src = CK_API_URL + '?' + params.toString();
     script.onerror = function(){
+      if (_late) return;   /* [v759] 시간 초과 뒤의 실패는 이미 안내함 */
+      try { delete window[cb]; } catch(_){}   /* [v759] 15초 뒤 '응답 시간 초과'가 이 안내를 덮어쓰지 않게 */
       if (btn) { btn.disabled = false; btn.textContent = '+ 기록'; }
-      okpi_form_toast('⚠ 네트워크 오류', 'error');
+      okpi_form_toast('⚠ 전송 실패 (' + _sec() + '초) — 인터넷 연결을 확인하고, 계속되면 크롬 확장 프로그램(광고·보안 차단)을 끄거나 시크릿 창에서 다시 시도하세요', 'error');
     };
     document.head.appendChild(script);
     setTimeout(function(){
-      if (window[cb]) {
+      if (window[cb] && !_late) {
+        _late = true;   /* [v759] 응답은 계속 기다림 — 늦게라도 저장되면 알려 줌(중복 입력 방지) · 2분 뒤 정리 */
         if (btn) { btn.disabled = false; btn.textContent = '+ 기록'; }
-        okpi_form_toast('⚠ 응답 시간 초과', 'error');
-        try { delete window[cb]; } catch(_){}
+        okpi_form_toast('⚠ 응답 시간 초과 (15초) — 저장됐을 수 있으니 대응내역을 확인한 뒤 다시 입력하세요 (늦게 저장되면 이 자리에 표시)', 'error');
+        setTimeout(function(){
+          try { delete window[cb]; } catch(_){}
+          var s2 = document.getElementById('okpi-jsonp-' + cb);
+          if (s2 && s2.parentNode) s2.parentNode.removeChild(s2);
+        }, 120000);
       }
     }, 15000);
   } catch(e) {
@@ -29010,14 +29038,15 @@ async function okpi_ensureRefresh(){
 }
 
 // 토스트
-function okpi_form_toast(msg, kind){
+function okpi_form_toast(msg, kind, ms){
   try {
     var t = document.getElementById('okpiF_toast');
     if (!t) return;
     t.textContent = msg;
     t.className = 'okpi-toast ' + (kind || 'info');
     t.style.display = 'block';
-    setTimeout(function(){ if (t) t.style.display = 'none'; }, 3000);
+    var seq = window._okpiToastSeq = (window._okpiToastSeq || 0) + 1;   /* [v759] 뒤에 뜬 안내가 앞 안내의 타이머에 일찍 가려지지 않게 */
+    setTimeout(function(){ if (t && window._okpiToastSeq === seq) t.style.display = 'none'; }, ms || (kind === 'error' ? 10000 : 3000));   /* [v759] 오류 안내는 10초 */
   } catch(_){}
 }
 
