@@ -5317,7 +5317,7 @@ function downloadDlqLegalExcel(){
     return {
       '계약번호':cno, '그룹':r.group||'-', '계약정보':r.info||'-',
       '연체일수':r.days||0, '계약상태':r.contractStatus||'계약중', '공실상태':r.vacancyStatus||'-',
-      '임(전)차인':r.nm||'-', '연락처':r.tel||'-', '연체금액':r.amt||0, '위약금':_dlqPenalty(cno)||0, '점수':_dlqScore(cno)||'',
+      '임(전)차인':r.nm||'-', '생년월일':_dlqBirth(cno), '연락처':r.tel||'-', '연체금액':r.amt||0, '위약금':_dlqPenalty(cno)||0, '점수':_dlqScore(cno)||'', 'KCB ID':_dlqKcbId(cno),   /* [v756] 생년월일·KCB ID — 글자로 저장 */
       '내용증명':dt(_dlqLegalFirst(cno,mNae)), '지급명령':dt(_dlqLegalFirst(cno,mJi)),   /* [v608] 최초 일자 */
       '보정명령':dt(_dlqLegalLatest(cno,mBo)),
       '도달':dt(_dlqLegalLatest(cno,mDo)), '확정':dt(_dlqLegalLatest(cno,mHw)),   /* [v600·v603] 절차 순 */
@@ -5327,7 +5327,7 @@ function downloadDlqLegalExcel(){
     };
   });
   var ws = XLSX.utils.json_to_sheet(data);
-  ws['!cols']=[{wch:9},{wch:8},{wch:11},{wch:8},{wch:9},{wch:13},{wch:14},{wch:12},{wch:12},{wch:12},{wch:10},{wch:10},{wch:10},{wch:10},{wch:10},{wch:10},{wch:8},{wch:40}];   /* [v600] 도달·확정 · [v607] 도달일수 */
+  ws['!cols']=[{wch:9},{wch:8},{wch:11},{wch:8},{wch:9},{wch:13},{wch:14},{wch:11},{wch:12},{wch:12},{wch:12},{wch:10},{wch:14},{wch:10},{wch:10},{wch:10},{wch:10},{wch:10},{wch:10},{wch:8},{wch:40}];   /* [v600] 도달·확정 · [v607] 도달일수 · [v756] 생년월일·KCB ID + 보정명령 추가 후 한 칸씩 밀린 너비 바로잡음 (21열) */
   var wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, '법무진척');
   var today=(function(){var t=new Date();return t.getFullYear()+String(t.getMonth()+1).padStart(2,'0')+String(t.getDate()).padStart(2,'0');})();
@@ -6061,7 +6061,7 @@ function _kcbScore(c){
     if(!rs.length) return null;
     rs.sort(function(a,b){ return (b._idx||0)-(a._idx||0); });
     for(var i=0;i<rs.length;i++){
-      var txt = String(rs[i].content||'');
+      var txt = _kcbIdMask(rs[i].content);   /* [v756] KCB ID 숫자는 점수로 읽지 않음 */
       var m = txt.match(/(\d{3})(?!\d)\s*KCB/i) || txt.match(/KCB\s*(?:ID|조회|점수?)?\s*(\d{3})(?!\d)/i);
       if(m) return m[1];
     }
@@ -11063,7 +11063,7 @@ function _dlqGradeOf(r){
   /* ⑤ KCB — 낮을수록 감점 (점수 열과 같은 'KCB ###' 기록) */
   var kcb = null;
   for (var i = 0; i < recs.length && kcb == null; i++) {
-    var tx = String(recs[i].content || ''); if (!/KCB/i.test(tx)) continue;
+    var tx = _kcbIdMask(recs[i].content); if (!/KCB/i.test(tx)) continue;   /* [v756] KCB ID 숫자는 점수로 읽지 않음 */
     var m = tx.match(/(\d{3})(?!\d)\s*KCB/i) || tx.match(/KCB\s*(?:ID|조회|점수?)?\s*(\d{3})(?!\d)/i);
     if (m) kcb = +m[1];
   }
@@ -11566,7 +11566,7 @@ function dlqRenderTableRows() {
                 if (!rows.length) return '<span style="color:#D1D5DB">-</span>';
                 rows.sort(function(a,b){ return (b._idx||0) - (a._idx||0); });
                 for (var i = 0; i < rows.length; i++) {
-                  var c = String(rows[i].content || '');
+                  var c = _kcbIdMask(rows[i].content);   /* [v756] KCB ID 숫자는 점수로 읽지 않음 */
                   var m = c.match(/(\d{3})(?!\d)\s*KCB/i) || c.match(/KCB\s*(?:ID|조회|점수?)?\s*(\d{3})(?!\d)/i);
                   if (m) return '<span style="color:#DC2626">' + m[1] + '</span>';
                 }
@@ -12665,8 +12665,58 @@ function _dlqScore(cno){
   var rs=daeungRawData.filter(function(d){ return d && String(d.no||'').trim()===String(cno).trim() && /KCB/i.test(d.content||''); });
   if(!rs.length)return null;
   rs.sort(function(a,b){return (b._idx||0)-(a._idx||0);});
-  for(var i=0;i<rs.length;i++){ var c=String(rs[i].content||''); var m=c.match(/(\d{3})(?!\d)\s*KCB/i)||c.match(/KCB\s*(?:ID|조회|점수?)?\s*(\d{3})(?!\d)/i); if(m)return m[1]; }
+  for(var i=0;i<rs.length;i++){ var c=_kcbIdMask(rs[i].content); var m=c.match(/(\d{3})(?!\d)\s*KCB/i)||c.match(/KCB\s*(?:ID|조회|점수?)?\s*(\d{3})(?!\d)/i); if(m)return m[1]; }   /* [v756] KCB ID 숫자는 점수로 읽지 않음 */
   return null;
+}
+/* [v756] KCB ID — 대응 상세내용 'KCB 579 KCBID 169072032608' → 169072032608
+   · 'KCBID'·'KCB ID'·'KCB-ID' 뒤 6자리 이상 숫자 · 계약별 가장 최근 기록(한 기록에 여러 명이면 첫 번째 = 점수와 같은 사람) · 없으면 빈칸
+   · _kcbIdMask: 점수(3자리)를 읽을 때 KCB ID 숫자는 '#'으로 가림 — 'KCBID … KCB 579'처럼 순서가 바뀌어도 ID 끝 3자리를 점수로 읽지 않음 */
+function _kcbIdMask(t){ return String(t==null?'':t).replace(/(KCB\s*-?\s*ID\s*[:：.]?\s*)\d{6,}/gi, '$1#'); }
+function _dlqKcbId(cno){
+  try{
+    if(!Array.isArray(daeungRawData))return '';
+    var k=String(cno==null?'':cno).trim(); if(!k)return '';
+    var rs=daeungRawData.filter(function(d){ return d && String(d.no||'').trim()===k && /KCB\s*-?\s*ID/i.test(d.content||''); });
+    rs.sort(function(a,b){return (b._idx||0)-(a._idx||0);});
+    for(var i=0;i<rs.length;i++){ var m=String(rs[i].content||'').match(/KCB\s*-?\s*ID\s*[:：.]?\s*(\d{6,})/i); if(m)return m[1]; }
+    return '';
+  }catch(_){ return ''; }
+}
+/* [v756] 생년월일 — 계약관리 AW열(주민번호 · 계약자1 = C열 임(전)차인) → 'YYYY.MM.DD'
+   · 주민번호형: 앞 6자리 + 뒤 첫 자리(1·2·5·6 = 1900년대 · 3·4·7·8 = 2000년대) · 뒷자리 없음·****** 가림도 읽음
+   · 숫자 12자리(시트가 숫자로 바꾸며 맨 앞 0이 빠진 2000년대생)는 0을 붙여서도 읽어 보고 한 가지로만 맞을 때만
+   · 날짜형(1985.03.12 · 19850312 등)도 읽음
+   · 사업자번호·전화번호(숫자 10~11자리)·없는 날짜·나이 15~100세 밖 → 빈칸 (틀린 값보다 빈칸) */
+function _dlqBirthOf(raw){
+  try{
+    var s=String(raw==null?'':raw).trim().replace(/^[\s:：]+/,'');
+    if(!s)return '';
+    var cy=new Date().getFullYear();
+    var mk=function(y,mo,d){ var t=new Date(y,mo-1,d); if(isNaN(t)||t.getFullYear()!==y||t.getMonth()!==mo-1||t.getDate()!==d)return ''; var age=cy-y; if(age<15||age>100)return ''; return y+'.'+('0'+mo).slice(-2)+'.'+('0'+d).slice(-2); };
+    var rrn=function(t){
+      var m=t.match(/^(\d{2})(\d{2})(\d{2})(?:[\s\-_]*(\d)[\d*\s]*)?$/); if(!m)return '';
+      var yy=+m[1], mo=+m[2], dd=+m[3], g=m[4]||'';
+      if(/[1256]/.test(g))return mk(1900+yy,mo,dd);
+      if(/[3478]/.test(g))return mk(2000+yy,mo,dd);
+      return mk(2000+yy,mo,dd)||mk(1900+yy,mo,dd);   /* 뒷자리 없음(·0·9) → 나이가 15~100세가 되는 쪽 */
+    };
+    var m=s.match(/^((?:19|20)\d{2})\s*[.\-\/년]\s*(\d{1,2})\s*[.\-\/월]\s*(\d{1,2})\s*일?\.?$/)||s.match(/^((?:19|20)\d{2})(\d{2})(\d{2})$/);
+    if(m)return mk(+m[1],+m[2],+m[3]);
+    if(/^\d{10,11}$/.test(s))return '';   /* 숫자 10~11자리 = 전화번호와 구분 안 됨 */
+    if(/^\d{12}$/.test(s)){
+      var a=/[3478]/.test(s.charAt(5))?mk(2000+(+s.charAt(0)),+s.slice(1,3),+s.slice(3,5)):'', b=rrn(s);
+      return (a&&b&&a!==b)?'':(a||b);
+    }
+    return rrn(s);
+  }catch(_){ return ''; }
+}
+function _dlqBirth(cno){
+  try{
+    if(!Array.isArray(vacancyRawData))return '';
+    var k=String(cno==null?'':cno).trim(); if(!k)return '';
+    var vr=vacancyRawData.find(function(v){ return String(v.no||'').trim()===k; });
+    return vr?_dlqBirthOf(vr.tenantRrn):'';
+  }catch(_){ return ''; }
 }
 function _dlqDt(s){ var m=String(s||'').match(/(\d{4})\D+(\d{1,2})\D+(\d{1,2})/); return m?(m[1].slice(2)+'.'+('0'+m[2]).slice(-2)+'.'+('0'+m[3]).slice(-2)):''; }
 function _dlqPenalty(cno){
