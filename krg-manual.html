@@ -1285,13 +1285,22 @@ details.sop[open]{box-shadow:0 2px 12px rgba(20,20,20,.06)}
 .hfilter select{font:inherit;font-size:12px;padding:6px 9px;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
 .hfilter .cnt{font-family:var(--mono);font-size:11px;color:var(--sub);margin-left:auto}
 .empty-row td{color:var(--sub);font-size:13px;text-align:center;padding:22px}
+.h-act{white-space:nowrap;text-align:right}
+.h-btn{font:inherit;font-size:11.5px;font-weight:700;padding:4px 9px;border:1px solid var(--line);border-radius:7px;background:var(--panel);color:var(--sub);cursor:pointer;margin-left:4px}
+.h-btn:hover{border-color:var(--blue-border);color:var(--navy);background:var(--blue-soft)}
+.h-btn.ok{background:var(--navy);border-color:var(--navy);color:#fff}
+.h-btn.del:hover{border-color:#eec5c0;color:#c0392b;background:#fdf3f2}
+.h-btn.del.arm{background:#c0392b;border-color:#c0392b;color:#fff}
+.h-in{font:inherit;font-size:12.5px;padding:6px 8px;border:1px solid var(--blue-border);border-radius:7px;background:#fff;width:100%;min-width:70px;box-sizing:border-box}
+textarea.h-in{min-width:240px;resize:vertical}
+tr.h-edit td{background:var(--blue-soft)!important;vertical-align:top}
 @media(max-width:860px){.hform{grid-template-columns:1fr 1fr}}
 </style>
 <section id="history"><div class="wrap">
   <div class="sec-eyebrow">— LOG</div>
   <h2>수정이력관리</h2>
   <p class="sec-desc">프로세스별 변경·결재 이력을 기록합니다. 일자 · 작성자 · 결재자 · 구분 · 변경사항을 입력하면 아래 테이블에 누적됩니다.
-  기본 이력 61건은 노션 인수인계 메뉴얼(계약관리 · 갱신계약 · 퇴실)의 수정이력을 옮긴 것입니다(2026-12-01 이관). <b>폼으로 새로 추가한 이력은 이 정적 페이지에서 세션 내에서만 유지</b>되며, 영구 저장은 Excel 업로드/CSV 관리 방식과 연동합니다.</p>
+  기본 이력 61건은 노션 인수인계 메뉴얼(계약관리 · 갱신계약 · 퇴실)의 수정이력을 옮긴 것입니다(2026-12-01 이관). 각 행의 <b>수정 · 삭제</b> 버튼과 위 폼의 <b>추가</b>는 <b>지금 쓰는 브라우저에만 저장</b>됩니다(다른 사람 화면에는 보이지 않음). 팀 전체에 반영하려면 CSV로 내보내 전달해 주세요.</p>
 
   <div class="hform">
     <input type="date" id="h-date" aria-label="일자">
@@ -1313,6 +1322,7 @@ details.sop[open]{box-shadow:0 2px 12px rgba(20,20,20,.06)}
       <option>05 갱신관리</option><option>06 중도퇴실관리</option><option>07 퇴실관리</option><option>08 정산관리</option><option>전체 (공통사항)</option>
     </select>
     <span class="cnt" id="h-count">0건</span>
+    <a class="linkbtn" href="#" id="h-reset" title="이 브라우저에 저장된 수정·삭제·추가를 지우고 기본 이력으로 되돌립니다">기본 이력으로 되돌리기 ↺</a>
     <a class="linkbtn" href="#" id="h-csv">CSV 내보내기 ↓</a>
   </div>
 
@@ -1320,9 +1330,9 @@ details.sop[open]{box-shadow:0 2px 12px rgba(20,20,20,.06)}
     background:var(--amber-soft);border:1px solid var(--amber-border);color:var(--amber)"></div>
 
   <div class="tbl-wrap"><table id="h-table">
-    <thead><tr><th>일자</th><th>작성자</th><th>결재자</th><th>구분</th><th>영역</th><th>변경사항</th></tr></thead>
+    <thead><tr><th>일자</th><th>작성자</th><th>결재자</th><th>구분</th><th>영역</th><th>변경사항</th><th>관리</th></tr></thead>
     <tbody id="h-tbody">
-      <tr class="empty-row"><td colspan="6">아직 이력이 없습니다. 위 폼에서 첫 이력을 추가해 주세요.</td></tr>
+      <tr class="empty-row"><td colspan="7">아직 이력이 없습니다. 위 폼에서 첫 이력을 추가해 주세요.</td></tr>
     </tbody>
   </table></div>
 </div></section>
@@ -1395,6 +1405,19 @@ details.sop[open]{box-shadow:0 2px 12px rgba(20,20,20,.06)}
     {"date": "2024-02-01", "author": "강휘수", "approver": "", "type": "공통", "area": "05 갱신관리", "desc": "수정 전: 갱신 내용 KRG 입력 → 수정 후: 갱신 내용 홈버튼 입력 대행"},
     {"date": "2024-01-30", "author": "강휘수", "approver": "", "type": "공통", "area": "05 갱신관리", "desc": "갱신 심사"},
     {"date": "2024-01-27", "author": "강휘수", "approver": "", "type": "공통", "area": "05 갱신관리", "desc": "메뉴얼 작성"}];
+  /* 수정·삭제·추가 내용은 이 브라우저(localStorage)에 저장된다. 기본 이력이 늘어나면 새 항목만 합친다. */
+  var SEED=rows.map(function(r){return {date:r.date,author:r.author,approver:r.approver,type:r.type,area:r.area,desc:r.desc}});
+  var LSK='krg_hist_v1', editing=null, delArm=null;
+  function keyOf(r){return r.date+'|'+r.area+'|'+r.desc}
+  (function(){try{var sv=JSON.parse(localStorage.getItem(LSK)||'null');
+    if(sv&&Array.isArray(sv.rows)){var known={};(sv.seedKeys||[]).forEach(function(k){known[k]=1});
+      rows=sv.rows;SEED.forEach(function(r){if(!known[keyOf(r)])rows.push(r)});}}catch(e){}})();
+  function persist(){try{localStorage.setItem(LSK,JSON.stringify({rows:rows,seedKeys:SEED.map(keyOf)}))}catch(e){showMsg('⚠ 이 브라우저에서는 저장이 차단되어 새로고침하면 사라집니다.')}}
+  var TYPES=['공통','상업용','주거용'];
+  var AREAS=['01 심사관리','02 계약관리','03 입주관리','04 수납/연체관리','05 갱신관리','06 중도퇴실관리','07 퇴실관리','08 정산관리','전체 (공통사항)'];
+  function mk(tag,cls,txt){var e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e}
+  function sel(opts,val){var e=mk('select','h-in');opts.forEach(function(o){var x=mk('option',null,o);if(o===val)x.selected=true;e.appendChild(x)});
+    if(opts.indexOf(val)<0&&val){var x=mk('option',null,val);x.selected=true;e.appendChild(x)}return e}
   var tbody=document.getElementById('h-tbody');
   var msg=document.getElementById('h-msg');
   function g(id){return document.getElementById(id)}
@@ -1412,15 +1435,40 @@ details.sop[open]{box-shadow:0 2px 12px rgba(20,20,20,.06)}
     while(tbody.firstChild) tbody.removeChild(tbody.firstChild);
     if(!list.length){
       var tr=document.createElement('tr');tr.className='empty-row';
-      var td=document.createElement('td');td.colSpan=6;
+      var td=document.createElement('td');td.colSpan=7;
       td.textContent=rows.length?'필터에 해당하는 이력이 없습니다.':'아직 이력이 없습니다. 위 폼에서 첫 이력을 추가해 주세요.';
       tr.appendChild(td);tbody.appendChild(tr);
     }else{
       list.forEach(function(r){
-        var tr=document.createElement('tr');
-        [r.date,r.author,r.approver,r.type,r.area,r.desc].forEach(function(v){
-          var td=document.createElement('td');td.textContent=v;tr.appendChild(td)});
-        tbody.appendChild(tr);
+        var tr=document.createElement('tr'), td, act=mk('td','h-act');
+        if(editing===r){
+          tr.className='h-edit';
+          var iD=mk('input','h-in');iD.type='text';iD.value=r.date;iD.placeholder='YYYY-MM-DD';
+          var iA=mk('input','h-in');iA.type='text';iA.value=r.author;
+          var iP=mk('input','h-in');iP.type='text';iP.value=r.approver;
+          var iT=sel(TYPES,r.type), iR=sel(AREAS,r.area);
+          var iX=mk('textarea','h-in');iX.rows=2;iX.value=r.desc;
+          [iD,iA,iP,iT,iR,iX].forEach(function(el){td=mk('td');td.appendChild(el);tr.appendChild(td)});
+          var bS=mk('button','h-btn ok','저장'), bC=mk('button','h-btn','취소');
+          bS.type=bC.type='button';
+          bS.addEventListener('click',function(){
+            if(!iD.value.trim()||!iA.value.trim()||!iX.value.trim()){showMsg('⚠ 필수 입력: 일자, 작성자, 변경사항');return}
+            r.date=iD.value.trim();r.author=iA.value.trim();r.approver=iP.value.trim();r.type=iT.value;r.area=iR.value;r.desc=iX.value.trim();
+            editing=null;persist();render();showMsg('✓ 수정되었습니다.')});
+          bC.addEventListener('click',function(){editing=null;render()});
+          act.appendChild(bS);act.appendChild(bC);
+        }else{
+          [r.date,r.author,r.approver,r.type,r.area,r.desc].forEach(function(v){td=mk('td',null,v);tr.appendChild(td)});
+          var bE=mk('button','h-btn','수정'), bD=mk('button','h-btn del',delArm===r?'삭제 확인':'삭제');
+          bE.type=bD.type='button';
+          bE.addEventListener('click',function(){editing=r;delArm=null;render()});
+          bD.addEventListener('click',function(){
+            if(delArm!==r){delArm=r;render();return}
+            rows.splice(rows.indexOf(r),1);delArm=null;persist();render();showMsg('✓ 삭제되었습니다. (총 '+rows.length+'건)')});
+          if(delArm===r)bD.className='h-btn del arm';
+          act.appendChild(bE);act.appendChild(bD);
+        }
+        tr.appendChild(act);tbody.appendChild(tr);
       });
     }
     g('h-count').textContent=list.length+'건';
@@ -1434,7 +1482,7 @@ details.sop[open]{box-shadow:0 2px 12px rgba(20,20,20,.06)}
     if(!r.author)missing.push('작성자');
     if(!r.desc)missing.push('변경사항');
     if(missing.length){showMsg('⚠ 필수 입력: '+missing.join(', '));return}
-    rows.unshift(r);
+    rows.unshift(r);persist();
     g('h-author').value='';g('h-approver').value='';g('h-desc').value='';
     render();
     showMsg('✓ 이력이 추가되었습니다. (총 '+rows.length+'건)');
@@ -1442,6 +1490,15 @@ details.sop[open]{box-shadow:0 2px 12px rgba(20,20,20,.06)}
   g('f-type').addEventListener('change',render);
   g('f-area').addEventListener('change',render);
   render();
+  var resetArm=false;
+  g('h-reset').addEventListener('click',function(e){
+    e.preventDefault();
+    if(!resetArm){resetArm=true;this.textContent='한 번 더 누르면 되돌립니다 ↺';var me=this;setTimeout(function(){resetArm=false;me.textContent='기본 이력으로 되돌리기 ↺'},4000);return}
+    resetArm=false;this.textContent='기본 이력으로 되돌리기 ↺';
+    try{localStorage.removeItem(LSK)}catch(err){}
+    rows=SEED.map(function(r){return {date:r.date,author:r.author,approver:r.approver,type:r.type,area:r.area,desc:r.desc}});
+    editing=null;delArm=null;render();showMsg('✓ 기본 이력 '+rows.length+'건으로 되돌렸습니다.');
+  });
   g('h-csv').addEventListener('click',function(e){
     e.preventDefault();
     if(!rows.length){showMsg('⚠ 내보낼 이력이 없습니다.');return}
