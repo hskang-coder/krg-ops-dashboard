@@ -1292,6 +1292,23 @@ body { font-family: 'Apple SD Gothic Neo','Noto Sans KR',sans-serif; background:
 @keyframes gpCgL{from{opacity:0;transform:translateX(-14px)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){.gp-cg-slide.on{animation:none}}
 .gp-ft{text-align:right;margin-top:10px}.gp-ft button{background:#1f2937;color:#fff;border:none;border-radius:6px;padding:6px 14px;font-size:12px;font-weight:700;cursor:pointer}
+/* [v758] 📥 점수등록 팝업 */
+.si-card{width:min(900px,96vw)}
+.si-fix{display:flex;flex-wrap:wrap;gap:4px 12px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:7px 10px;font-size:11.5px;color:#334155;margin-bottom:10px}
+.si-fix b{color:#64748b;font-weight:600;margin-right:4px}
+.si-cnt{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+.si-cnt span{border-radius:999px;padding:2px 9px;font-size:11.5px;font-weight:700;background:#f1f5f9;color:#475569}
+.si-cnt span.add{background:#dcfce7;color:#166534}.si-cnt span.chk{background:#fef3c7;color:#92400e}
+.si-tbl td.n{color:#94a3b8;width:30px;text-align:right}.si-tbl td.mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11.5px}.si-tbl td.si-why{color:#b45309;font-weight:600}
+.si-tbl td.si-memo{font-size:11.5px;line-height:1.5;word-break:break-all;color:#111827}
+.si-chip{display:inline-block;background:#ecfeff;color:#0e7490;border:1px solid #a5f3fc;border-radius:5px;padding:0 5px;margin:1px 3px 1px 0;font-size:10.5px;font-weight:700;white-space:nowrap}
+.si-st{white-space:nowrap;font-weight:700}.si-st.wait{color:#94a3b8}.si-st.run{color:#1d4ed8}.si-st.ok{color:#047857}.si-st.err{color:#b91c1c}.si-st.timeout{color:#b45309}
+.si-prog{height:6px;background:#e2e8f0;border-radius:99px;overflow:hidden;margin:10px 0 4px}.si-prog i{display:block;height:100%;width:0;background:#0e7490;transition:width .2s}
+.si-msg{font-size:12px;font-weight:700;color:#334155;min-height:16px}
+.si-ft{display:flex;justify-content:flex-end;gap:8px;margin-top:12px}
+.si-ft button{border:none;border-radius:6px;padding:7px 14px;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit}
+.si-ft .si-go{background:#0e7490;color:#fff}.si-ft .si-go:disabled{background:#94a3b8;cursor:default}
+.si-ft .si-cancel{background:#e2e8f0;color:#334155}.si-ft .si-cancel:disabled{color:#94a3b8;cursor:default}
 
 </style>
 <!-- v1776817031 -->
@@ -5314,10 +5331,12 @@ function downloadDlqLegalExcel(){
   var data = rows.map(function(r){
     var cno=String(r.cno||'').trim();
     var prog=_dlqLegalLatest(cno,mAll);
+    var K=_kcbOf(cno);   /* [v758] 사람별 KCB · 공동계약자 */
     return {
       '계약번호':cno, '그룹':r.group||'-', '계약정보':r.info||'-',
       '연체일수':r.days||0, '계약상태':r.contractStatus||'계약중', '공실상태':r.vacancyStatus||'-',
-      '임(전)차인':r.nm||'-', '생년월일':_dlqBirth(cno), '연락처':r.tel||'-', '연체금액':r.amt||0, '위약금':_dlqPenalty(cno)||0, '점수':_dlqScore(cno)||'', 'KCB ID':_dlqKcbId(cno),   /* [v756] 생년월일·KCB ID — 글자로 저장 */
+      '임(전)차인':r.nm||'-', '생년월일':_dlqBirth(cno), '공동계약자':K.coRaw, '생년월일(공동계약자)':K.coBirth, '연락처':r.tel||'-', '연체금액':r.amt||0, '위약금':_dlqPenalty(cno)||0,
+      '점수':K.ms, '점수(공동계약자)':K.cs, 'KCB ID':K.mi, 'KCB ID(공동계약자)':K.ci,   /* [v756] 생년월일·KCB ID — 글자로 저장 · [v758] 공동계약자(계약관리 BA·BC열) · 점수·KCB ID는 사람별 가장 최근 값 */
       '내용증명':dt(_dlqLegalFirst(cno,mNae)), '지급명령':dt(_dlqLegalFirst(cno,mJi)),   /* [v608] 최초 일자 */
       '보정명령':dt(_dlqLegalLatest(cno,mBo)),
       '도달':dt(_dlqLegalLatest(cno,mDo)), '확정':dt(_dlqLegalLatest(cno,mHw)),   /* [v600·v603] 절차 순 */
@@ -5327,7 +5346,7 @@ function downloadDlqLegalExcel(){
     };
   });
   var ws = XLSX.utils.json_to_sheet(data);
-  ws['!cols']=[{wch:9},{wch:8},{wch:11},{wch:8},{wch:9},{wch:13},{wch:14},{wch:11},{wch:12},{wch:12},{wch:12},{wch:10},{wch:14},{wch:10},{wch:10},{wch:10},{wch:10},{wch:10},{wch:10},{wch:8},{wch:40}];   /* [v600] 도달·확정 · [v607] 도달일수 · [v756] 생년월일·KCB ID + 보정명령 추가 후 한 칸씩 밀린 너비 바로잡음 (21열) */
+  ws['!cols']=[{wch:9},{wch:8},{wch:11},{wch:8},{wch:9},{wch:13},{wch:14},{wch:11},{wch:12},{wch:18},{wch:12},{wch:12},{wch:12},{wch:10},{wch:15},{wch:14},{wch:18},{wch:10},{wch:10},{wch:10},{wch:10},{wch:10},{wch:10},{wch:8},{wch:40}];   /* [v758] 25열 */   /* [v600] 도달·확정 · [v607] 도달일수 · [v756] 생년월일·KCB ID + 보정명령 추가 후 한 칸씩 밀린 너비 바로잡음 (21열) */
   var wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, '법무진척');
   var today=(function(){var t=new Date();return t.getFullYear()+String(t.getMonth()+1).padStart(2,'0')+String(t.getDate()).padStart(2,'0');})();
@@ -5381,7 +5400,7 @@ function downloadDlqExcel() {
       return arr.length?arr.join(', '):'-';
     } catch(_) { return '-'; }
   };
-  const data = filtered.map(r => ({
+  const data = filtered.map(r => { const K = _kcbOf(r.cno); return ({   /* [v758] 사람별 KCB · 공동계약자 */
     '계약번호':r.cno,
     '대응등급':_dlqGradeLetter(r),   /* [v741] 구 '대응패턴'(계약관리 등급 S~F 표기) → 대응등급 A~D · [v754] A·B·C·D·F */
     '연체외주':_outsourceStr(r.cno),
@@ -5393,23 +5412,269 @@ function downloadDlqExcel() {
     '공실상태':r.vacancyStatus||'-',
     '임(전)차인':r.nm||'-',
     '생년월일':_dlqBirth(r.cno),   /* [v757] 계약관리 AW열 주민번호 → YYYY.MM.DD (확실하지 않으면 빈칸) — 법무진척 엑셀과 같은 규칙 */
+    '공동계약자':K.coRaw, '생년월일(공동계약자)':K.coBirth,   /* [v758] 계약관리 BA열 · BC열 */
     '연락처':r.tel||'-',
     '연체금액':r.amt||0,
     '위약금':_dlqPenalty(r.cno)||0,
     '대응일':r.actionDateStr||'-',
     '종료/퇴실일':(function(){ var x=_dlqEndExit(r.cno, r.contractStatus); return x?(x.kind+(x.fallback?'?':'')+' '+x.str+(x.kind==='퇴실'?(' ('+(x.recent?'3개월이내':'3개월초과')+(x.ago?' · '+x.ago:'')+')'):'')):'-'; })(),   /* [v648] 계약중=만기(계약종료일) · 종료=퇴실일 · [v649] 퇴실 3개월이내/초과 표기 */
     '입금예정일':r.dateStr||'-',
-    '점수':_dlqScore(r.cno)||'',
-    'KCB ID':_dlqKcbId(r.cno),   /* [v757] 'KCB 579 KCBID 169072032608' → 169072032608 (글자로 저장) */
+    '점수':K.ms, '점수(공동계약자)':K.cs,   /* [v758] 사람별 가장 최근 점수 */
+    'KCB ID':K.mi, 'KCB ID(공동계약자)':K.ci,   /* [v757] 'KCB 579 KCBID 169072032608' → 169072032608 (글자로 저장) · [v758] 공동계약자 */
     '법적진행':_legalStr(r.cno),
     '최근 대응 내용':r.content||'-'
-  }));
+  }); });
   const ws = XLSX.utils.json_to_sheet(data);
-  ws['!cols'] = [{wch:10},{wch:8},{wch:9},{wch:8},{wch:16},{wch:8},{wch:8},{wch:12},{wch:12},{wch:12},{wch:11},{wch:13},{wch:12},{wch:12},{wch:11},{wch:26},{wch:11},{wch:6},{wch:14},{wch:14},{wch:40}];   /* [v648] 종료/퇴실일 열 추가 · [v649] 3개월 구분 표기만큼 폭 확대 · [v757] 생년월일·KCB ID (21열) */
+  ws['!cols'] = [{wch:10},{wch:8},{wch:9},{wch:8},{wch:16},{wch:8},{wch:8},{wch:12},{wch:12},{wch:12},{wch:11},{wch:12},{wch:18},{wch:13},{wch:12},{wch:12},{wch:11},{wch:26},{wch:11},{wch:6},{wch:15},{wch:14},{wch:18},{wch:14},{wch:40}];   /* [v758] 25열 */   /* [v648] 종료/퇴실일 열 추가 · [v649] 3개월 구분 표기만큼 폭 확대 · [v757] 생년월일·KCB ID (21열) */
   const wb = XLSX.utils.book_new();
   const today = (()=>{const d=new Date();return d.getFullYear()+String(d.getMonth()+1).padStart(2,'0')+String(d.getDate()).padStart(2,'0');})();
   XLSX.utils.book_append_sheet(wb, ws, '연체자현황');
   XLSX.writeFile(wb, `연체자현황_${today}.xlsx`);
+}
+
+// ── [v758] 📥 점수등록 — 엑셀에 입력한 KCB 점수·KCB ID(임(전)차인·공동계약자)를 Daily Report(gid=554798125)에 한꺼번에 등록 (관리자 지시 2026-12-02) ──
+//   · 쓰는 엑셀: 연체관리 ⬇️ 엑셀(연체자현황·법무진척) — '계약번호'·'점수'·'KCB ID' 열(+ '점수(공동계약자)'·'KCB ID(공동계약자)')에 입력해서 올림
+//   · 한 줄 = Daily Report 한 행: 대응일 오늘 · 담당자 박억대 · 업무구분 연체관리 · 업무하위 법적 조치 검토 · 진척사항 종료
+//     · 대응 상세내용 '홍길동 KCB점수 579, KCBID 118072561799, 김철수(공동계약자) KCB점수 612, KCBID 218072561799' (공동계약자 값이 없으면 앞부분만)
+//   · 엑셀에서 바꾸지 않은 칸은 지금 값을 그대로 이어 적음(한 줄에 두 사람 값이 다 들어가게) · 바뀐 칸이 없는 줄은 등록하지 않음 → 같은 파일을 다시 올려도 중복 없음
+//   · 형식이 틀린 칸 · 없는 계약번호 · 새로 넣은 사람의 점수/KCB ID가 한쪽만 있음 · 같은 계약이 값이 달라 두 번 → '확인 필요'로 보여주고 등록하지 않음
+//   · 미리보기(등록될 글 그대로)에서 확인 후 [N건 등록] → 빠른 메모 입력과 같은 경로(kpi_log)로 한 건씩 차례로 기록 · 중지 가능
+//   · 끝나면 대응내역(Daily Report)을 다시 불러와 표를 새로 고침
+var DLQ_SI_FIX = { person: '박억대', cat1: '연체관리', cat2: '법적 조치 검토', progress: '종료' };
+window._dlqSiDone = window._dlqSiDone || {};   /* 이번 화면에서 등록한 줄 — 시트 반영이 늦어도 다시 올리면 건너뜀 */
+function _dlqSiYmd(d){ d = d || new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+function _dlqSiNorm(h){ return String(h == null ? '' : h).replace(/[\s_\-]/g, '').replace(/（/g, '(').replace(/）/g, ')').toUpperCase(); }
+function _dlqSiScore(v){   /* → '579' (1~999는 3자리로 · 1000) · 빈칸 '' · 틀림 null */
+  if (v == null) return '';
+  if (typeof v === 'number') { if (!isFinite(v) || Math.floor(v) !== v) return null; v = String(v); }
+  var t = String(v).replace(/\s/g, '').replace(/점$/, '');
+  if (!t) return '';
+  if (!/^\d{1,4}$/.test(t) || +t < 1 || +t > 1000) return null;
+  return +t === 1000 ? '1000' : ('00' + (+t)).slice(-3);
+}
+function _dlqSiId(v){   /* → 숫자 6자리 이상 · 빈칸 '' · 틀림 null (엑셀이 숫자로 바꾼 12자리도 그대로 · '1.18E+11' 같은 글자는 틀림) */
+  if (v == null) return '';
+  if (typeof v === 'number') { if (!isFinite(v) || Math.floor(v) !== v || v < 0 || v > 9007199254740991) return null; v = String(v); }
+  var t = String(v).replace(/^\s*KCB\s*-?\s*ID\s*[:：.]?/i, '').replace(/[\s\-]/g, '');
+  if (!t) return '';
+  return /^\d{6,20}$/.test(t) ? t : null;
+}
+function _dlqSiMemo(o, noName){   /* 대응 상세내용 — '홍길동 KCB점수 579, KCBID 118072561799, 김철수(공동계약자) KCB점수 612, KCBID 218072561799' */
+  var nmOf = function(n){ n = String(n == null ? '' : n).replace(/\s+/g, ' ').trim(); return (noName || !n || n === '-') ? '' : n; };
+  var part = function(nm, sc, id, co){
+    var a = []; if (sc) a.push('KCB점수 ' + sc); if (id) a.push('KCBID ' + id);
+    if (!a.length) return '';
+    var n = nmOf(nm), head = co ? (n + '(공동계약자)') : (n ? n + (/\d$/.test(n) ? ':' : '') : '');   /* 이름이 숫자로 끝나면 ':' — 이름 끝 숫자를 점수로 읽지 않게 */
+    return (head ? head + ' ' : '') + a.join(', ');
+  };
+  return [part(o.nm, o.ms, o.mi, false), part(o.coNm, o.cs, o.ci, true)].filter(Boolean).join(', ');
+}
+function _dlqSiMemoOk(memo, o, mainNm, coNm){   /* 쓴 글을 대시보드가 같은 값으로 다시 읽는지 (사람별 값 + 대응등급이 읽는 기존 규칙) */
+  try {
+    var p = _kcbRec(memo, mainNm, coNm), q = function(x){ return x == null ? '' : String(x); };
+    if (q(p.m.s) !== q(o.ms) || q(p.m.i) !== q(o.mi) || q(p.c.s) !== q(o.cs) || q(p.c.i) !== q(o.ci)) return false;
+    var c = _kcbIdMask(memo), m = c.match(/(\d{3})(?!\d)\s*KCB/i) || c.match(/KCB\s*(?:ID|조회|점수?)?\s*(\d{3})(?!\d)/i);
+    var want = [o.ms, o.cs].filter(function(x){ return x && x !== '1000'; })[0] || '';
+    return (m ? m[1] : '') === want;
+  } catch(_){ return false; }
+}
+function _dlqSiParse(aoa, base){
+  var res = { err: '', add: [], chk: [], same: 0, blank: 0, rows: 0 };
+  base = base || 0;
+  if (!Array.isArray(aoa) || !aoa.length) { res.err = '빈 파일입니다.'; return res; }
+  var hi = -1, ci = null;
+  for (var r = 0; r < Math.min(aoa.length, 10) && hi < 0; r++) {
+    var hr = aoa[r] || [], m = {};
+    for (var c = 0; c < hr.length; c++) {
+      var h = _dlqSiNorm(hr[c]);
+      if (m.cno == null && h === '계약번호') m.cno = c;
+      else if (m.ms == null && /^(KCB)?(신용)?(점수|평점)$/.test(h)) m.ms = c;
+      else if (m.mi == null && h === 'KCBID') m.mi = c;
+      else if (m.cs == null && /^(KCB)?(신용)?(점수|평점)\(공동계약자\)$/.test(h)) m.cs = c;
+      else if (m.ci == null && h === 'KCBID(공동계약자)') m.ci = c;
+    }
+    if (m.cno != null && m.ms != null && m.mi != null) { hi = r; ci = m; }
+  }
+  if (hi < 0) { res.err = "'계약번호'·'점수'·'KCB ID' 열을 찾지 못했습니다.\n연체관리 ⬇️ 엑셀로 받은 파일에 점수·KCB ID를 입력해서 올려 주세요."; return res; }
+  var vmap = {}, dmap = {}, seen = {};
+  (Array.isArray(vacancyRawData) ? vacancyRawData : []).forEach(function(v){ var k = String(v && v.no != null ? v.no : '').trim(); if (k && !vmap[k]) vmap[k] = v; });
+  (window._dlqTableRows || []).forEach(function(x){ var k = String(x && x.cno != null ? x.cno : '').trim(); if (k && !dmap[k]) dmap[k] = x; });
+  var F = ['ms', 'mi', 'cs', 'ci'], LB = { ms: '점수', mi: 'KCB ID', cs: '점수(공동계약자)', ci: 'KCB ID(공동계약자)' };
+  var cell = function(row, c){ var v = (c == null) ? '' : row[c]; return v == null ? '' : v; };
+  for (var i = hi + 1; i < aoa.length; i++) {
+    var row = aoa[i] || [], line = base + i + 1;
+    var cno = String(cell(row, ci.cno)).trim().replace(/\.0+$/, '');
+    var raw = {}, any = false;
+    F.forEach(function(f){ raw[f] = cell(row, ci[f]); if (String(raw[f]).trim() !== '') any = true; });
+    if (!cno) { if (any) res.chk.push({ line: line, cno: '', nm: '', raw: raw, why: '계약번호 없음' }); else res.blank++; continue; }
+    res.rows++;
+    if (!any) { res.blank++; continue; }
+    var K = _kcbOf(cno), val = {}, chg = [], bad = '';
+    F.forEach(function(f){
+      var sc = (f === 'ms' || f === 'cs'), em = String(raw[f]).trim() === '';
+      val[f] = em ? '' : (sc ? _dlqSiScore(raw[f]) : _dlqSiId(raw[f]));
+      if (em) return;
+      if (val[f] == null) { if (!bad) bad = LB[f] + ' 형식 확인 ' + (sc ? '(1~1000 숫자)' : '(숫자 6자리 이상)'); return; }
+      if (val[f] !== K[f]) chg.push(f);
+    });
+    if (!bad && !chg.length) { res.same++; continue; }   /* 내보낸 값 그대로 */
+    var d = dmap[cno], v = vmap[cno];
+    var o = { line: line, cno: cno, nm: (d && d.nm && d.nm !== '-') ? String(d.nm) : (K.main || ''), coNm: K.co || '', raw: raw,
+              cur: { ms: K.ms, mi: K.mi, cs: K.cs, ci: K.ci }, chg: chg };
+    var why = (!d && !v) ? '계약번호를 찾을 수 없음' : bad;
+    if (!why) {
+      F.forEach(function(f){ o[f] = val[f] || K[f] || ''; });   /* 안 바꾼 칸 = 지금 값 그대로 */
+      var mC = chg.indexOf('ms') >= 0 || chg.indexOf('mi') >= 0, cC = chg.indexOf('cs') >= 0 || chg.indexOf('ci') >= 0;
+      if (mC && !o.ms) why = '점수 없음'; else if (mC && !o.mi) why = 'KCB ID 없음';
+      else if (cC && !o.cs) why = '점수(공동계약자) 없음'; else if (cC && !o.ci) why = 'KCB ID(공동계약자) 없음';
+    }
+    if (!why) {
+      o.memo = _dlqSiMemo(o, false);
+      if (!_dlqSiMemoOk(o.memo, o, K.main, K.co)) { o.memo = _dlqSiMemo(o, true); if (!_dlqSiMemoOk(o.memo, o, K.main, K.co)) why = '등록 글을 만들 수 없음 (이름 확인)'; }
+    }
+    if (why) { o.why = why; res.chk.push(o); continue; }
+    o.key = [cno, o.ms, o.mi, o.cs, o.ci].join('|');
+    if (window._dlqSiDone && window._dlqSiDone[o.key]) { res.same++; continue; }   /* 방금 등록한 줄 */
+    if (seen[cno] != null) {
+      var p = res.add[seen[cno]];
+      if (p && p.key === o.key) { res.same++; continue; }
+      o.why = '같은 계약이 두 번 — 값이 다름'; res.chk.push(o);
+      if (p) { p.why = o.why; res.chk.push(p); res.add[seen[cno]] = null; }
+      continue;
+    }
+    seen[cno] = res.add.length; res.add.push(o);
+  }
+  res.add = res.add.filter(Boolean);
+  return res;
+}
+function dlqScoreImportPick(){
+  if (window._dlqSiBusy) { alert('점수 등록이 진행 중입니다. 끝난 뒤 다시 시도해 주세요.'); return; }
+  if (typeof XLSX === 'undefined') { alert('엑셀 라이브러리 로딩 중입니다. 잠시 후 다시 시도해 주세요.'); return; }
+  if (!Array.isArray(daeungRawData) || !daeungRawData.length) { alert('대응내역(Daily Report)을 아직 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.'); return; }
+  var inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.xlsx,.xls,.csv';
+  inp.onchange = function(){ var f = inp.files && inp.files[0]; if (f) _dlqSiReadFile(f); };
+  inp.click();
+}
+function _dlqSiReadFile(f){
+  var rd = new FileReader();
+  rd.onload = function(){
+    try {
+      var wb = XLSX.read(new Uint8Array(rd.result), { type: 'array' }), best = null;
+      for (var i = 0; i < wb.SheetNames.length; i++) {
+        var ws = wb.Sheets[wb.SheetNames[i]]; if (!ws || !ws['!ref']) continue;
+        var base = XLSX.utils.decode_range(ws['!ref']).s.r;
+        var r = _dlqSiParse(XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: '', blankrows: true }), base);
+        if (!r.err) { best = r; break; }
+        if (!best) best = r;
+      }
+      _dlqSiModal(best || { err: '시트를 읽지 못했습니다.' }, f.name);
+    } catch(e){ alert('엑셀 파일을 읽지 못했습니다: ' + (e && e.message ? e.message : e)); }
+  };
+  rd.onerror = function(){ alert('파일을 읽지 못했습니다.'); };
+  rd.readAsArrayBuffer(f);
+}
+function _dlqSiModal(res, fname){
+  if (!res || res.err) { alert((res && res.err) || '파일을 읽지 못했습니다.'); return; }
+  var esc = _dlqEsc, add = res.add, chk = res.chk, F = ['ms', 'mi', 'cs', 'ci'], CH = { ms: '점수', mi: 'KCB ID', cs: '공동 점수', ci: '공동 KCB ID' };
+  var chgTxt = function(o){
+    return o.chg.map(function(f){ var old = o.cur[f], sc = (f === 'ms' || f === 'cs'); return '<span class="si-chip">' + CH[f] + (old ? (sc ? ' ' + esc(old) + '→' + esc(o[f]) : ' 변경') : ' 신규') + '</span>'; }).join('');
+  };
+  var rawTxt = function(o){ var r = o.raw || {}; return F.map(function(f){ var v = String(r[f] == null ? '' : r[f]).trim(); return v ? CH[f] + ' ' + v : ''; }).filter(Boolean).join(' · '); };
+  var addRows = add.map(function(o, k){
+    return '<tr><td class="n">' + (k + 1) + '</td><td>' + esc(o.cno) + '</td><td class="si-memo">' + esc(o.memo) + '</td><td>' + chgTxt(o) + '</td>'
+      + '<td><span class="si-st wait" data-si="' + k + '">대기</span></td></tr>';
+  }).join('');
+  var chkRows = chk.map(function(o){
+    return '<tr><td class="n">' + esc(o.line) + '</td><td>' + esc(o.cno || '-') + '</td><td>' + esc(o.nm || '-') + '</td><td class="mono">' + esc(rawTxt(o)) + '</td><td class="si-why">' + esc(o.why) + '</td></tr>';
+  }).join('');
+  var html = '<div class="gp-card si-card" role="dialog" aria-label="KCB 점수등록">'
+    + '<div class="gp-hd" style="background:#0e7490"><div><div class="gp-sub">📥 점수등록 · Daily Report 일괄 등록</div>'
+    + '<div class="gp-ttl">' + (add.length ? '새 KCB 점수 ' + add.length + '건' : '등록할 새 점수 없음') + '</div><div class="gp-sub">' + esc(fname || '') + '</div></div></div>'
+    + '<div class="gp-bd">'
+    + '<div class="si-fix"><span><b>대응일</b>' + _dlqSiYmd() + ' (오늘)</span><span><b>담당자</b>' + DLQ_SI_FIX.person + '</span><span><b>업무구분</b>' + DLQ_SI_FIX.cat1 + '</span>'
+    + '<span><b>업무하위</b>' + DLQ_SI_FIX.cat2 + '</span><span><b>진척사항</b>' + DLQ_SI_FIX.progress + '</span></div>'
+    + '<div class="si-cnt"><span class="add">등록 ' + add.length + '건</span>' + (chk.length ? '<span class="chk">확인 필요 ' + chk.length + '건</span>' : '') + '<span>변경 없음 ' + res.same + '건</span><span>빈칸 ' + res.blank + '건</span></div>'
+    + (add.length ? '<table class="gp-tbl si-tbl"><thead><tr><th></th><th>계약번호</th><th>대응 상세내용 (등록될 글)</th><th>바뀌는 것</th><th>상태</th></tr></thead><tbody>' + addRows + '</tbody></table>'
+                  : '<div class="gp-rule" style="background:#f1f5f9;border-color:#e2e8f0;color:#475569">엑셀에서 점수·KCB ID를 새로 입력한 줄이 없습니다. (내보낸 값 그대로인 줄은 등록하지 않습니다)</div>')
+    + (chk.length ? '<div class="gp-sec">확인 필요 — 등록하지 않음 (줄 = 엑셀 줄 번호)</div><table class="gp-tbl si-tbl"><thead><tr><th>줄</th><th>계약번호</th><th>임(전)차인</th><th>엑셀에 입력한 값</th><th>이유</th></tr></thead><tbody>' + chkRows + '</tbody></table>' : '')
+    + '<div class="si-prog" hidden><i></i></div><div class="si-msg"></div>'
+    + '<div class="si-ft"><button type="button" class="si-cancel">닫기</button>' + (add.length ? '<button type="button" class="si-go">' + add.length + '건 등록</button>' : '') + '</div>'
+    + '<div class="gp-note">· 엑셀에서 바꾸지 않은 칸은 지금 값을 그대로 이어 적고, 바뀐 칸이 없는 줄은 등록하지 않습니다. 같은 파일을 다시 올려도 중복되지 않습니다.<br>· 등록하면 Daily Report에 한 건씩 차례로 기록되고, 끝나면 표의 점수가 새 값으로 바뀝니다.</div>'
+    + '</div></div>';
+  var old = document.getElementById('dlqScoreImportModal'); if (old) old.remove();
+  var ov = document.createElement('div'); ov.id = 'dlqScoreImportModal'; ov.className = 'gp-ov'; ov.innerHTML = html;
+  var onKey = function(e){ if (e.key === 'Escape') close(); };
+  var close = function(){ if (window._dlqSiBusy) return; ov.remove(); document.removeEventListener('keydown', onKey); };
+  ov.addEventListener('click', function(e){ if (e.target === ov) close(); });
+  ov.querySelector('.si-cancel').onclick = close;
+  var go = ov.querySelector('.si-go'); if (go) go.onclick = function(){ _dlqSiRun(ov, add, close); };
+  document.addEventListener('keydown', onKey);
+  document.body.appendChild(ov);
+}
+function _dlqSiLog(p, done, late){   /* 빠른 메모 입력(okpi_form_submit)과 같은 kpi_log 요청 · 25초 응답 없으면 '응답 없음'(늦게 오면 late) */
+  var cb = 'dlq_si_' + Date.now() + '_' + Math.floor(Math.random() * 1e6), fired = false, timedOut = false, tm = null;
+  var sc = document.createElement('script');
+  var clean = function(){ try { if (sc.parentNode) sc.parentNode.removeChild(sc); } catch(_){} try { delete window[cb]; } catch(_){ window[cb] = undefined; } };
+  window[cb] = function(resp){
+    var st = (resp && resp.status === 'ok') ? 'ok' : 'err', m = resp && resp.message;
+    clean();
+    if (timedOut) { if (late) late(st, m); return; }
+    if (fired) return; fired = true; clearTimeout(tm); done(st, m);
+  };
+  sc.onerror = function(){ if (fired) return; fired = true; clearTimeout(tm); clean(); done('err', '네트워크 오류'); };
+  tm = setTimeout(function(){ if (fired) return; fired = true; timedOut = true; done('timeout'); }, 25000);
+  var q = new URLSearchParams({ action: 'kpi_log', callback: cb, date: p.date, person: p.person, cat1: p.cat1, cat2: p.cat2,
+                                contractNo: p.contractNo, tenant: p.tenant || '', dueDate: '', memo: p.memo, progress: p.progress });
+  sc.src = CK_API_URL + '?' + q.toString();
+  document.head.appendChild(sc);
+}
+function _dlqSiRefresh(){
+  return (async function(){
+    try {
+      var d = await okpi_fetchRaw(DAILY_RPT_GID), nd = parseDailyReport(d);
+      if (Array.isArray(nd) && nd.length) daeungRawData = nd;
+      if (document.getElementById('dlqTableContainer') && typeof dlqRenderTableRows === 'function') dlqRenderTableRows();
+      return true;
+    } catch(e){ console.warn('[v758] 점수등록 후 새로 고침 실패:', e); return false; }
+  })();
+}
+function _dlqSiRun(ov, list, close){
+  if (window._dlqSiBusy || !list || !list.length) return;
+  window._dlqSiBusy = true;
+  var go = ov.querySelector('.si-go'), cancel = ov.querySelector('.si-cancel'), prog = ov.querySelector('.si-prog'), bar = prog.querySelector('i'), msg = ov.querySelector('.si-msg');
+  var date = _dlqSiYmd(), st = list.map(function(){ return 'wait'; }), stop = false, i = 0;
+  var setSt = function(k, cls, txt){ st[k] = cls; var el = ov.querySelector('[data-si="' + k + '"]'); if (el) { el.className = 'si-st ' + cls; el.textContent = txt; } };
+  var sumTxt = function(){
+    var ok = 0, er = 0, to = 0; st.forEach(function(x){ if (x === 'ok') ok++; else if (x === 'err') er++; else if (x === 'timeout') to++; });
+    var left = list.length - i;
+    return '완료 ' + ok + '건' + (er ? ' · 실패 ' + er + '건' : '') + (to ? ' · 응답 없음 ' + to + '건(시트에 들어갔을 수 있음 — 다시 올리면 들어간 줄은 건너뜀)' : '') + (left > 0 ? ' · 중지로 ' + left + '건 남음' : '');
+  };
+  go.disabled = true; go.textContent = '등록 중…';
+  cancel.textContent = '중지'; cancel.onclick = function(){ stop = true; cancel.disabled = true; cancel.textContent = '중지하는 중…'; };
+  prog.hidden = false;
+  var finish = function(){
+    window._dlqSiBusy = false;
+    for (var j = i; j < list.length; j++) setSt(j, 'wait', '중지됨');
+    msg.textContent = sumTxt() + ' · 표 새로 고침 중…';
+    go.style.display = 'none'; cancel.disabled = false; cancel.textContent = '닫기'; cancel.onclick = close;   /* 끝나면 [닫기]만 */
+    _dlqSiRefresh().then(function(okR){ msg.textContent = sumTxt() + (okR ? ' · 표 새로 고침 완료' : ' · 표 새로 고침 실패 — 새로고침(⌘+Shift+R) 후 확인'); });
+  };
+  var next = function(){
+    if (stop || i >= list.length) { finish(); return; }
+    var k = i, o = list[k];
+    setSt(k, 'run', '등록 중…');
+    _dlqSiLog({ date: date, person: DLQ_SI_FIX.person, cat1: DLQ_SI_FIX.cat1, cat2: DLQ_SI_FIX.cat2, progress: DLQ_SI_FIX.progress,
+                contractNo: o.cno, tenant: o.nm, memo: o.memo },
+      function(r, m){
+        if (r === 'ok') { setSt(k, 'ok', '✓ 완료'); window._dlqSiDone[o.key] = 1; }
+        else if (r === 'timeout') setSt(k, 'timeout', '? 응답 없음');
+        else setSt(k, 'err', '✗ ' + (m || '실패'));
+        i++; bar.style.width = Math.round(i / list.length * 100) + '%'; msg.textContent = i + ' / ' + list.length + '건 처리';
+        setTimeout(next, 250);
+      },
+      function(r){ if (r === 'ok') { setSt(k, 'ok', '✓ 완료 (늦게 응답)'); window._dlqSiDone[o.key] = 1; if (!window._dlqSiBusy) msg.textContent = sumTxt(); } });
+  };
+  next();
 }
 
 function downloadPtExcel() {
@@ -10809,6 +11074,7 @@ function buildDlqUI(d1, d2, d3, d4) {
           <button class="dlq-doc-btn" id="dlqLegalBtn" onclick="dlqToggleLegalView()" style="background:#059669;color:#fff;border-color:#059669" title="법무 진척 보기 — 내용증명·지급명령·보정명령·기타집행">⚖️ 법무관리</button>
           <button class="dlq-doc-btn" id="dlqEvictConsentBtn" onclick="dlqGenerateEvictConsent()" style="background:#7f1d1d;color:#fff;border-color:#7f1d1d;font-weight:600" title="계약 조항(제9조③ 등) 기반 중도퇴실 절차 개시 통지 문자 생성 — 체크박스로 대상 선택 후 클릭">🚪 강제퇴실권한위임</button>
           <button class="dlq-doc-btn" id="dlqDailyReportBtn" onclick="dlqOpenDailyReport()" style="background:#1d4ed8;color:#fff;border-color:#1d4ed8;font-weight:700" title="연체 SOP v1.4 기준 — 대응등급(A·B·C·D·F)으로 담당 배정(A·B·C 팀원A 서비스 고객 · D·F 팀원B 연체 고객 · 판정·송무 팀장) · 연체자마다 타임라인 단계(D+0~D+32)·분기(약속 · 미수신 확정 · 6-2 강제퇴실)를 판정해 팀장·팀원A·팀원B 당일 대응 지시서 자동 생성">📋 Daily Report</button>
+          <button class="dlq-doc-btn" id="dlqScoreImportBtn" onclick="dlqScoreImportPick()" style="background:#0e7490;color:#fff;border-color:#0e7490;font-weight:700" title="엑셀에 입력한 KCB 점수·KCB ID(임(전)차인·공동계약자)를 Daily Report에 한꺼번에 등록 (담당자 박억대 · 연체관리 · 법적 조치 검토 · 종료) — ⬇️ 엑셀로 받은 파일에 입력해서 올리기">📥 점수등록</button>   <!-- [v758] -->
         </div>
         <div style="display:flex;align-items:center;gap:8px;flex-shrink:0">
           <input id="dlqSearchInput" type="text" class="dlq-search-input" placeholder="이름·계약번호 검색" title="이름 또는 계약번호로 검색" oninput="dlqApplyFilter('search',this.value,null)">
@@ -11567,11 +11833,14 @@ function dlqRenderTableRows() {
                 var rows = daeungRawData.filter(function(d){ return d && String(d.no||'').trim() === cno && /KCB/i.test(d.content||''); });
                 if (!rows.length) return '<span style="color:#D1D5DB">-</span>';
                 rows.sort(function(a,b){ return (b._idx||0) - (a._idx||0); });
-                for (var i = 0; i < rows.length; i++) {
+                var lg = null;   /* [v758] 기존 규칙 값(가장 최근 기록의 첫 점수) → 임(전)차인·공동계약자 중 높은 점수로 표시 (표시만) */
+                for (var i = 0; i < rows.length && lg == null; i++) {
                   var c = _kcbIdMask(rows[i].content);   /* [v756] KCB ID 숫자는 점수로 읽지 않음 */
                   var m = c.match(/(\d{3})(?!\d)\s*KCB/i) || c.match(/KCB\s*(?:ID|조회|점수?)?\s*(\d{3})(?!\d)/i);
-                  if (m) return '<span style="color:#DC2626">' + m[1] + '</span>';
+                  if (m) lg = m[1];
                 }
+                var sh = _kcbShow(cno, lg, rows);
+                if (sh.v) return '<span style="color:#DC2626"' + (sh.tip ? ' title="' + sh.tip + '"' : '') + '>' + sh.v + '</span>';
                 return '<span style="color:#D1D5DB">-</span>';
               } catch(_) { return '<span style="color:#D1D5DB">-</span>'; }
             })()}</td>
@@ -12720,6 +12989,75 @@ function _dlqBirth(cno){
     return vr?_dlqBirthOf(vr.tenantRrn):'';
   }catch(_){ return ''; }
 }
+/* ── [v758] KCB 점수·KCB ID를 사람별로 읽기 — 임(전)차인 · 공동계약자 (관리자 지시 2026-12-02) ──
+   · 📥 점수등록이 쓰는 형식: '홍길동 KCB점수 579, KCBID 118072561799, 김철수(공동계약자) KCB점수 612, KCBID 218072561799' → '(공동계약자)' 뒤쪽 = 공동계약자
+   · 예전 기록 'KCB 579 KCBID … / 김철수 KCB 612 KCBID …' → 점수(또는 ID)가 한 번 더 나오면 다음 사람 · 바로 앞에 적힌 이름으로 구분, 이름이 없으면 첫 번째 = 임(전)차인
+   · 사람별로 가장 최근 기록의 값 · 점수는 3자리 또는 1000
+   · 연체 탭 점수 칸(연체자 현황·법무관리) = 두 사람 중 높은 점수 — 표시만(관리자 선택). 대응등급·Daily Report 우선순위·계약 조회는 기존 규칙(_dlqScore 등) 그대로 */
+function _kcbTok(t){   /* 한 기록 → 나온 순서대로 [{k:'s'(점수)|'i'(KCB ID), v, a, b}] — 점수 읽는 규칙은 기존과 같음(+1000) */
+  var s = String(t == null ? '' : t), out = [], m,
+      re = /KCB\s*-?\s*ID\s*[:：.]?\s*(\d{6,})|(1000|\d{3})(?!\d)(?:(?=\s*KCB\s*-?\s*ID\s*[:：.]?\s*\d{6,})|\s*KCB)|KCB\s*(?:ID|조회|점수?)?\s*(1000|\d{3})(?!\d)/gi;
+  while ((m = re.exec(s))) {
+    out.push(m[1] ? { k: 'i', v: m[1], a: m.index, b: re.lastIndex } : { k: 's', v: m[2] || m[3], a: m.index, b: re.lastIndex });
+    if (!m[0].length) re.lastIndex++;
+  }
+  return out;
+}
+function _kcbRec(t, mainNm, coNm){   /* 한 기록 → { m:{s,i}, c:{s,i} } (m = 임(전)차인 · c = 공동계약자) */
+  var s = String(t == null ? '' : t), tok = _kcbTok(s), res = { m: {}, c: {} };
+  if (!tok.length) return res;
+  var mk = s.search(/\(\s*공동\s*계약자\s*\)/);
+  if (mk >= 0) { tok.forEach(function(x){ var o = x.a < mk ? res.m : res.c; if (o[x.k] == null) o[x.k] = x.v; }); return res; }
+  var P = [], cur = null;
+  tok.forEach(function(x, i){ if (!cur || cur[x.k] != null) { cur = { lead: s.slice(i ? tok[i - 1].b : 0, x.a) }; P.push(cur); } cur[x.k] = x.v; });
+  var nz = function(n){ n = String(n == null ? '' : n).replace(/\s/g, ''); return n.length >= 2 ? n : ''; };
+  var mn = nz(mainNm), cn = nz(coNm), used = {};
+  if (cn === mn) cn = '';
+  P.forEach(function(p){ var L = p.lead.replace(/\s/g, '').slice(-20), hc = !!cn && L.indexOf(cn) >= 0, hm = !!mn && L.indexOf(mn) >= 0; p.r = (hc && !hm) ? 'c' : (hm && !hc) ? 'm' : ''; });
+  P.forEach(function(p){ if (p.r) { if (used[p.r]) p.r = 'x'; else used[p.r] = p; } });
+  P.forEach(function(p){ if (p.r === '') { p.r = !used.m ? 'm' : !used.c ? 'c' : 'x'; if (p.r !== 'x') used[p.r] = p; } });
+  if (used.m) res.m = { s: used.m.s, i: used.m.i };
+  if (used.c) res.c = { s: used.c.s, i: used.c.i };
+  return res;
+}
+function _kcbNames(cno){   /* 계약관리 C열 임(전)차인 · BA열 공동계약자(이름 뒤 괄호 관계 표기는 뺌) · BC열 → 생년월일 */
+  var k = String(cno == null ? '' : cno).trim(), o = { main: '', co: '', coRaw: '', coBirth: '' };
+  try {
+    var v = Array.isArray(vacancyRawData) ? vacancyRawData.find(function(x){ return String((x && x.no) == null ? '' : x.no).trim() === k; }) : null;
+    if (!v) return o;
+    o.main = String(v.tenantName || v.tenant1Name || '').trim();
+    var raw = String(v.coName == null ? '' : v.coName).trim(), co = raw.replace(/\s*[\(（][^)）]*[\)）]\s*$/, '').trim();
+    if (!co || co === '-' || co === o.main) return o;
+    o.co = co; o.coRaw = raw; o.coBirth = _dlqBirthOf(v.coRrn);
+  } catch(_){}
+  return o;
+}
+function _kcbOf(cno, rs){   /* 계약 → { ms, mi, cs, ci, main, co, coRaw, coBirth } — 사람별 가장 최근 점수·KCB ID (rs = 이미 추린 KCB 기록, 최근 순) */
+  var k = String(cno == null ? '' : cno).trim(), nm = _kcbNames(k), o = { ms: '', mi: '', cs: '', ci: '' };
+  try {
+    if (!rs) {
+      rs = (Array.isArray(daeungRawData) ? daeungRawData : []).filter(function(d){ return d && String(d.no || '').trim() === k && /KCB/i.test(d.content || ''); });
+      rs.sort(function(a, b){ return (b._idx || 0) - (a._idx || 0); });
+    }
+    for (var i = 0; i < rs.length && !(o.ms && o.mi && o.cs && o.ci); i++) {
+      var p = _kcbRec(rs[i].content, nm.main, nm.co);
+      if (!o.ms && p.m.s) o.ms = p.m.s;
+      if (!o.mi && p.m.i) o.mi = p.m.i;
+      if (!o.cs && p.c.s) o.cs = p.c.s;
+      if (!o.ci && p.c.i) o.ci = p.c.i;
+    }
+  } catch(_){ o = { ms: String(_dlqScore(k) || ''), mi: String(_dlqKcbId(k) || ''), cs: '', ci: '' }; }
+  o.main = nm.main; o.co = nm.co; o.coRaw = nm.coRaw; o.coBirth = nm.coBirth;
+  return o;
+}
+function _kcbShow(cno, legacy, rs){   /* 연체 탭 점수 칸 — 두 사람 중 높은 점수 (한 사람뿐이면 기존 값 그대로 · 기존 값보다 낮아지지 않음) */
+  var lg = legacy == null ? '' : String(legacy);
+  try {
+    var o = _kcbOf(cno, rs), best = lg;
+    [o.ms, o.cs].forEach(function(x){ if (x && (!best || +x > +best)) best = x; });
+    return { v: best, tip: (o.ms && o.cs) ? ('임(전)차인 ' + o.ms + ' · 공동계약자 ' + o.cs + ' — 높은 점수 표시') : '' };
+  } catch(_){ return { v: lg, tip: '' }; }
+}
 function _dlqDt(s){ var m=String(s||'').match(/(\d{4})\D+(\d{1,2})\D+(\d{1,2})/); return m?(m[1].slice(2)+'.'+('0'+m[2]).slice(-2)+'.'+('0'+m[3]).slice(-2)):''; }
 function _dlqPenalty(cno){
   try{
@@ -12796,7 +13134,7 @@ function dlqRenderLegalTableRows(rows, container){
     var dod=_dlqLegalLatest(cno,mDo), hwk=_dlqLegalLatest(cno,mHw);   /* [v600] */
     var prog=_dlqLegalLatest(cno,mAll);
     var pen=_dlqPenalty(cno);
-    var sc=_dlqScore(cno);
+    var sc=_dlqScore(cno), _sh=_kcbShow(cno, sc); if(_sh.v) sc=_sh.v;   /* [v758] 두 사람 중 높은 점수 (표시만) */
     var active=!!bo;
     var cs=r.contractStatus||'계약중';
     var csBg=cs==='계약중'?'#dbeafe':(cs==='종료(3개월이내)'?'#fef3c7':'#f3f4f6'), csFg=cs==='계약중'?'#1d4ed8':(cs==='종료(3개월이내)'?'#d97706':'#6b7280');
@@ -12813,7 +13151,7 @@ function dlqRenderLegalTableRows(rows, container){
       +'<td class="dlq-tbl-tel">'+((typeof dlqFmtPhone==='function'&&dlqFmtPhone(r.tel))||r.tel||'-')+'</td>'   /* [v726] 형식 통일 */
       +'<td class="dlq-tbl-amt">'+(r.amt>0?'₩'+r.amt.toLocaleString():'-')+'</td>'
       +'<td style="white-space:nowrap;font-size:11px">'+(pen?'<span style="color:#B91C1C;font-weight:700">₩'+pen.toLocaleString()+'</span>':'<span style="color:#D1D5DB">-</span>')+'</td>'
-      +'<td style="text-align:center;font-weight:700;font-size:12px">'+(sc?'<span style="color:#DC2626">'+sc+'</span>':'<span style="color:#D1D5DB">-</span>')+'</td>'
+      +'<td style="text-align:center;font-weight:700;font-size:12px">'+(sc?'<span style="color:#DC2626"'+(_sh.tip?' title="'+_sh.tip+'"':'')+'>'+sc+'</span>':'<span style="color:#D1D5DB">-</span>')+'</td>'
       +'<td>'+pill(nae,false)+'</td>'
       +'<td>'+pill(ji,false)+'</td>'
       +'<td>'+pill(bo,true)+'</td>'
