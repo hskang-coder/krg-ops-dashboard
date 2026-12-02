@@ -5392,6 +5392,7 @@ function downloadDlqExcel() {
     '계약상태':r.contractStatus||'계약중',
     '공실상태':r.vacancyStatus||'-',
     '임(전)차인':r.nm||'-',
+    '생년월일':_dlqBirth(r.cno),   /* [v757] 계약관리 AW열 주민번호 → YYYY.MM.DD (확실하지 않으면 빈칸) — 법무진척 엑셀과 같은 규칙 */
     '연락처':r.tel||'-',
     '연체금액':r.amt||0,
     '위약금':_dlqPenalty(r.cno)||0,
@@ -5399,11 +5400,12 @@ function downloadDlqExcel() {
     '종료/퇴실일':(function(){ var x=_dlqEndExit(r.cno, r.contractStatus); return x?(x.kind+(x.fallback?'?':'')+' '+x.str+(x.kind==='퇴실'?(' ('+(x.recent?'3개월이내':'3개월초과')+(x.ago?' · '+x.ago:'')+')'):'')):'-'; })(),   /* [v648] 계약중=만기(계약종료일) · 종료=퇴실일 · [v649] 퇴실 3개월이내/초과 표기 */
     '입금예정일':r.dateStr||'-',
     '점수':_dlqScore(r.cno)||'',
+    'KCB ID':_dlqKcbId(r.cno),   /* [v757] 'KCB 579 KCBID 169072032608' → 169072032608 (글자로 저장) */
     '법적진행':_legalStr(r.cno),
     '최근 대응 내용':r.content||'-'
   }));
   const ws = XLSX.utils.json_to_sheet(data);
-  ws['!cols'] = [{wch:10},{wch:8},{wch:9},{wch:8},{wch:16},{wch:8},{wch:8},{wch:12},{wch:12},{wch:12},{wch:13},{wch:12},{wch:12},{wch:11},{wch:26},{wch:11},{wch:6},{wch:14},{wch:40}];   /* [v648] 종료/퇴실일 열 추가 · [v649] 3개월 구분 표기만큼 폭 확대 */
+  ws['!cols'] = [{wch:10},{wch:8},{wch:9},{wch:8},{wch:16},{wch:8},{wch:8},{wch:12},{wch:12},{wch:12},{wch:11},{wch:13},{wch:12},{wch:12},{wch:11},{wch:26},{wch:11},{wch:6},{wch:14},{wch:14},{wch:40}];   /* [v648] 종료/퇴실일 열 추가 · [v649] 3개월 구분 표기만큼 폭 확대 · [v757] 생년월일·KCB ID (21열) */
   const wb = XLSX.utils.book_new();
   const today = (()=>{const d=new Date();return d.getFullYear()+String(d.getMonth()+1).padStart(2,'0')+String(d.getDate()).padStart(2,'0');})();
   XLSX.utils.book_append_sheet(wb, ws, '연체자현황');
