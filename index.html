@@ -19539,6 +19539,15 @@ async function generateIncomeReceipt(contractNo){
     contractStatusStr = contract['계약상태'] || '-';
   }
   var period = (contract['시작일']||'') + ' ~ ' + (contract['종료일']||'');
+  if (isPayLandlord && vac && typeof krgExitDate === 'function' && typeof krgExitKind === 'function' && typeof krgPd === 'function') {   /* [v773] 납부확인서(임대인용) — 중도퇴실이면 계약기간 옆에 중도퇴실일 (퇴실일·퇴실구분 = v667 단일 기준) */
+    try {
+      var _xd773 = krgExitDate(vac), _xk773 = krgExitKind(vac), _ed773 = krgPd(vac.endDate || contract['종료일']);
+      if (_xd773 && _ed773 && _xk773 !== 'exp' && _xd773.getTime() < _ed773.getTime()) {
+        var _td773 = new Date(); _td773.setHours(0, 0, 0, 0);
+        period += ' <b>(' + (_xd773.getTime() > _td773.getTime() ? '중도퇴실 예정일 ' : '중도퇴실일 ') + _xd773.getFullYear() + '. ' + (_xd773.getMonth() + 1) + '. ' + _xd773.getDate() + ')</b>';
+      }
+    } catch(_x773){}
+  }
   var landlord = contract['임대인명'] || '-';
   var tenant = contract['임차인명'] || contract['임차인'] || '-';
 
