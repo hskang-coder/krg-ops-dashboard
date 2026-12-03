@@ -4151,7 +4151,7 @@ async function dlqLoadAddressMap() {
 async function dlqOpenVisitModal() {
   const sel = Array.from(window._dlqSelectedCnos || []);
   if (!sel.length) { alert('방문 대상을 먼저 체크박스로 선택해주세요.'); return; }
-  if (sel.length > 9) { alert('Google Maps 길찾기는 한 번에 최대 9곳까지 경유 가능합니다.\n현재 ' + sel.length + '곳 선택 — 9개 이하로 줄여주세요.'); return; }
+  /* [v767] 9곳 제한 해제 — 10곳 이상이면 Google Maps 경로를 이어지는 여러 개로 나눠 연다 (dlqLaunchGoogleMaps → dlqVisitSegOpen) */
 
   const addrMap = await dlqLoadAddressMap();
   // rows: 선택된 계약번호 → 임(전)차인 + 주소
@@ -4219,6 +4219,7 @@ async function dlqOpenVisitModal() {
         <div style="background:#EFF6FF;border-left:3px solid #3B82F6;padding:10px 12px;border-radius:6px;font-size:11.5px;color:#1E40AF;margin-bottom:10px">
           💡 Google Maps에서 열린 후 좌측 패널의 [경로 옵션] → [경로 최적화]로 더 효율적인 동선으로 자동 재정렬할 수 있습니다.
         </div>
+        ${items.length > 9 ? '<div style="background:#ECFDF5;border-left:3px solid #059669;padding:9px 12px;border-radius:6px;font-size:11.5px;color:#065F46;margin-bottom:10px">🧭 Google Maps는 한 링크에 경유지 9곳까지라, 10곳 이상은 <b>이어지는 경로 여러 개</b>로 나눠 열려요 — 앞 경로의 마지막 방문지에서 다음 경로가 시작돼요.</div>' : ''}
         <!-- [v136] 동선 미리보기 — 스키매틱 다이어그램 + 지역 요약 (지도 API 불필요) -->
         <div id="dlqRoutePreview" style="margin-top:10px"></div>
       </div>
@@ -4630,6 +4631,7 @@ function dlqLaunchGoogleMaps(){
 
   // Google Maps URL — origin/destination/waypoints 인코딩
   const enc = encodeURIComponent;
+  if (items.length > 9) { dlqVisitSegOpen(origin, dest, items); return; }   /* [v767] 10곳 이상 → 이어지는 경로 여러 개 */
   const waypoints = items.map(it => it.address).join('|');
   const url = 'https://www.google.com/maps/dir/?api=1'
     + '&origin=' + enc(origin)
@@ -4637,6 +4639,79 @@ function dlqLaunchGoogleMaps(){
     + '&waypoints=' + enc(waypoints)
     + '&travelmode=driving';
   window.open(url, '_blank', 'noopener');
+}
+/* [v767] 방문대응 10곳 이상 — Google Maps 한 링크는 경유지 9곳까지 → 이어지는 경로로 나눔
+ *   점: 출발지 · 방문지(주소 있는 곳, 목록 순서) · 종료지 — 한 경로 = 시작 + 경유 9 + 끝(11점), 다음 경로는 앞 경로의 끝에서 시작
+ *   첫 경로는 [Google Maps 길찾기 열기]를 누를 때 바로 열고, 나머지는 창 아래 칸의 버튼으로 (브라우저가 클릭 한 번에 창 하나만 허용) */
+function dlqVisitSegCur(){   /* 지금 화면의 출발지·종료지·방문지 — dlqLaunchGoogleMaps 와 같은 규칙 */
+  var o = String((document.getElementById('dlqVisitOrigin') || {}).value || '').trim() || 'krg사무실';
+  var d = String((document.getElementById('dlqVisitDest') || {}).value || '').trim() || 'krg사무실';
+  return { origin: o, dest: d || o, items: (window._dlqVisitItems || []).filter(function(it){ return it.address; }) };
+}
+function dlqVisitSegSig(origin, dest, items){ return origin + '\n' + dest + '\n' + items.map(function(it){ return it.cno + '@' + it.address; }).join('|'); }
+function dlqVisitSegs(origin, dest, items){
+  var all = window._dlqVisitItems || [];
+  var pts = [{ addr: origin, lb: '출발지' }]
+    .concat(items.map(function(it){ var k = all.indexOf(it); return { addr: it.address, n: k >= 0 ? k + 1 : null }; }))
+    .concat([{ addr: dest, lb: '종료지' }]);
+  var segs = [], a = 0;
+  while (a < pts.length - 1) {
+    var b = Math.min(a + 10, pts.length - 1), mids = pts.slice(a + 1, b);
+    var url = 'https://www.google.com/maps/dir/?api=1'
+      + '&origin=' + encodeURIComponent(pts[a].addr)
+      + '&destination=' + encodeURIComponent(pts[b].addr)
+      + (mids.length ? '&waypoints=' + encodeURIComponent(mids.map(function(p){ return p.addr; }).join('|')) : '')
+      + '&travelmode=driving';
+    segs.push({ url: url, from: pts[a], to: pts[b], mids: mids, stops: mids.length + (b === pts.length - 1 ? 0 : 1) });
+    a = b;
+  }
+  return segs;
+}
+function dlqVisitSegLabel(sg){
+  var lb = function(p){ return p.lb || ((p.n != null ? p.n : '?') + '번'); };
+  var m = sg.mids, mid = '';
+  if (m.length === 1) mid = lb(m[0]) + ' → ';
+  else if (m.length > 1) mid = (m[0].n != null ? m[0].n : '?') + '~' + lb(m[m.length - 1]) + ' → ';
+  return lb(sg.from) + ' → ' + mid + lb(sg.to);
+}
+function dlqVisitSegOpen(origin, dest, items){
+  window._dlqVisitSeg = { sig: dlqVisitSegSig(origin, dest, items), segs: dlqVisitSegs(origin, dest, items), opened: {} };
+  dlqVisitSegGo(0);
+}
+function dlqVisitSegGo(k){
+  var st = window._dlqVisitSeg; if (!st) return;
+  var c = dlqVisitSegCur();
+  if (!c.items.length) { alert('주소가 있는 경유지가 없습니다.'); return; }
+  if (dlqVisitSegSig(c.origin, c.dest, c.items) !== st.sig) {   /* 목록·출발/종료지가 바뀜 → 다시 나누고 경로 1부터 */
+    window._dlqVisitSeg = st = { sig: dlqVisitSegSig(c.origin, c.dest, c.items), segs: dlqVisitSegs(c.origin, c.dest, c.items), opened: {} };
+    dlqVisitSegRender('목록이나 출발·종료지가 바뀌어 경로를 다시 나눴어요 — 경로 1부터 다시 열어 주세요.');
+    return;
+  }
+  var sg = st.segs[k]; if (!sg) return;
+  window.open(sg.url, '_blank', 'noopener');
+  st.opened[k] = true;
+  dlqVisitSegRender();
+}
+function dlqVisitSegRender(note){
+  var st = window._dlqVisitSeg, modal = document.getElementById('dlqVisitModal'); if (!st || !modal) return;
+  var box = document.getElementById('dlqVisitSegBox');
+  if (!box) {
+    var wrap = modal.firstElementChild; if (!wrap || !wrap.lastElementChild) return;
+    box = document.createElement('div'); box.id = 'dlqVisitSegBox';
+    box.style.cssText = 'padding:10px 20px;background:#ECFDF5;border-top:1px solid #A7F3D0;max-height:200px;overflow-y:auto;flex-shrink:0';
+    wrap.insertBefore(box, wrap.lastElementChild);
+  }
+  var nDone = Object.keys(st.opened).length;
+  box.innerHTML = '<div style="font-size:12px;font-weight:800;color:#065F46;margin-bottom:6px">🗺️ 경로 ' + st.segs.length + '개로 나눴어요 — Google Maps는 한 링크에 경유지 9곳까지 · 순서대로 열어 주세요'
+    + (nDone ? ' <span style="color:#16A34A">(' + nDone + '/' + st.segs.length + ' 열었음)</span>' : '') + '</div>'
+    + (note ? '<div style="font-size:11.5px;color:#B45309;font-weight:700;margin-bottom:6px">' + note + '</div>' : '')
+    + '<div style="display:flex;flex-direction:column;gap:5px">' + st.segs.map(function(sg, k){
+        var done = !!st.opened[k];
+        return '<button type="button" onclick="dlqVisitSegGo(' + k + ')" style="display:flex;align-items:center;gap:10px;text-align:left;width:100%;background:' + (done ? '#F0FDF4' : '#fff') + ';border:1px solid ' + (done ? '#86EFAC' : '#6EE7B7') + ';border-radius:6px;padding:7px 10px;cursor:pointer;font-size:12px;color:#065F46">'
+          + '<b style="white-space:nowrap">경로 ' + (k + 1) + '</b>'
+          + '<span style="flex:1;min-width:0">' + dlqVisitSegLabel(sg) + ' <span style="color:#6B7280">· ' + (sg.stops ? '방문 ' + sg.stops + '곳' : '종료지로 복귀') + '</span></span>'
+          + '<span style="white-space:nowrap;font-weight:700;color:' + (done ? '#16A34A' : '#059669') + '">' + (done ? '✓ 열었음 · 다시 열기' : '열기 ↗') + '</span></button>';
+      }).join('') + '</div>';
 }
 
 // [v750] KCB 사전고지 — KCB 신용정보 조회 전 본인에게 보내는 사전고지 문자 (신용정보법 제32조 제6항 제4호·제7항 · 관리자 확정 문구 2026-11-27)
