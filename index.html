@@ -18176,8 +18176,14 @@ function openIncomeReceiptModal(contractNo) {
     +     '<div id="crIncRcptArrNote" style="display:none;margin-bottom:12px;padding:11px 12px;background:#FFF1F2;border:1px solid #FDA4AF;border-radius:6px">'
     +       '<div style="font-size:11.5px;color:#9F1239;line-height:1.5;margin-bottom:7px">📑 <b>미납내역서</b> — 발행일 현재 <b>미납(연체중·분납중)</b> 항목을 종류 구분 없이 자동 집계합니다. 납기 전(납부예정) 금액은 넣지 않습니다. (발행 기간·납부 종류 설정은 적용되지 않습니다)</div>'
     +       '<div id="crIncRcptArrPreview" style="font-size:11.5px;font-weight:700;color:#9F1239;margin-bottom:9px"></div>'
+    /* [v766] 추가 금액 — 청구서에 없는 금액 직접 기재 (줄마다 항목명·납기일(선택)·금액) */
+    +       '<label style="font-size:11.5px;font-weight:700;color:#9F1239;display:block;margin-bottom:5px">➕ 추가 금액 <span style="color:#E11D48;font-weight:500;font-size:10.5px">(선택 — 청구서에 없는 금액 · 항목명·납기일(선택)·금액 → 표·합계에 반영)</span></label>'
+    +       '<div id="crIncRcptArrManList"></div>'
+    +       '<button type="button" id="crIncRcptArrManAdd" onclick="cG_arrManAdd()" style="width:100%;margin-bottom:10px;background:#fff;border:1.5px dashed #FDA4AF;color:#9F1239;padding:6px 10px;border-radius:5px;font-size:11.5px;cursor:pointer;font-weight:700">➕ 항목 추가</button>'
     +       '<label style="font-size:11.5px;font-weight:700;color:#9F1239;display:block;margin-bottom:5px">📅 납부 기한 <span style="color:#E11D48;font-weight:500;font-size:10.5px">— 기본: 발행일로부터 7일 · 수정 가능</span></label>'
     +       '<input type="date" id="crIncRcptArrDue" value="' + (function(){ var d = new Date(); d.setDate(d.getDate() + 7); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); })() + '" style="width:100%;padding:7px 9px;border:1px solid #FDA4AF;border-radius:5px;font-size:12.5px;background:#fff">'
+    /* [v766] 납부 기한 없음 — 법원 제출용 등 */
+    +       '<label style="display:flex;align-items:center;gap:6px;margin-top:6px;font-size:11.5px;color:#9F1239;font-weight:700;cursor:pointer"><input type="checkbox" id="crIncRcptArrNoDue" onchange="cG_arrDueToggle()" style="accent-color:#BE123C;margin:0"> 납부 기한 없음 <span style="color:#E11D48;font-weight:500;font-size:10.5px">— 법원 제출용 등 · 내역서에 기한·납부 요청 문구를 넣지 않음</span></label>'
     +       '<label style="font-size:11.5px;font-weight:700;color:#9F1239;display:block;margin:9px 0 5px">📝 추가 안내 <span style="color:#E11D48;font-weight:500;font-size:10.5px">(선택 — 내역서 본문에 삽입)</span></label>'
     +       '<textarea id="crIncRcptArrExtra" rows="3" placeholder="예: 기한 내 미납 시 계약 해지 및 법적 절차가 진행될 수 있습니다" style="width:100%;padding:8px 10px;border:1px solid #FDA4AF;border-radius:5px;font-size:12px;background:#fff;resize:vertical;line-height:1.55;font-family:inherit;box-sizing:border-box"></textarea>'
     +     '</div>'
@@ -18631,13 +18637,61 @@ function cG_arrearsPreview(){
   if (!(typeof paymentRawData !== 'undefined' && Array.isArray(paymentRawData) && paymentRawData.length)) { el.textContent = '입금 데이터를 불러오는 중입니다 — 잠시 후 생성해 주세요'; return; }
   var a = cG_collectArrearsForContract(cno);
   var sum = a.reduce(function(t, u){ return t + u.unpaid; }, 0);
-  el.textContent = a.length ? ('현재 미납 ' + a.length + '건 · 합계 ₩' + Math.round(sum).toLocaleString()) : '현재 미납 항목 없음 — 발행할 내용이 없습니다';
+  var man = []; try { man = cG_arrManCollect().items; } catch(_m){}   /* [v766] 추가 금액 */
+  var mSum = man.reduce(function(t, u){ return t + u.unpaid; }, 0);
+  if (man.length) { el.textContent = (a.length ? ('현재 미납 ' + a.length + '건 ₩' + Math.round(sum).toLocaleString()) : '현재 미납 항목 없음') + ' + 추가 ' + man.length + '건 ₩' + Math.round(mSum).toLocaleString() + ' → 총 ₩' + Math.round(sum + mSum).toLocaleString(); return; }
+  el.textContent = a.length ? ('현재 미납 ' + a.length + '건 · 합계 ₩' + Math.round(sum).toLocaleString()) : '현재 미납 항목 없음 — 청구서에 없는 금액은 아래 「➕ 추가 금액」으로 넣어 발행할 수 있습니다';
+}
+/* [v766] 미납내역서 추가 금액 — 청구서에 없는 금액을 줄마다 직접 기재 (관리자 요청 2026-12-03)
+ *   · 표 맨 아래에 상태 '추가'로 들어가고 합계·한글 금액·건수에 반영 · 모달을 열 때마다 비어 있음(다른 계약으로 안 넘어감) */
+function cG_arrManAdd(){
+  var box = document.getElementById('crIncRcptArrManList'); if (!box) return;
+  if (box.children.length >= 20) { alert('추가 금액은 20줄까지 넣을 수 있습니다.'); return; }
+  var row = document.createElement('div');
+  row.className = 'cG-arrman-row';
+  row.style.cssText = 'display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin-bottom:5px';
+  row.innerHTML = '<input type="text" class="cG-arrman-name" maxlength="40" placeholder="항목명 (예: 원상복구비)" style="flex:1 1 150px;min-width:0;padding:6px 8px;border:1px solid #FDA4AF;border-radius:5px;font-size:12px;background:#fff">'
+    + '<input type="date" class="cG-arrman-date" title="납기일 (선택)" onchange="cG_arrearsPreview()" style="width:128px;padding:5px 6px;border:1px solid #FDA4AF;border-radius:5px;font-size:11.5px;background:#fff;color:#475569">'
+    + '<input type="text" inputmode="numeric" class="cG-arrman-amt" placeholder="금액" oninput="cG_arrManAmt(this)" style="width:104px;padding:6px 8px;border:1px solid #FDA4AF;border-radius:5px;font-size:12px;background:#fff;text-align:right;font-weight:700;color:#9F1239">'
+    + '<span style="font-size:11.5px;color:#9F1239;font-weight:700">원</span>'
+    + '<button type="button" onclick="cG_arrManDel(this)" title="이 줄 삭제" style="background:#fff;border:1px solid #E5E7EB;color:#9CA3AF;width:24px;height:28px;border-radius:5px;cursor:pointer;font-size:12px;padding:0">✕</button>';
+  box.appendChild(row);
+  try { row.querySelector('.cG-arrman-name').focus(); } catch(_f){}
+  cG_arrearsPreview();
+}
+function cG_arrManDel(btn){ var r = (btn && btn.closest) ? btn.closest('.cG-arrman-row') : null; if (r) r.remove(); cG_arrearsPreview(); }
+function cG_arrManAmt(el){ var n = String(el.value || '').replace(/[^0-9]/g, '').replace(/^0+(?=\d)/, '').slice(0, 13); el.value = n ? Number(n).toLocaleString() : ''; cG_arrearsPreview(); }
+function cG_arrDueToggle(){
+  var cb = document.getElementById('crIncRcptArrNoDue'), inp = document.getElementById('crIncRcptArrDue'); if (!cb || !inp) return;
+  inp.disabled = !!cb.checked; inp.style.opacity = cb.checked ? '.45' : '';
+}
+/* 줄 읽기 — 빈 줄은 무시 · 금액 있는 줄은 합계에 넣고, 항목명·금액 중 하나만 있으면 err(첫 줄)로 알려 발행을 막음 */
+function cG_arrManCollect(){
+  var out = [], err = null;
+  var rows = document.querySelectorAll('#crIncRcptArrManList .cG-arrman-row');
+  var today = new Date(); today.setHours(0, 0, 0, 0);
+  for (var i = 0; i < rows.length; i++) {
+    var nmEl = rows[i].querySelector('.cG-arrman-name'), dtEl = rows[i].querySelector('.cG-arrman-date'), amEl = rows[i].querySelector('.cG-arrman-amt');
+    var nm = String((nmEl || {}).value || '').trim(), dt = String((dtEl || {}).value || '').trim();
+    var amt = parseInt(String((amEl || {}).value || '').replace(/[^0-9]/g, ''), 10) || 0;
+    if (!nm && !dt && !amt) continue;
+    if (!amt) { if (!err) err = { n: i + 1, msg: '금액을 입력해 주세요', el: amEl }; continue; }
+    if (!nm && !err) err = { n: i + 1, msg: '항목명을 입력해 주세요', el: nmEl };
+    var m = dt.match(/^(\d{4})-(\d{2})-(\d{2})$/), d = m ? new Date(+m[1], +m[2] - 1, +m[3]) : null;
+    out.push({ name: nm || '추가 금액', type: '추가 기재', due: d ? dt : '', dueT: d ? d.getTime() : 0,
+               days: d ? Math.max(0, Math.round((today.getTime() - d.getTime()) / 86400000)) : 0,
+               bill: amt, unpaid: amt, late: 0, status: '추가', manual: true });
+  }
+  return { items: out, err: err };
 }
 function cG_genArrearsStatement(contractNo){
   try {
     if (!(typeof paymentRawData !== 'undefined' && Array.isArray(paymentRawData) && paymentRawData.length)) { alert('입금 데이터를 아직 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.'); return; }
     var items = cG_collectArrearsForContract(contractNo);
-    if (!items.length) { alert('현재 미납 항목이 없습니다. (미납내역서 발행 불가)'); return; }
+    var _man = cG_arrManCollect();   /* [v766] 추가 금액 */
+    if (_man.err) { alert('추가 금액 ' + _man.err.n + '번째 줄: ' + _man.err.msg + '.'); try { if (_man.err.el) _man.err.el.focus(); } catch(_f){} return; }
+    var manItems = _man.items;
+    if (!items.length && !manItems.length) { alert('현재 미납 항목이 없습니다. (미납내역서 발행 불가)\n청구서에 없는 금액은 「➕ 추가 금액」에 넣어 발행할 수 있습니다.'); return; }
     var contract = (contractRawData || []).find(function(c){ return String(c['계약번호'] || '').trim() === String(contractNo); });
     if (!contract) { alert('계약 데이터 없음'); return; }
     var esc = function(x){ return String(x == null ? '' : x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); };
@@ -18650,6 +18704,7 @@ function cG_genArrearsStatement(contractNo){
     if (!dueVal) { var d7 = new Date(); d7.setDate(d7.getDate() + 7); dueVal = d7.getFullYear() + '-' + String(d7.getMonth() + 1).padStart(2, '0') + '-' + String(d7.getDate()).padStart(2, '0'); }
     var dueStr = fmtKr(dueVal);
     var extra = String((document.getElementById('crIncRcptArrExtra') || {}).value || '').trim();
+    var noDue = !!(document.getElementById('crIncRcptArrNoDue') || {}).checked;   /* [v766] 납부 기한 없음 (법원 제출용 등) */
     /* 계약물건·계약상태 — 납부확인서와 같은 규칙 (vacancyRawData) */
     var vac = (window.vacancyRawData || vacancyRawData || []).find(function(v){ return String(v.no || '').trim() === String(contractNo); });
     var contractInfo = vac ? [vac.propAddr, vac.propBuilding, vac.propRoom].filter(Boolean).join(' ') : ((contract['건물명'] || '') + ' ' + (contract['호수'] || ''));
@@ -18660,7 +18715,8 @@ function cG_genArrearsStatement(contractNo){
     var landlord = contract['임대인명'] || '-';
     var tenant = contract['임차인명'] || contract['임차인'] || '-';
     var totUnpaid = 0, totBill = 0, totLate = 0;
-    var rowsHtml = items.map(function(u, i){
+    var allItems = items.concat(manItems);   /* [v766] 청구서 미납(오래된 납기순) + 추가 금액(입력 순) */
+    var rowsHtml = allItems.map(function(u, i){
       totUnpaid += u.unpaid; totBill += u.bill; totLate += u.late;
       return '<tr>'
         + '<td style="text-align:center">' + (i + 1) + '</td>'
@@ -18670,10 +18726,10 @@ function cG_genArrearsStatement(contractNo){
         + '<td style="text-align:center">' + (u.days ? u.days + '일' : '-') + '</td>'
         + '<td style="text-align:right">' + fmtMon(u.bill) + '</td>'
         + '<td style="text-align:right;font-weight:700;color:#BE123C">' + fmtMon(u.unpaid) + '</td>'
-        + '<td style="text-align:center;font-weight:700;color:' + (u.status === '분납' ? '#B45309' : '#BE123C') + '">' + u.status + '</td>'
+        + '<td style="text-align:center;font-weight:700;color:' + (u.status === '분납' ? '#B45309' : (u.manual ? '#475569' : '#BE123C')) + '">' + u.status + '</td>'
         + '</tr>';
     }).join('');
-    var oldest = items[0];
+    var oldest = items.length ? items[0] : (manItems.filter(function(u){ return u.dueT; }).sort(function(a, b){ return a.dueT - b.dueT; })[0] || null);   /* [v766] */
     var fname = '미납내역서_' + contractNo + '_' + refNo;
     var html = _rcptHead(fname, _rcptBaseCss())
       + _rcptPrintScaffold(fname)
@@ -18688,28 +18744,29 @@ function cG_genArrearsStatement(contractNo){
       +     '<div class="lbl">계약물건</div><div style="grid-column:span 3">' + esc(contractInfo) + '</div>'
       +     '<div class="lbl">계약기간</div><div style="grid-column:span 3">' + esc(period) + '</div>'
       +   '</div>'
-      +   '<div class="period-info" style="background:#FFF1F2;border-left-color:#BE123C;color:#9F1239">📅 발행일 현재 미납 <b>' + items.length + '건</b> · 가장 오래된 납기일 <b>' + fmtKr(oldest.due) + '</b>' + (oldest.days ? ' (연체 ' + oldest.days + '일)' : '') + '</div>'
+      +   '<div class="period-info" style="background:#FFF1F2;border-left-color:#BE123C;color:#9F1239">📅 발행일 현재 미납 <b>' + allItems.length + '건</b>' + (manItems.length ? ' (청구서 ' + items.length + '건 + 추가 ' + manItems.length + '건)' : '') + (oldest ? ' · 가장 오래된 납기일 <b>' + fmtKr(oldest.due) + '</b>' + (oldest.days ? ' (연체 ' + oldest.days + '일)' : '') : '') + '</div>'
       +   '<table class="detail">'
       +     '<thead><tr><th style="width:34px">No</th><th>청구서명</th><th style="width:74px">납부종류</th><th style="width:82px">납기일</th><th style="width:58px">연체일수</th><th style="width:96px">청구금액</th><th style="width:96px">미납금액</th><th style="width:46px">상태</th></tr></thead>'
       +     '<tbody>' + rowsHtml
       +       '<tr><td colspan="5" style="text-align:right;font-weight:700;background:#FFF1F2">합계</td><td style="text-align:right;font-weight:700;background:#FFF1F2">' + fmtMon(totBill) + '</td><td style="text-align:right;font-weight:900;color:#BE123C;background:#FFF1F2">' + fmtMon(totUnpaid) + '</td><td style="background:#FFF1F2"></td></tr>'
       +     '</tbody>'
       +   '</table>'
-      +   '<div style="font-size:10.5px;color:#6B7280;margin:-8px 0 12px">※ 청구금액에는 납기일 이후 붙은 연체료가 포함되어 있습니다' + (totLate > 0 ? ' (연체료 합계 ' + fmtMon(totLate) + ')' : '') + ' · 분납 건의 미납금액은 일부 납부 후 남은 금액입니다.</div>'
+      +   '<div style="font-size:10.5px;color:#6B7280;margin:-8px 0 12px">※ ' + (items.length ? '청구금액에는 납기일 이후 붙은 연체료가 포함되어 있습니다' + (totLate > 0 ? ' (연체료 합계 ' + fmtMon(totLate) + ')' : '') + ' · 분납 건의 미납금액은 일부 납부 후 남은 금액입니다.' : '') + (manItems.length ? (items.length ? ' ' : '') + '상태가 「추가」인 항목은 청구서 외에 별도로 기재한 금액입니다.' : '') + '</div>'
       +   '<div class="total-box" style="background:#FFF1F2;border-color:#BE123C">'
       +     '<div><div class="lbl" style="color:#9F1239">미납 합계</div><div class="kr" style="color:#9F1239">일금 ' + _krWonText(totUnpaid) + '원정</div></div>'
       +     '<div class="amt" style="color:#BE123C">' + fmtMon(totUnpaid) + '</div>'
       +   '</div>'
       +   '<div style="margin:12px 0;padding:11px 14px;background:#FFFBEB;border:1px solid #FCD34D;border-radius:6px;font-size:11.5px;color:#78350F;line-height:1.7">'
       +     '<b>📌 납부 안내</b><br>'
-      +     '· 납부 기한: <b>' + dueStr + '</b><br>'
+      +     (noDue ? '' : '· 납부 기한: <b>' + dueStr + '</b><br>')   /* [v766] 납부 기한 없음 → 줄 생략 */
       +     '· 계좌번호: <b>하나은행, 118-910035-09304, 케이알지그룹</b> (혹은 해당 건으로 발행된 가상계좌)<br>'
-      +     '· 기한 내 미납 시 연체료가 가산될 수 있습니다. 발행 직전에 납부하신 금액은 반영되지 않았을 수 있습니다.'
+      +     (noDue ? '· 납부 시점에 따라 연체료가 추가될 수 있습니다. 발행 직전에 납부하신 금액은 반영되지 않았을 수 있습니다.' : '· 기한 내 미납 시 연체료가 가산될 수 있습니다. 발행 직전에 납부하신 금액은 반영되지 않았을 수 있습니다.')
       +   '</div>'
       +   (extra ? '<div style="margin:0 0 12px;padding:9px 12px;background:#FFFBEB;border-left:4px solid #F59E0B;border-radius:0 5px 5px 0;font-size:12px;color:#78350F;line-height:1.7"><b style="color:#92400E;margin-right:5px">📝</b>' + esc(extra).replace(/\n/g, '<br>') + '</div>' : '')
       +   '<div class="declaration">본 내역서는 위 계약(<b>#' + esc(contractNo) + '</b>)과 관련하여 발행일(' + todayStr + ') 현재 임(전)차인 <b>' + esc(tenant) + '</b>의 '
-      +     '<b>미납 금액 합계 ' + fmtMon(totUnpaid) + '</b>(' + items.length + '건)을 안내하기 위하여 발행됩니다.<br>'
-      +     '위 「미납 내역」을 확인하시고 납부 기한(<b>' + dueStr + '</b>)까지 케이알지그룹주식회사가 안내하는 계좌로 납부하여 주시기 바랍니다.</div>'
+      +     '<b>미납 금액 합계 ' + fmtMon(totUnpaid) + '</b>(' + allItems.length + '건)을 ' + (noDue ? '확인하기' : '안내하기') + ' 위하여 발행됩니다.<br>'
+      +     (noDue ? '위 「미납 내역」은 발행일 현재 케이알지그룹주식회사의 청구·입금 기록' + (manItems.length ? '과 별도 기재 항목' : '') + '을 기준으로 작성되었습니다.</div>'   /* [v766] */
+                   : '위 「미납 내역」을 확인하시고 납부 기한(<b>' + dueStr + '</b>)까지 케이알지그룹주식회사가 안내하는 계좌로 납부하여 주시기 바랍니다.</div>')
       +   _rcptSignHtml(todayStr, _rcptSealHtml())
       + '</div></body></html>';
     closeIncomeReceiptModal();
