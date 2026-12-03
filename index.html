@@ -7599,6 +7599,27 @@ function crRespGradeWatch(cno, t0, tok){
   if (Date.now() - t0 > 600000) return;   /* 10분까지만 확인 */
   setTimeout(function(){ crRespGradeWatch(cno, t0, tok); }, 2000);
 }
+/* [v763] 계약 정보 › 계약자1(을) 이름 — C열(이름)과 AU열(임차인)이 같으면 C열만, 다르면 둘 다 (관리자 요청 2026-12-03)
+ *   예) 서덕호 / (주)소도몰(서덕호) · 정상호 / (주)블루랩스(정상호)
+ *   · 비교는 공백·대소문자·(주)/㈜/주식회사 표기 무시 · AU열에 C열·계약자2(BA열) 이름만 있으면(예: '이다혜,장희갑') 새 정보가 없어 C열만
+ *   · C열이 비면 이전처럼 AU열 · 화면 표시만 바뀜 (데이터·연락처·생년월일·문서 발행 무영향) */
+function crT1NameHtml(vac, c) {
+  var n1 = '', au = '';
+  try {
+    n1 = String((vac && vac.tenant1Name) || '').trim();
+    au = String((c && (c['임차인'] != null ? c['임차인'] : c['_col_AU'])) || '').trim();
+    if (!n1) return fmt(au);                                   /* 이전 동작 그대로: C열 비면 AU열 */
+    if (!au || au === '-' || au === n1) return fmt(n1);
+    var nz = function(t){ return String(t || '').toLowerCase().replace(/\(\s*주\s*\)|㈜|주식회사/g, '').replace(/[\s.·]/g, ''); };
+    var k1 = nz(n1), k2 = nz((vac && vac.coName) || (c && c['공동계약자이름']) || '');
+    if (nz(au) === k1) return fmt(n1);
+    var toks = au.split(/[,，、\/;]+/).map(nz).filter(Boolean);
+    var covered = toks.length > 0 && toks.every(function(t){ return t === k1 || k1.indexOf(t) !== -1 || (k2 && (t === k2 || k2.indexOf(t) !== -1)); });
+    if (covered) return fmt(n1);
+    var esc = function(t){ return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); };
+    return fmt(n1) + '<span style="color:#9CA3AF;margin:0 6px">/</span><span title="계약관리 AU열(임차인) — C열 이름과 달라 함께 표시">' + esc(au) + '</span>';
+  } catch (e) { return fmt(n1 || au); }
+}
 function renderContractRecord(c, payments, responses = []) {
   // vacancyRawData에서 매칭 행 찾기 (없으면 빈 객체)
   const __vacRow = (Array.isArray(vacancyRawData) ? vacancyRawData.find(v => String(v.no).trim() === String(c['계약번호']||'').trim()) : null) || {};
@@ -8001,7 +8022,7 @@ function renderContractRecord(c, payments, responses = []) {
         <div class="cr-info-title">계약자 정보</div>
         <div class="cr-field"><span class="cr-field-label">임대인(갑)</span><span class="cr-field-val">${fmt(c['임대인명'])}${crIsSamil(c['임대인연락처'], __vacRow.landlordPhone) ? ' <span class="cr-badge-samil" title="임대인 연락처 기준 — 삼일 관리 물건">삼일관리물건</span>' : ''} ${c['임대인연락처']?'<span style="color:#6B7280">('+fmtPhone(c['임대인연락처'])+')</span>':''}</span></div>
         <div class="cr-field"><span class="cr-field-label">수분양자 정산계좌</span><span class="cr-field-val" style="font-family:monospace;font-size:11px">${fmt(landlordAccountMap[String(c['계약번호']||'').trim()])}</span></div>
-        <div class="cr-field"><span class="cr-field-label">계약자1(을)</span><span class="cr-field-val">${fmt(__vacRow.tenant1Name || c['임차인'])} ${(() => {   /* [v727] 연락처: 계약관리 시트(AV열) → 연체자 시트(P열) → 미입력 표시 */
+        <div class="cr-field"><span class="cr-field-label">계약자1(을)</span><span class="cr-field-val">${crT1NameHtml(__vacRow, c)} ${(() => {   /* [v727] 연락처: 계약관리 시트(AV열) → 연체자 시트(P열) → 미입력 표시 */
           var t1 = String(c['임차인휴대폰'] || __vacRow.tenantPhone || '').trim();
           if (t1 && t1 !== '-') return '<span style="color:#6B7280">(' + fmtPhone(t1) + ')</span>';
           var t2 = String((window._dlqTelMap || {})[String(c['계약번호'] || '').trim()] || '').trim();
