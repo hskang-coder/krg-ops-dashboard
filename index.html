@@ -6042,11 +6042,15 @@ function _dlqSiLog(p, done, late){   /* 빠른 메모 입력(okpi_form_submit)�
   sc.src = CK_API_URL + '?' + q.toString();
   document.head.appendChild(sc);
 }
-function _dlqSiRefresh(){
+function _dlqSiRefresh(expect){
   return (async function(){
     try {
-      var d = await okpi_fetchRaw(DAILY_RPT_GID), nd = parseDailyReport(d);
-      if (Array.isArray(nd) && nd.length) daeungRawData = nd;
+      var fr = null;
+      try { fr = (typeof okpi_dailyFresh === 'function') ? await okpi_dailyFresh(expect) : null; } catch(_f){ fr = null; }   /* [v771] 60초 캐시 없이 새로 받기 — 자동 갱신과 같은 반영 */
+      if (!fr) {
+        var d = await okpi_fetchRaw(DAILY_RPT_GID), nd = parseDailyReport(d);
+        if (Array.isArray(nd) && nd.length) daeungRawData = nd;
+      }
       if (document.getElementById('dlqTableContainer') && typeof dlqRenderTableRows === 'function') dlqRenderTableRows();
       return true;
     } catch(e){ console.warn('[v758] 점수등록 후 새로 고침 실패:', e); return false; }
@@ -6055,6 +6059,7 @@ function _dlqSiRefresh(){
 function _dlqSiRun(ov, list, close){
   if (window._dlqSiBusy || !list || !list.length) return;
   window._dlqSiBusy = true;
+  var _len771 = Array.isArray(daeungRawData) ? daeungRawData.length : 0;   /* [v771] 등록 전 줄 수 — 새로 받은 데이터에 다 들어왔는지 확인용 */
   var go = ov.querySelector('.si-go'), cancel = ov.querySelector('.si-cancel'), prog = ov.querySelector('.si-prog'), bar = prog.querySelector('i'), msg = ov.querySelector('.si-msg');
   var date = _dlqSiYmd(), st = list.map(function(){ return 'wait'; }), stop = false, i = 0;
   var setSt = function(k, cls, txt){ st[k] = cls; var el = ov.querySelector('[data-si="' + k + '"]'); if (el) { el.className = 'si-st ' + cls; el.textContent = txt; } };
@@ -6071,7 +6076,7 @@ function _dlqSiRun(ov, list, close){
     for (var j = i; j < list.length; j++) setSt(j, 'wait', '중지됨');
     msg.textContent = sumTxt() + ' · 표 새로 고침 중…';
     go.style.display = 'none'; cancel.disabled = false; cancel.textContent = '닫기'; cancel.onclick = close;   /* 끝나면 [닫기]만 */
-    _dlqSiRefresh().then(function(okR){ msg.textContent = sumTxt() + (okR ? ' · 표 새로 고침 완료' : ' · 표 새로 고침 실패 — 새로고침(⌘+Shift+R) 후 확인'); });
+    _dlqSiRefresh(function(){ var ok = 0; st.forEach(function(x){ if (x === 'ok') ok++; }); return !ok || (Array.isArray(daeungRawData) && daeungRawData.length >= _len771 + ok); }).then(function(okR){ msg.textContent = sumTxt() + (okR ? ' · 표 새로 고침 완료' : ' · 표 새로 고침 실패 — 새로고침(⌘+Shift+R) 후 확인'); });
   };
   var next = function(){
     if (stop || i >= list.length) { finish(); return; }
@@ -29655,12 +29660,13 @@ function okpi_form_submit(){
     var cb = 'okpi_cb_' + Date.now();
     var _t0 = Date.now(), _late = false, _cnoSent = contractNo;   /* [v759] 걸린 시간 · 15초 뒤 늦게 온 응답 구분 */
     var _sec = function(){ return (Math.round((Date.now() - _t0) / 100) / 10).toFixed(1); };
+    var _n771 = okpi_cntLike(contractNo, memo), _exp771 = function(){ return !String(_cnoSent || '').trim() || okpi_cntLike(_cnoSent, memo) > _n771; };   /* [v771] 등록한 줄이 새로 받은 데이터에 들어왔는지 */
     window[cb] = function(resp){
       try {
         if (_late) {   /* [v759] 15초 뒤 늦게 온 응답 — 그사이 다른 계약을 입력 중일 수 있어 폼은 그대로 두고 결과만 알림 */
           if (resp && resp.status === 'ok') {
             okpi_form_toast('✓ 앞서 보낸 기록' + (_cnoSent ? '(계약 ' + _cnoSent + ')' : '') + '이 늦게 저장됐습니다 — 다시 입력하지 마세요', 'success', 10000);
-            setTimeout(function(){ okpi_ensureRefresh(); }, 500);
+            setTimeout(function(){ okpi_ensureRefresh(_exp771); }, 500);   /* [v771] */
           } else {
             okpi_form_toast('⚠ 앞서 보낸 기록 저장 실패: ' + (resp && resp.message ? resp.message : '응답 오류'), 'error');
           }
@@ -29670,9 +29676,9 @@ function okpi_form_submit(){
         if (resp && resp.status === 'ok') {
           okpi_form_toast('✓ 시트 입력 완료 (1행 추가)', 'success');
           okpi_form_reset(true); // 컨텍스트(담당자/1차/2차/대상) 유지, 검색/메모만 비움
-          // KPI 자동 갱신 (백그라운드 fetch + 재렌더)
+          // KPI 자동 갱신 (백그라운드 fetch + 재렌더) · [v771] 계약 조회 대응 내역 칸도 바로 반영
           setTimeout(function(){
-            okpi_ensureRefresh();
+            okpi_ensureRefresh(_exp771);
           }, 500);
         } else {
           okpi_form_toast('⚠ 저장 실패: ' + (resp && resp.message ? resp.message : '응답 오류'), 'error');
@@ -29784,14 +29790,58 @@ function okpi_syncFromGlobal(){
 })();
 
 // 데이터 강제 재로드 후 재렌더 — raw fetch 사용 (필터 우회)
-async function okpi_ensureRefresh(){
+/* [v771] 등록 직후 자동 반영 — 대응내역만 60초 캐시 없이 새로 받아 자동 갱신(v677)과 같은 방법으로 반영
+     · 새 줄이 아직 안 보이면 2초·5초 뒤 다시 (최대 3번) — 그래도 안 보이면 자동 갱신이 이어서 확인
+     · 계약 조회 화면: 열린 계약의 대응 내역 칸만 다시 그림 (빠른 메모 폼·다른 칸·스크롤 그대로)
+     · 운영관리 화면: 예전처럼 okpi_render — 다른 화면에서는 생략 (운영관리에 들어갈 때 새로 그림) */
+function okpi_cntLike(no, memo){   /* 받은 대응내역에서 같은 계약 · 같은 내용(공백 무시) 기록 수 */
   try {
-    if (typeof parseDailyReport === 'function') {
+    if (!Array.isArray(daeungRawData)) return 0;
+    var k = String(no == null ? '' : no).trim(), m = String(memo == null ? '' : memo).replace(/\s+/g, ' ').trim(), n = 0;
+    for (var i = 0; i < daeungRawData.length; i++) {
+      var r = daeungRawData[i];
+      if (r && String(r.no == null ? '' : r.no).trim() === k && String(r.content == null ? '' : r.content).replace(/\s+/g, ' ').trim() === m) n++;
+    }
+    return n;
+  } catch(_){ return 0; }
+}
+function okpi_dailyFresh(expect){   /* → {ok, n} · 자동 갱신 모듈이 없거나 첫 받기가 실패하면 null (부르는 쪽이 예전 방식으로) */
+  var api = window.__autoSync && window.__autoSync.api;
+  if (!api || typeof api.refreshDaily !== 'function') return Promise.resolve(null);
+  var waits = [2000, 5000], n = 0;
+  return new Promise(function(done){
+    var go = function(){
+      n++;
+      api.refreshDaily().then(function(){
+        var ok = true; try { ok = !expect || !!expect(); } catch(_){ }
+        if (ok || !waits.length) { if (!ok) console.warn('[v771] 등록한 줄이 아직 안 보임 — 자동 갱신이 이어서 확인'); done({ ok: ok, n: n }); return; }
+        setTimeout(go, waits.shift());
+      }, function(e){ console.warn('[v771] 대응내역 새로 받기 실패:', (e && e.message) || e); done(n > 1 ? { ok: false, n: n } : null); });
+    };
+    go();
+  });
+}
+function crResp_refreshOpen(){   /* 계약 조회 — 열린 계약의 대응 내역 칸만 다시 그림 (보고 있는 계약 = 대응 내역 칸의 계약일 때만) */
+  try {
+    if (typeof currentView !== 'undefined' && currentView !== 'contract') return false;
+    var no = String(window._crCurrentNo || '').trim();
+    if (!no || String(window._respCachedNo || '').trim() !== no) return false;
+    if (!document.getElementById('crResponseSection') || !Array.isArray(daeungRawData) || !daeungRawData.length) return false;
+    updateResponseSection(no, daeungRawData.filter(function(y){ return y && String(y.no == null ? '' : y.no).trim() === no; }).sort(cG_sortResponsesNewest));
+    return true;
+  } catch(e){ console.warn('[v771] 대응 내역 다시 그리기:', e); return false; }
+}
+async function okpi_ensureRefresh(expect){
+  try {
+    var fr = null;
+    try { fr = await okpi_dailyFresh(expect); } catch(_f){ fr = null; }   /* [v771] */
+    if (!fr && typeof parseDailyReport === 'function') {   /* 자동 갱신 모듈을 못 쓰면 예전 방식 그대로 */
       var d = await okpi_fetchRaw('554798125');
       var newDae = parseDailyReport(d);
       if (Array.isArray(newDae) && newDae.length) daeungRawData = newDae;
     }
-    okpi_render();
+    crResp_refreshOpen();   /* [v771] */
+    if (typeof currentView === 'undefined' || currentView === 'opskpi') okpi_render();   /* [v771] 운영관리 화면일 때만 */
   } catch(e){ console.warn('[okpi] refresh:', e); }
 }
 
@@ -35118,6 +35168,16 @@ function renderExitMgmtView(){
     syncNow: function(){ closePop(); ST.probe.income = undefined; probeBaseline().then(function(){ tick('수동'); }); },
     toggle: function(){ ST.on = !ST.on; try { localStorage.setItem('krg_autosync_off', ST.on ? '0' : '1'); } catch(_){ } if (ST.on) ST.nextAt = now() + ST.ms; else { ST.pending = null; ST.holdWhy = ''; } log('자동 갱신 ' + (ST.on ? '켜짐' : '꺼짐')); setChip(); },
     setMinutes: function(m){ var ms = Math.max(MIN_MS, Math.round(m * 60000)); ST.ms = ms; try { localStorage.setItem('krg_autosync_ms', String(ms)); } catch(_){ } ST.nextAt = Math.min(ST.nextAt || 0, now() + ms) || (now() + ms); log('간격 ' + Math.round(ms / 60000) + '분'); setChip(); },
+    refreshDaily: function(){   /* [v771] 대응 기록 등록 직후 — 대응내역만 캐시 없이(_fresh) 새로 받아 주기 확인과 같은 방법(APPLY.daily)으로 반영 */
+      return fetchText(urlFull(GID.daily), 60000).then(function(text){
+        var g = parseGviz(text), s = sigOf(text);
+        APPLY.daily(g);
+        if (s) ST.sig.daily = s;   /* 반영한 데이터 기억 → 12초 뒤 확인에서 같은 데이터를 다시 반영하지 않음 */
+        window.__dataEpoch = (window.__dataEpoch || 0) + 1;
+        log('등록 후 반영: ' + LABEL.daily);
+        return true;
+      });
+    },
     state: function(){ return ST; }
   };
 
