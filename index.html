@@ -29464,7 +29464,7 @@ var YTD_SHEET_URL = 'https://docs.google.com/spreadsheets/d/' + YTD_SHEET_ID + '
    · PIN: 처음 한 번 입력 → 이 브라우저(localStorage 'ytd_pin')에만 저장 · 서버(스크립트 속성 YTD_PIN)와 대조, 틀리면 지우고 다음에 다시 묻는다
    · 쓰기: 번호(고유 키)로 행을 찾아 '완료'·'완료일' 두 칸만 변경 · 10초 안에 응답 없거나 실패면 체크를 되돌리고 시트 링크 안내
    · 성공 후 2.5초 뒤 시트를 새로 읽어 재확인(_fresh) · gviz가 옛 값을 주는 동안(최대 90초)은 방금 쓴 값을 유지(pend) */
-var YTD_WRITE_URL = '';
+var YTD_WRITE_URL = 'https://script.google.com/macros/s/AKfycbxbN7SK7zCD-pJLnG8ZV0oDjSDthZ_JbRDItNKNjIB95qsbjtgF8toY5pLyg6pE4O72/exec';   /* [v761] 연결 2026-12-03 — 독립 프로젝트 '연체회의 To-do 완료체크 연동 (대시보드)' (회사 계정 · 실행: 나 · 액세스: 모든 사용자) · 비우면 체크박스 사라짐(이전 동작) */
 window._ytd = window._ytd || { showDone: false, rows: null, at: 0 };
 
 function ytd_injectCss(){
@@ -29810,15 +29810,17 @@ function ytd_toast(html, err){
   document.body.appendChild(el);
   setTimeout(function(){ try { el.remove(); } catch(_e){} }, err ? 9000 : 3200);
 }
-function ytd_write(params, cb){   /* JSONP GET — 체크리스트(CK_API)와 같은 방식 · 10초 안에 응답 없으면 실패 처리 */
-  var name = '_ytdW' + Date.now() + Math.floor(Math.random() * 1e4), s = document.createElement('script'), fin = false;
-  var finish = function(res){ if (fin) return; fin = true; try { delete window[name]; } catch(_e){} try { if (s.parentNode) s.parentNode.removeChild(s); } catch(_e){} cb(res); };
-  window[name] = function(res){ finish(res); };
-  s.onerror = function(){ finish({ ok: false, error: '네트워크 오류' }); };
+function ytd_write(params, cb, late){   /* JSONP GET · [v761] 쿠키 없이(익명) · 25초 안에 응답 없으면 '지연' — 늦게 온 응답은 late(res)로 반영 */
+  var name = '_ytdW' + Date.now() + Math.floor(Math.random() * 1e4), s = document.createElement('script'), fin = false, timedOut = false;
+  var clean = function(){ try { delete window[name]; } catch(_e){} try { if (s.parentNode) s.parentNode.removeChild(s); } catch(_e){} };
+  var finish = function(res){ if (fin) return; fin = true; cb(res); };
+  window[name] = function(res){ clean(); if (timedOut) { if (late) late(res); return; } finish(res); };
+  s.onerror = function(){ if (fin) return; clean(); finish({ ok: false, error: '전송 실패 — 인터넷 연결 또는 크롬 확장 프로그램(광고·보안 차단) 확인' }); };
   var q = Object.keys(params).map(function(k){ return encodeURIComponent(k) + '=' + encodeURIComponent(params[k]); }).join('&');
+  s.crossOrigin = 'anonymous';   /* [v761] 쿠키 없이 요청 — 구글 계정 여러 개 로그인된 크롬에서도 동작 (v759 CK_API와 같은 이유) */
   s.src = YTD_WRITE_URL + '?' + q + '&callback=' + name + '&_=' + Date.now();
   document.head.appendChild(s);
-  setTimeout(function(){ finish({ ok: false, error: '응답 시간 초과(10초)' }); }, 10000);
+  setTimeout(function(){ if (fin) return; timedOut = true; finish({ ok: false, timeout: true, error: '응답 시간 초과(25초)' }); setTimeout(clean, 120000); }, 25000);
 }
 function ytd_toggle(el){
   var no = String(el.getAttribute('data-no') || ''), want = !!el.checked;
@@ -29827,23 +29829,33 @@ function ytd_toggle(el){
   var pin = ytd_pin(); if (!pin) { el.checked = !want; return; }
   el.disabled = true; var tr = el.closest ? el.closest('tr') : null; if (tr) tr.classList.add('saving');
   var prev = { done: r.done, doneAt: r.doneAt, doneAtD: r.doneAtD, st: r.st };
-  window._ytd.busy = (window._ytd.busy || 0) + 1;
-  ytd_write({ action: want ? 'done' : 'undone', no: no, pin: pin, by: (window._ytd.who || '전체'), client: 'dashboard v733' }, function(res){
-    window._ytd.busy = Math.max(0, (window._ytd.busy || 1) - 1);
+  var sheetLink = ' <a href="' + YTD_SHEET_URL + '" target="_blank" rel="noopener">시트 열기</a>';
+  var apply = function(res, isLate){   /* [v761] 성공 응답 반영 — 제때 온 응답·늦게 온 응답 공통 */
     var cur = ytd_row(no) || r;   /* 응답 사이에 자동 갱신으로 rows 가 바뀌었을 수 있어 다시 찾는다 */
-    if (res && res.ok) {
-      cur.done = !!res.done; cur.doneAt = res.doneAt || ''; cur.doneAtD = cur.done ? ytd_dd(cur.doneAt, cur.meet) : null; cur.st = ytd_st(cur);
-      window._ytd.pend = window._ytd.pend || {}; window._ytd.pend[no] = { done: cur.done, doneAt: cur.doneAt, doneAtD: cur.doneAtD, until: Date.now() + 90000 };
-      ytd_rerender();
-      ytd_toast((cur.done ? '✅ #' + ytd_esc(no) + ' 완료 — 시트에 기록됨 (완료일 ' + ytd_esc(cur.doneAt || '오늘') + ')' : '↩️ #' + ytd_esc(no) + ' 완료 해제 — 시트 완료일 지움') + (res.at ? ' · ' + ytd_esc(res.at) : ''));
-      setTimeout(function(){ try { ytd_render(true, true); } catch(_e){} }, 2500);
-    } else {
-      cur.done = prev.done; cur.doneAt = prev.doneAt; cur.doneAtD = prev.doneAtD; cur.st = prev.st;
-      ytd_rerender();
-      var msg = (res && res.error) ? String(res.error) : '응답 없음';
-      var isPin = /PIN/i.test(msg); if (isPin) ytd_pinClear();
-      ytd_toast('⚠️ #' + ytd_esc(no) + ' 저장 실패 (' + ytd_esc(msg) + ') — 시트에서 직접 체크해 주세요 <a href="' + YTD_SHEET_URL + '" target="_blank" rel="noopener">시트 열기</a>' + (isPin ? ' · 다음 체크 때 PIN을 다시 묻습니다' : ''), true);
+    cur.done = !!res.done; cur.doneAt = res.doneAt || ''; cur.doneAtD = cur.done ? ytd_dd(cur.doneAt, cur.meet) : null; cur.st = ytd_st(cur);
+    window._ytd.pend = window._ytd.pend || {}; window._ytd.pend[no] = { done: cur.done, doneAt: cur.doneAt, doneAtD: cur.doneAtD, until: Date.now() + 90000 };
+    ytd_rerender();
+    ytd_toast((isLate ? '⏱ 늦게 저장됨 · ' : '') + (cur.done ? '✅ #' + ytd_esc(no) + ' 완료 — 시트에 기록됨 (완료일 ' + ytd_esc(cur.doneAt || '오늘') + ')' : '↩️ #' + ytd_esc(no) + ' 완료 해제 — 시트 완료일 지움') + (res.at ? ' · ' + ytd_esc(res.at) : ''));
+    setTimeout(function(){ try { ytd_render(true, true); } catch(_e){} }, 2500);
+  };
+  window._ytd.busy = (window._ytd.busy || 0) + 1;
+  ytd_write({ action: want ? 'done' : 'undone', no: no, pin: pin, by: (window._ytd.who || '전체'), client: 'dashboard v761' }, function(res){
+    window._ytd.busy = Math.max(0, (window._ytd.busy || 1) - 1);
+    if (res && res.ok) { apply(res, false); return; }
+    var cur = ytd_row(no) || r;
+    cur.done = prev.done; cur.doneAt = prev.doneAt; cur.doneAtD = prev.doneAtD; cur.st = prev.st;
+    ytd_rerender();
+    if (res && res.timeout) {   /* [v761] 응답 지연 — 저장됐을 수 있음: 늦게 오면 바로 반영 · 10초 뒤 시트를 다시 읽어 실제 값으로 맞춤 */
+      ytd_toast('⏳ #' + ytd_esc(no) + ' 응답이 늦어지고 있습니다 — 저장되면 자동으로 반영됩니다 (다시 누르지 마세요)', true);
+      setTimeout(function(){ try { ytd_render(true, true); } catch(_e){} }, 10000);
+      return;
     }
+    var msg = (res && res.error) ? String(res.error) : '응답 없음';
+    var isPin = /PIN 불일치/.test(msg); if (isPin) ytd_pinClear();   /* [v761] PIN 틀림일 때만 지움 */
+    ytd_toast('⚠️ #' + ytd_esc(no) + ' 저장 실패 (' + ytd_esc(msg) + ')' + (/시트에서 직접/.test(msg) ? '' : ' — 시트에서 직접 체크해 주세요') + sheetLink + (isPin ? ' · 다음 체크 때 PIN을 다시 묻습니다' : ''), true);
+  }, function(res){   /* [v761] 25초 뒤 늦게 온 응답 */
+    if (res && res.ok) apply(res, true);
+    else ytd_toast('⚠️ #' + ytd_esc(no) + ' 저장 실패 (' + ytd_esc((res && res.error) || '응답 오류') + ') — 시트에서 직접 체크해 주세요' + sheetLink, true);
   });
 }
 function ytd_applyPend(rows){   /* 쓰기 직후 gviz가 옛 값을 주면 90초까지는 방금 쓴 값을 유지 — 시트가 따라오면 자동 해제 */
