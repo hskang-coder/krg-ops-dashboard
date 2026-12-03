@@ -29552,7 +29552,32 @@ function ytd_injectCss(){
     + '.ytd-cb:disabled{cursor:progress;opacity:.5}'
     + '.ytd-tbl tr.saving td{opacity:.55}'
     + '.ytd-toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);background:#1F2937;color:#fff;padding:9px 16px;border-radius:8px;font-size:12.5px;font-weight:600;z-index:99999;box-shadow:0 6px 20px rgba(0,0,0,.25);max-width:92vw;line-height:1.45}'
-    + '.ytd-toast.err{background:#B91C1C}.ytd-toast a{color:#FDE68A;font-weight:700}';
+    + '.ytd-toast.err{background:#B91C1C}.ytd-toast a{color:#FDE68A;font-weight:700}'
+    /* [v762] 📅 연기 */
+    + '.ytd-pp-btn{margin-left:6px;font-size:11px;font-weight:700;padding:1px 7px;border-radius:6px;border:1px solid #C7D2FE;background:#EEF2FF;color:#4338CA;cursor:pointer;white-space:nowrap;vertical-align:1px}'
+    + '.ytd-pp-btn:hover{background:#E0E7FF}'
+    + '.ytd-pp-cnt{margin-left:4px;font-size:10.5px;font-weight:800;padding:1px 6px;border-radius:999px;background:#FEF3C7;color:#92400E;white-space:nowrap}'
+    + '.ytd-pp{position:absolute;z-index:9000;width:440px;max-width:calc(100vw - 24px);box-sizing:border-box;background:#fff;border:1px solid #CBD5E1;border-radius:12px;box-shadow:0 14px 40px rgba(15,23,42,.22);padding:14px 16px;font-size:12.5px;color:#1F2937;text-align:left}'
+    + '.ytd-pp h4{margin:0 0 4px;font-size:13.5px;line-height:1.35}.ytd-pp .sub{color:#64748B;font-size:11.5px;margin-bottom:10px}'
+    + '.ytd-pp .lbl{font-size:11.5px;font-weight:700;color:#334155;margin:2px 0 5px}'
+    + '.ytd-pp .q{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;align-items:center}'
+    + '.ytd-pp .q button{border:1px solid #CBD5E1;background:#F8FAFC;border-radius:8px;padding:6px 10px;font-size:12px;font-weight:700;cursor:pointer;color:#1F2937}'
+    + '.ytd-pp .q button.on{background:#4F46E5;border-color:#4F46E5;color:#fff}'
+    + '.ytd-pp .q input[type=date]{border:1px solid #CBD5E1;border-radius:8px;padding:5px 8px;font-size:12px;font-family:inherit}'
+    + '.ytd-pp .q input[type=date].on{border-color:#4F46E5;box-shadow:0 0 0 2px #C7D2FE}'
+    + '.ytd-pp .in{width:100%;box-sizing:border-box;border:1px solid #CBD5E1;border-radius:8px;padding:7px 9px;font-size:12.5px;font-family:inherit}'
+    + '.ytd-pp .chips{display:flex;gap:5px;flex-wrap:wrap;margin:6px 0 10px}'
+    + '.ytd-pp .chips span{font-size:11px;padding:2px 8px;border-radius:999px;background:#F1F5F9;color:#475569;border:1px solid #E2E8F0;cursor:pointer}'
+    + '.ytd-pp .chips span:hover{background:#E2E8F0}'
+    + '.ytd-pp .prev{background:#F8FAFC;border:1px dashed #CBD5E1;border-radius:8px;padding:7px 9px;font-size:11.5px;color:#475569;margin-bottom:10px;line-height:1.5}'
+    + '.ytd-pp .err{color:#B91C1C;font-size:11.5px;font-weight:700;margin:-4px 0 8px;min-height:0}'
+    + '.ytd-pp .act{display:flex;justify-content:space-between;align-items:center;gap:8px}'
+    + '.ytd-pp .act .undo{font-size:11.5px;color:#B91C1C;font-weight:700;cursor:pointer;background:none;border:none;padding:0}'
+    + '.ytd-pp .act .r{margin-left:auto;white-space:nowrap}'
+    + '.ytd-pp .act .r button{border-radius:8px;padding:7px 14px;font-size:12.5px;font-weight:800;cursor:pointer;margin-left:6px}'
+    + '.ytd-pp .close{border:1px solid #CBD5E1;background:#fff;color:#334155}'
+    + '.ytd-pp .save{border:1px solid #4F46E5;background:#4F46E5;color:#fff}'
+    + '.ytd-pp .save:disabled{opacity:.45;cursor:not-allowed}';
   document.head.appendChild(s);
 }
 async function ytd_fetch(fresh){   /* [v733] fresh: 쓰기 후 재확인 — gviz 캐시(v595) 무시 */
@@ -29586,7 +29611,7 @@ function ytd_parse(resp){
   var ix = function(){ for (var i = 0; i < arguments.length; i++){ var k = cols.indexOf(arguments[i]); if (k >= 0) return k; } return -1; };
   var I = { no: ix('번호'), meet: ix('회의일', '작성일'), who: ix('담당', '담당자'), tgt: ix('대상 (계약)', '대상'), task: ix('할 일', '할일', '업무내용'),
             done: ix('완료'), imp: ix('중요도'), urg: ix('긴급도'), due: ix('기한'), kind: ix('구분'), dueD: ix('기한일'), doneAt: ix('완료일'), memo: ix('비고'),
-            post: ix('연기일정', '연기일', '연기') };   /* [v722] */
+            post: ix('연기일정', '연기일', '연기'), plog: ix('연기 기록') };   /* [v722] · [v762] 연기 기록 */
   var t0 = new Date(); t0.setHours(0, 0, 0, 0);
   return (resp.table.rows || []).map(function(r){
     var c = r.c || [], g = function(i){ return (i >= 0) ? c[i] : null; };
@@ -29605,6 +29630,7 @@ function ytd_parse(resp){
              done: done, imp: ytd_str(g(I.imp)), urg: ytd_str(g(I.urg)), due: ytd_str(g(I.due)), kind: ytd_str(g(I.kind)) || '기타',
              origD: origD, planD: planD, post: postD, dueD: effD, moved: moved,
              doneAt: ytd_str(g(I.doneAt)), doneAtD: ytd_date(g(I.doneAt)) || ytd_txtDate(ytd_str(g(I.doneAt)), meet), memo: ytd_str(g(I.memo)),   /* [v724] 완료일 → Date */
+             plog: ytd_str(g(I.plog)), pcount: ytd_pcount(ytd_str(g(I.plog))),   /* [v762] 연기 기록 · 연기 횟수 */
              st: done ? 'done' : (diff === 0 ? 'today' : ((diff != null && diff < 0) ? 'late' : 'open')) };
   }).filter(Boolean).filter(ytd_inScope);   /* [v739] 11/26 회의분부터 새로 집계 */
 }
@@ -29756,7 +29782,7 @@ function ytd_html(rows){
       + (wr ? ('<td class="c ytd-ck"><input type="checkbox" class="ytd-cb" data-no="' + ytd_esc(r.no) + '"' + (r.done ? ' checked' : '') + ' title="' + (r.done ? '완료 해제 (시트 완료일 지움)' : '완료 처리 (시트 완료일 = 오늘)') + '" onchange="ytd_toggle(this)"></td>') : '')   /* [v733] */
       + '<td class="c">' + ytd_esc(r.no) + '</td><td class="c">' + ytd_esc(r.who) + '</td>'
       + '<td>' + ytd_esc(r.tgt) + '</td><td>' + ytd_esc(r.task) + (r.memo ? (' <span class="ytd-memo">· ' + ytd_esc(r.memo) + '</span>') : '') + '</td>'
-      + '<td class="c">' + ytd_tag(r.imp) + ' ' + ytd_tag(r.urg) + '</td><td class="c">' + dueHtml + '</td><td class="c"><span class="ytd-res ' + rc + '">' + res + '</span></td></tr>';
+      + '<td class="c">' + ytd_tag(r.imp) + ' ' + ytd_tag(r.urg) + '</td><td class="c">' + dueHtml + ytd_ppCell(r, wr) + '</td><td class="c"><span class="ytd-res ' + rc + '">' + res + '</span></td></tr>';
   }).join('');
   var at = (window._ytd && window._ytd.at) ? new Date(window._ytd.at).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' }) : '-';
   var dayLbl = ytd_wd(D) + (dKey === tKey ? ' (오늘)' : '');
@@ -29786,7 +29812,7 @@ function ytd_html(rows){
     + '<div class="ytd-tbl-wrap"><table class="ytd-tbl"><thead><tr>' + (wr ? '<th class="ytd-ck" title="체크하면 시트 완료·완료일에 바로 기록">✓</th>' : '') + '<th>No</th><th>담당</th><th>대상 (계약)</th><th>할 일</th><th>중요·긴급</th><th>기한</th><th>결과</th></tr></thead><tbody>'
     +   (trs || '<tr><td colspan="' + (wr ? 8 : 7) + '" style="text-align:center;color:#9CA3AF;padding:14px">' + (mode === 'day' ? '그날 할 일이 없습니다' : '미완료 항목이 없습니다 🎉') + '</td></tr>')
     + '</tbody></table></div>'
-    + '<div class="ytd-foot">' + (wr ? '✓ 체크박스를 누르면 시트 완료·완료일에 바로 기록됩니다(처음 한 번 PIN 입력) · 시트에서 체크해도 새로고침 시 반영' : '담당자가 시트에서 완료 체크·완료일 입력 → 새로고침 시 바로 반영') + ' · 갱신 ' + at + '</div>'
+    + '<div class="ytd-foot">' + (wr ? '✓ 체크 = 시트 완료·완료일 기록 · 📅 연기 = 새 기한·사유 기록 (처음 한 번 PIN 입력) · 시트에서 바꿔도 새로고침 시 반영' : '담당자가 시트에서 완료 체크·완료일 입력 → 새로고침 시 바로 반영') + ' · 갱신 ' + at + '</div>'
     + '</div>';
 }
 /* ▶ [v733] 완료 체크 → 시트 반영 (관리자 요청 2026-11-16) — YTD_WRITE_URL 이 비어 있으면 전부 비활성 */
@@ -29866,6 +29892,139 @@ function ytd_applyPend(rows){   /* 쓰기 직후 gviz가 옛 값을 주면 90초
     r.done = p.done; r.doneAt = p.doneAt; r.doneAtD = p.doneAtD; r.st = ytd_st(r); keep[String(r.no)] = p;
   });
   window._ytd.pend = keep;
+  /* [v762] 연기 — 방금 바꾼 연기일정도 같은 방식으로 90초까지 유지 */
+  var Q = window._ytd.ppend || {}, keepQ = {};
+  (rows || []).forEach(function(r){
+    var q = Q[String(r.no)]; if (!q || now > q.until) return;
+    if (ytd_same(r.post, q.post) || (!r.post && !q.post)) return;
+    ytd_ppApplyRow(r, q.post, q.log, q.count); keepQ[String(r.no)] = q;
+  });
+  window._ytd.ppend = keepQ;
+}
+/* ▶ [v762] 📅 일정 연기 (관리자 승인 2026-12-03) — 웹앱 v3 'postpone'·'unpostpone' (같은 주소 · 같은 PIN)
+   · 시트 '연기일정'·'연기 기록' 두 칸만 바꿈 · 사유 필수 · 오늘~90일 · 완료된 일은 버튼 없음(서버도 거절) */
+function ytd_pcount(s){ return (String(s || '').match(/연기(\([^)]*\))?\s+[^\s·]+→[^\s·]+/g) || []).length; }
+function ytd_ppCell(r, wr){
+  var h = '';
+  if (r.pcount >= 2) h += ' <span class="ytd-pp-cnt" title="' + ytd_esc(r.plog || '') + '">연기 ' + r.pcount + '회</span>';
+  if (wr && !r.done) h += ' <button type="button" class="ytd-pp-btn" onclick="ytd_ppOpen(this,\'' + ytd_esc(String(r.no)).replace(/'/g, '') + '\')">📅 연기</button>';
+  return h;
+}
+function ytd_ppApplyRow(r, post, log, count){
+  r.post = post || null; r.dueD = r.post || r.planD;
+  r.moved = !!((r.post && !ytd_same(r.post, r.planD)) || (r.origD && r.planD && !ytd_same(r.planD, r.origD)));
+  if (log != null) { r.plog = log; r.pcount = (count != null) ? count : ytd_pcount(log); }
+  r.st = ytd_st(r);
+}
+function ytd_ppD0(){ var d = new Date(); d.setHours(0, 0, 0, 0); return d; }
+function ytd_ppAdd(d, n){ var x = new Date(d.getTime()); x.setDate(x.getDate() + n); return x; }
+function ytd_ppYmd(d){ return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+function ytd_ppParse(ymd){ var m = String(ymd || '').match(/^(\d{4})-(\d{2})-(\d{2})$/); return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null; }
+function ytd_ppClean(v){ return String(v == null ? '' : v).replace(/[\r\n\t]+/g, ' ').replace(/[→·()]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40); }   /* 서버와 같은 규칙 */
+function ytd_ppClose(){
+  var el = document.getElementById('ytdPP'); if (el) el.remove();
+  if (window._ytdPPkey) { document.removeEventListener('keydown', window._ytdPPkey); window._ytdPPkey = null; }
+  if (window._ytdPPout) { document.removeEventListener('mousedown', window._ytdPPout, true); window._ytdPPout = null; }
+  window._ytdPP = null;
+}
+function ytd_ppOpen(btn, no){
+  ytd_ppClose();
+  var r = ytd_row(no); if (!r || r.done || !ytd_canWrite()) return;
+  var t0 = ytd_ppD0(), wd = function(d){ return ytd_md(d) + '(' + '일월화수목금토'.charAt(d.getDay()) + ')'; };
+  var nMon = ytd_ppAdd(t0, ((8 - t0.getDay()) % 7) || 7);
+  var picks = [['내일 ' + wd(ytd_ppAdd(t0, 1)), ytd_ppAdd(t0, 1)], ['다음 주 월 ' + ytd_md(nMon), nMon], ['+1주 ' + wd(ytd_ppAdd(t0, 7)), ytd_ppAdd(t0, 7)]];
+  var cur = r.dueD ? (wd(r.dueD) + (ytd_same(r.dueD, t0) ? ' · 오늘' : (r.dueD < t0 ? ' · 지남' : ''))) : '기한 없음';
+  var minD = (r.dueD && r.dueD >= t0) ? ytd_ppAdd(r.dueD, 1) : t0;   /* 연기 = 지금 기한보다 뒤 (지난 일은 오늘부터) */
+  var el = document.createElement('div'); el.id = 'ytdPP'; el.className = 'ytd-pp';
+  el.innerHTML = '<h4>📅 일정 연기 — #' + ytd_esc(no) + ' ' + ytd_esc(String(r.task || '').slice(0, 40)) + '</h4>'
+    + '<div class="sub">지금 기한 <b>' + ytd_esc(cur) + '</b>' + (r.who ? ' · 담당 ' + ytd_esc(r.who) : '') + (r.pcount ? ' · 지금까지 연기 ' + r.pcount + '회' : '') + '</div>'
+    + '<div class="lbl">새 기한</div><div class="q">'
+    + picks.map(function(p){ return '<button type="button" data-ymd="' + ytd_ppYmd(p[1]) + '"' + (p[1] < minD ? ' disabled title="지금 기한보다 이른 날짜"' : '') + ' onclick="ytd_ppPick(this.getAttribute(\'data-ymd\'))">' + ytd_esc(p[0]) + '</button>'; }).join('')
+    + '<input type="date" min="' + ytd_ppYmd(minD) + '" max="' + ytd_ppYmd(ytd_ppAdd(t0, 90)) + '" title="날짜 선택 (지금 기한 다음 날~오늘부터 90일)" onchange="ytd_ppPick(this.value, true)"></div>'
+    + '<div class="lbl">사유 (필수)</div><input class="in" maxlength="40" placeholder="예: 고객 요청으로 일정 변경" oninput="if(window._ytdPP)window._ytdPP.failMsg=\'\';ytd_ppSync()" onkeydown="if(event.key===\'Enter\')ytd_ppSave()">'
+    + '<div class="chips">' + ['고객 요청', '자료·서류 대기', '상대방 연락 두절', '우선순위 조정'].map(function(c){ return '<span onclick="ytd_ppChip(this.textContent)">' + c + '</span>'; }).join('') + '</div>'
+    + '<div class="prev"></div><div class="err"></div>'
+    + '<div class="act">' + (r.post ? '<button type="button" class="undo" onclick="ytd_ppSave(true)">연기 취소(원래 기한으로)</button>' : '')
+    + '<span class="r"><button type="button" class="close" onclick="ytd_ppClose()">닫기</button><button type="button" class="save" onclick="ytd_ppSave()">연기 저장</button></span></div>';
+  document.body.appendChild(el);
+  var b = btn.getBoundingClientRect(), w = el.offsetWidth, h = el.offsetHeight;
+  var left = Math.max(12, Math.min(b.right - w, window.innerWidth - w - 12)) + window.scrollX;
+  var top = (b.bottom + 8 + h > window.innerHeight && b.top - 8 - h > 0) ? (b.top - 8 - h) : (b.bottom + 8);
+  el.style.left = left + 'px'; el.style.top = (top + window.scrollY) + 'px';
+  window._ytdPP = { no: String(no), sel: '', busy: false, failMsg: '' };
+  window._ytdPPkey = function(e){ if (e.key === 'Escape' && window._ytdPP && !window._ytdPP.busy) ytd_ppClose(); };
+  window._ytdPPout = function(e){ var p = document.getElementById('ytdPP'); if (p && !p.contains(e.target) && !(e.target.closest && e.target.closest('.ytd-pp-btn')) && window._ytdPP && !window._ytdPP.busy) ytd_ppClose(); };
+  document.addEventListener('keydown', window._ytdPPkey); document.addEventListener('mousedown', window._ytdPPout, true);
+  ytd_ppSync();
+  try { el.querySelector('.in').focus({ preventScroll: true }); } catch(_e){}
+}
+function ytd_ppPick(ymd, fromInput){
+  var S = window._ytdPP, el = document.getElementById('ytdPP'); if (!S || !el || S.busy) return;
+  S.failMsg = '';
+  S.sel = ytd_ppParse(ymd) ? ymd : '';
+  el.querySelectorAll('.q button').forEach(function(b){ b.classList.toggle('on', b.getAttribute('data-ymd') === S.sel); });
+  var di = el.querySelector('.q input[type=date]');
+  if (di) { if (!fromInput) di.value = ''; di.classList.toggle('on', !!fromInput && !!S.sel); }
+  ytd_ppSync();
+}
+function ytd_ppChip(t){ var el = document.getElementById('ytdPP'); if (!el) return; if (window._ytdPP) window._ytdPP.failMsg = ''; var i = el.querySelector('.in'); i.value = t; ytd_ppSync(); try { i.focus(); } catch(_e){} }
+function ytd_ppSync(){
+  var S = window._ytdPP, el = document.getElementById('ytdPP'); if (!S || !el) return;
+  var r = ytd_row(S.no), reason = ytd_ppClean(el.querySelector('.in').value), d = ytd_ppParse(S.sel), t0 = ytd_ppD0();
+  var bad = d && (d < t0 || d > ytd_ppAdd(t0, 90)), same = d && r && r.dueD && ytd_same(d, r.dueD);
+  var early = d && !same && r && r.dueD && r.dueD >= t0 && d < r.dueD;   /* 앞으로인 기한을 더 앞당기는 건 연기가 아님 */
+  var prevTxt = r && r.dueD ? ytd_md(r.dueD) : '기한 없음';
+  el.querySelector('.prev').innerHTML = d && !bad && !same && !early
+    ? ('시트에 이렇게 기록됩니다 → <b>연기일정</b> ' + ytd_esc(ytd_md(d)) + ' · <b>연기 기록</b> 「' + ytd_esc(ytd_md(t0) + ' 연기(' + (reason || '사유') + ') ' + prevTxt + '→' + ytd_md(d)) + '」 · 변경로그에도 남음')
+    : '새 기한을 고르고 사유를 적으면 저장할 수 있습니다';
+  if (!S.failMsg) el.querySelector('.err').textContent = bad ? '새 기한은 오늘부터 90일 안으로 골라 주세요' : (same ? '지금 기한과 같은 날짜입니다' : (early ? '지금 기한(' + ytd_md(r.dueD) + ')보다 뒤 날짜로 골라 주세요 — 앞당기기는 시트에서' : ''));
+  el.querySelector('.save').disabled = !(d && !bad && !same && !early && reason) || S.busy;
+}
+function ytd_ppSave(undo){
+  var S = window._ytdPP, el = document.getElementById('ytdPP'); if (!S || !el || S.busy) return;
+  var no = S.no, r = ytd_row(no); if (!r) { ytd_ppClose(); return; }
+  var reason = ytd_ppClean(el.querySelector('.in').value);
+  if (!reason) { el.querySelector('.err').textContent = '사유를 적어 주세요'; try { el.querySelector('.in').focus(); } catch(_e){} return; }
+  if (!undo && el.querySelector('.save').disabled) return;
+  var pin = ytd_pin(); if (!pin) return;
+  S.busy = true; el.querySelectorAll('button,input').forEach(function(x){ x.disabled = true; });
+  var sv = el.querySelector('.save'); if (sv) sv.textContent = '저장 중…';
+  var sheetLink = ' <a href="' + YTD_SHEET_URL + '" target="_blank" rel="noopener">시트 열기</a>';
+  var apply = function(res, isLate){
+    var cur = ytd_row(no) || r, post = undo ? null : ytd_ppParse(res.postYmd);
+    ytd_ppApplyRow(cur, post, res.log, res.count);
+    window._ytd.ppend = window._ytd.ppend || {}; window._ytd.ppend[no] = { post: post, log: res.log, count: res.count, until: Date.now() + 90000 };
+    ytd_rerender();
+    ytd_toast((isLate ? '⏱ 늦게 저장됨 · ' : '') + (undo ? '↩️ #' + ytd_esc(no) + ' 연기 취소 — 원래 기한으로 (시트 기록됨)' : '📅 #' + ytd_esc(no) + ' 연기 — ' + ytd_esc(post ? ytd_md(post) + '(' + '일월화수목금토'.charAt(post.getDay()) + ')' : '') + '로 · 시트에 기록됨') + (res.at ? ' · ' + ytd_esc(res.at) : ''));
+    setTimeout(function(){ try { ytd_render(true, true); } catch(_e){} }, 2500);
+  };
+  window._ytd.busy = (window._ytd.busy || 0) + 1;
+  var q = { action: undo ? 'unpostpone' : 'postpone', no: no, reason: reason, pin: pin, by: (window._ytd.who || '전체'), client: 'dashboard v762' };
+  if (!undo) q.to = S.sel;
+  ytd_write(q, function(res){
+    window._ytd.busy = Math.max(0, (window._ytd.busy || 1) - 1);
+    if (res && res.ok) { ytd_ppClose(); apply(res, false); return; }
+    if (res && res.timeout) {
+      ytd_ppClose();
+      ytd_toast('⏳ #' + ytd_esc(no) + ' 응답이 늦어지고 있습니다 — 저장되면 자동으로 반영됩니다 (다시 누르지 마세요)', true);
+      setTimeout(function(){ try { ytd_render(true, true); } catch(_e){} }, 10000);
+      return;
+    }
+    var msg = (res && res.error) ? String(res.error) : '응답 없음';
+    var isPin = /PIN 불일치/.test(msg); if (isPin) ytd_pinClear();
+    var p = document.getElementById('ytdPP');
+    if (p && window._ytdPP && window._ytdPP.no === no) {   /* 창은 열어 두고 다시 시도할 수 있게 */
+      window._ytdPP.busy = false; p.querySelectorAll('button,input').forEach(function(x){ x.disabled = false; });
+      var s2 = p.querySelector('.save'); if (s2) s2.textContent = '연기 저장';
+      window._ytdPP.failMsg = '저장 실패: ' + msg + (isPin ? ' — 다시 누르면 PIN을 다시 묻습니다' : '');
+      ytd_ppSync();
+      p.querySelector('.err').textContent = window._ytdPP.failMsg;
+    }
+    ytd_toast('⚠️ #' + ytd_esc(no) + ' 연기 저장 실패 (' + ytd_esc(msg) + ')' + (/시트에서 직접/.test(msg) ? '' : ' — 시트에서 직접 고쳐도 됩니다') + sheetLink, true);
+  }, function(res){
+    if (res && res.ok) apply(res, true);
+    else ytd_toast('⚠️ #' + ytd_esc(no) + ' 연기 저장 실패 (' + ytd_esc((res && res.error) || '응답 오류') + ')' + sheetLink, true);
+  });
 }
 function ytd_toggleDone(){ window._ytd.showDone = !window._ytd.showDone; var box = document.getElementById('ytdBox'); if (box && window._ytd.rows) box.innerHTML = ytd_html(window._ytd.rows); }
 async function ytd_render(force, fresh){
