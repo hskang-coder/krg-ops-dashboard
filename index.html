@@ -3368,7 +3368,7 @@ function dre_open(btn){
       +       '<div style="font-size:11px;opacity:.75;margin-top:2px">계약 #' + dre_esc(r.no) + ' · ' + dre_esc(r.date) + (r.person ? ' · ' + dre_esc(r.person) : '') + '</div></div>'
       +     '<button type="button" onclick="dre_close()" title="닫기" style="background:transparent;border:none;color:#fff;font-size:18px;cursor:pointer;opacity:.7">✕</button>'
       +   '</div>'
-      +   '<div style="padding:14px 18px;display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px 12px">'
+      +   '<div id="dreF_form" style="padding:14px 18px;display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px 12px">'
       +     '<div><label style="' + lb + '">대응일</label><input type="date" id="dreF_date" value="' + dre_esc(dd ? dd.d : '') + '" style="' + fld + '"></div>'
       +     '<div><label style="' + lb + '">담당자</label><select id="dreF_person" style="' + fld + '">' + dre_opts(DRE_STAFF, r.person, !r.person) + '</select></div>'
       +     '<div><label style="' + lb + '">업무구분</label><select id="dreF_jobType" onchange="dre_onJobType()" style="' + fld + '">' + dre_opts(cats, jt, !jt) + '</select></div>'
@@ -3381,7 +3381,23 @@ function dre_open(btn){
       +     '<div style="font-size:10.5px;color:#64748B;line-height:1.55;align-self:end">바뀐 칸만 시트에 저장돼요. 수정 이력은 운영 대시보드 시트 「DR 수정로그」 탭에 남아요.</div>'
       +     '<div id="dreF_err" style="grid-column:1 / -1;display:none;padding:8px 10px;background:#FEF2F2;border:1px solid #FECACA;border-radius:6px;color:#B91C1C;font-size:12px;line-height:1.5"></div>'
       +   '</div>'
-      +   '<div style="padding:11px 18px;background:#F8FAFC;border-top:1px solid #E2E8F0;display:flex;gap:6px;justify-content:flex-end">'
+      /* [v770] 삭제 확인 화면 — [🗑 삭제]를 누르면 위 수정 칸 대신 보임 */
+      +   '<div id="dreF_delBox" style="display:none;padding:14px 18px">'
+      +     '<div style="padding:10px 12px;background:#FEF2F2;border:1px solid #FECACA;border-radius:8px;color:#991B1B;font-size:12.5px;line-height:1.6"><b>🗑 이 기록을 지울까요?</b><br>Daily Report에서 이 한 줄을 지워요. 지우기 전에 같은 파일의 「삭제된 대응기록」 탭에 그대로 옮겨 두어, 잘못 지워도 되살릴 수 있어요.</div>'
+      +     '<div style="margin:10px 0;padding:9px 12px;background:#F8FAFC;border:1px solid #E2E8F0;border-radius:8px;font-size:12px;color:#334155;line-height:1.6;white-space:pre-wrap;word-break:break-all">' + dre_esc([r.date, r.person, jt, r.jobSub].filter(Boolean).join(' · ')) + '\n' + dre_esc(String(r.content || '').slice(0, 160)) + (String(r.content || '').length > 160 ? '…' : '') + '</div>'
+      +     '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px 12px">'
+      +       '<div><label style="' + lb + '">삭제 사유 <span style="color:#DC2626">*</span></label><select id="dreF_delWhy" style="' + fld + '">' + dre_opts(['중복 기록', '다른 계약에 잘못 기록', '잘못 입력 — 새로 다시 기록', '기타'], '', true) + '</select></div>'
+      +       '<div><label style="' + lb + '">삭제자 <span style="color:#DC2626">*</span></label><select id="dreF_delBy" style="' + fld + '">' + dre_opts(DRE_STAFF, by, true) + '</select></div>'
+      +       '<div style="grid-column:1 / -1"><label style="' + lb + '">자세한 사유 <span style="font-weight:500;color:#94A3B8">(기타는 필수)</span></label><input type="text" id="dreF_delMemo" maxlength="150" autocomplete="off" style="' + fld + '"></div>'
+      +     '</div>'
+      +     '<div id="dreF_delErr" style="display:none;margin-top:10px;padding:8px 10px;background:#FEF2F2;border:1px solid #FECACA;border-radius:6px;color:#B91C1C;font-size:12px;line-height:1.5"></div>'
+      +     '<div style="display:flex;gap:6px;justify-content:flex-end;margin-top:12px">'
+      +       '<button type="button" id="dreF_delBack" onclick="dre_delBack()" style="background:#fff;color:#64748B;border:1px solid #CBD5E1;padding:8px 14px;border-radius:6px;font-size:12.5px;font-weight:600;cursor:pointer">← 돌아가기</button>'
+      +       '<button type="button" id="dreF_delGo" onclick="dre_delDo()" style="background:#DC2626;color:#fff;border:none;padding:8px 18px;border-radius:6px;font-size:12.5px;font-weight:700;cursor:pointer">🗑 삭제하기</button>'
+      +     '</div>'
+      +   '</div>'
+      +   '<div id="dreF_foot" style="padding:11px 18px;background:#F8FAFC;border-top:1px solid #E2E8F0;display:flex;gap:6px;justify-content:flex-end">'
+      +     '<button type="button" id="dreF_del" onclick="dre_delAsk()" title="이 기록 삭제 (보관 후 삭제)" style="margin-right:auto;background:#fff;color:#B91C1C;border:1px solid #FCA5A5;padding:8px 12px;border-radius:6px;font-size:12.5px;font-weight:700;cursor:pointer">🗑 삭제</button>'
       +     '<button type="button" id="dreF_cancel" onclick="dre_close()" style="background:#fff;color:#64748B;border:1px solid #CBD5E1;padding:8px 14px;border-radius:6px;font-size:12.5px;font-weight:600;cursor:pointer">취소</button>'
       +     '<button type="button" id="dreF_save" onclick="dre_save()" style="background:#4F46E5;color:#fff;border:none;padding:8px 18px;border-radius:6px;font-size:12.5px;font-weight:700;cursor:pointer">저장</button>'
       +   '</div>'
@@ -3442,6 +3458,70 @@ function dre_done(r, before, res){   /* 성공 반영: 그 기록(+ 그사이 �
     }
   } catch(e){ console.warn('[v768] 다시 그리기', e); }
   try { if (window._gvizBust) window._gvizBust('쓰기 — 대응 기록 수정'); } catch(_){ }
+}
+/* [v770] 대응 기록 삭제 — 보관 후 삭제 (웹앱 dre-2 dr_delete) */
+function dre_delView(on){
+  var a = document.getElementById('dreF_form'), b = document.getElementById('dreF_delBox'), f = document.getElementById('dreF_foot');
+  if (a) a.style.display = on ? 'none' : 'grid';
+  if (f) f.style.display = on ? 'none' : 'flex';
+  if (b) b.style.display = on ? 'block' : 'none';
+}
+function dre_delAsk(){ var st = window._dreCur; if (!st || st.busy) return; dre_delView(true); try { document.getElementById('dreF_delWhy').focus(); } catch(_){ } }
+function dre_delBack(){ var st = window._dreCur; if (!st || st.busy) return; dre_delView(false); }
+function dre_delErr(msg){ var e = document.getElementById('dreF_delErr'); if (e) { e.textContent = msg; e.style.display = 'block'; } }
+function dre_removed(r, before){   /* 삭제 반영: 화면 목록에서 그 기록 빼기 — 뺀 경우에만 그 아래 줄 번호(_idx) 한 칸씩 당김 · 대응 내역 칸만 다시 그림 */
+  try {
+    if (Array.isArray(daeungRawData)) {
+      var gone = false;
+      for (var i = daeungRawData.length - 1; i >= 0; i--) {
+        var x = daeungRawData[i];
+        if (x && (x === r || (x._idx === before._idx && String(x.no) === String(before.no) && x.date === before.date && x.person === before.person && dre_hash(x.content) === before.ch))) { daeungRawData.splice(i, 1); gone = true; break; }
+      }
+      if (gone && typeof before._idx === 'number') daeungRawData.forEach(function(y){ if (y && typeof y._idx === 'number' && y._idx > before._idx) y._idx -= 1; });
+    }
+  } catch(_){ }
+  try {
+    var no = String(before.no || '').trim();
+    if (String(window._respCachedNo || '') === no && document.getElementById('crResponseSection') && Array.isArray(daeungRawData)) {
+      updateResponseSection(no, daeungRawData.filter(function(y){ return String(y.no || '').trim() === no; }).sort(cG_sortResponsesNewest));
+    }
+  } catch(e){ console.warn('[v770] 다시 그리기', e); }
+  try { if (window._gvizBust) window._gvizBust('쓰기 — 대응 기록 삭제'); } catch(_){ }
+}
+function dre_delDo(){
+  var st = window._dreCur; if (!st || st.busy || !dre_can()) return;
+  var r = st.r, g = function(id){ var el = document.getElementById(id); return el ? String(el.value == null ? '' : el.value).trim() : ''; };
+  var eb = document.getElementById('dreF_delErr'); if (eb) eb.style.display = 'none';
+  var why = g('dreF_delWhy'), memo = g('dreF_delMemo'), by = g('dreF_delBy');
+  if (!why) return dre_delErr('삭제 사유를 골라 주세요.');
+  if (why === '기타' && !memo) return dre_delErr('기타 사유를 적어 주세요.');
+  if (!by) return dre_delErr('삭제자를 골라 주세요.');
+  var params = { action: 'dr_delete', row: (r._idx != null && isFinite(+r._idx)) ? String(+r._idx + 2) : '', no: String(r.no || '').trim(),
+                 o_date: String(r.date || ''), o_person: String(r.person || ''), o_ch: dre_hash(r.content),
+                 o_jobType: String(r.jobType || ''), o_jobSub: String(r.jobSub || ''), o_payDate: String(r.payDate || ''), o_progress: String(r.progress || ''),
+                 by: by, reason: why + (memo ? ' — ' + memo : '') };
+  if ((DRE_WRITE_URL + '?' + dre_query(params)).length + 80 > DRE_MAX_URL) return dre_delErr('사유가 너무 길어요 — 줄여 주세요.');
+  var before = { _idx: r._idx, no: r.no, date: r.date, person: r.person, ch: params.o_ch };
+  st.busy = true;
+  var go = document.getElementById('dreF_delGo'), bk = document.getElementById('dreF_delBack');
+  if (go) { go.disabled = true; go.textContent = '삭제 중…'; go.style.opacity = '.7'; }
+  if (bk) bk.disabled = true;
+  dre_call(params, function(res){
+    st.busy = false;
+    if (res && res.ok && res.deleted) {
+      try { localStorage.setItem('dre_by', by); } catch(_){ }
+      dre_close(true);
+      dre_removed(r, before);
+      dre_toast('🗑 삭제했어요 — 운영 대시보드 시트 「삭제된 대응기록」 탭에 보관돼 있어요');
+      return;
+    }
+    if (go) { go.disabled = false; go.textContent = '🗑 삭제하기'; go.style.opacity = ''; }
+    if (bk) bk.disabled = false;
+    dre_delErr('삭제하지 않았어요 — ' + ((res && res.error) || '응답 오류'));
+  }, function(late){
+    if (late && late.ok && late.deleted) { dre_removed(r, before); dre_toast('🗑 앞서 보낸 삭제가 늦게 처리됐어요 (계약 ' + before.no + ') — 다시 삭제하지 마세요'); }
+    else dre_toast('⚠ 앞서 보낸 삭제는 처리되지 않았어요: ' + ((late && late.error) || '응답 오류'), true);
+  });
 }
 function dre_save(){
   var st = window._dreCur; if (!st || st.busy || !dre_can()) return;
