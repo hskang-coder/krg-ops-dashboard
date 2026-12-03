@@ -14766,11 +14766,15 @@ if (typeof loadLandlordAccounts === 'function') loadLandlordAccounts();
 setInterval(() => { updateDateBadge(); renderCkProgress(); }, 60000);
 // [v104/v116] 첫 화면을 K.R.G. Enterprize로 — 100ms 지연 + prefetch 제거 (중복 fetch 방지)
 if (typeof switchView === 'function') {
-  setTimeout(function(){
-    var rv = null;   /* [v677] 새 버전 자동 적용(재로드) 후 이전 탭 복원 */
-    try { rv = sessionStorage.getItem('krg_restore_view'); if (rv) sessionStorage.removeItem('krg_restore_view'); } catch(_){}
-    switchView((rv && document.getElementById(rv + 'View')) ? rv : 'summary');
-  }, 100);
+  var _krgFirstView = function(){   /* [v774] 첫 화면 — 페이지의 모든 스크립트를 다 읽은 뒤(DOMContentLoaded) 100ms 지연 (뒤쪽 스크립트가 아직 없어 첫 화면·입금 데이터가 멈추던 경합 해소) */
+    setTimeout(function(){
+      var rv = null;   /* [v677] 새 버전 자동 적용(재로드) 후 이전 탭 복원 */
+      try { rv = sessionStorage.getItem('krg_restore_view'); if (rv) sessionStorage.removeItem('krg_restore_view'); } catch(_){}
+      switchView((rv && document.getElementById(rv + 'View')) ? rv : 'summary');
+    }, 100);
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', _krgFirstView, { once: true });
+  else _krgFirstView();
 }
 // 5분마다 Sheets 데이터 자동 재로드
 setInterval(() => { loadData(); }, 5 * 60 * 1000);
