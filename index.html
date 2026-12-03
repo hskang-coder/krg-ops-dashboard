@@ -441,6 +441,9 @@ body { font-family: 'Apple SD Gothic Neo','Noto Sans KR',sans-serif; background:
 .crx-rtl-body { font-size:12.5px; color:#0F172A; margin-top:2px; line-height:1.55; }
 .crx-rtl-no { margin-left:auto; font-size:10px; color:#C3CDDC; font-weight:700; }
 .crx-rtl-pay { font-size:10px; font-weight:700; color:#92400E; background:#FEF3C7; padding:1px 7px; border-radius:8px; }
+.crx-rtl-edit { border:none; background:transparent; cursor:pointer; font-size:11px; line-height:1; padding:2px 4px; border-radius:5px; opacity:.45; }   /* [v768] 대응 기록 수정 */
+.crx-rtl-edit:hover, .crx-rtl-edit:focus-visible { opacity:1; background:#EEF2FF; }
+@media print { .crx-rtl-edit { display:none !important; } }
 
 /* 연체 타임라인 */
 .cr-timeline { padding: 12px 20px 14px; }
@@ -3281,6 +3284,206 @@ async function loadContractData() {
   }
 }
 
+/* ═══ [v768] 계약 조회 › 대응 기록 ✏️ 수정 (관리자 요청·승인 2026-12-03 — PIN 없이) ═══
+ *   · 저장은 전용 웹앱(DRE_WRITE_URL — Apps Script '대응기록 수정 연동')으로만 · 빠른 메모(CK_API)·To-do 연결과 무관
+ *   · 웹앱: 시트 그 줄을 원래 값(계약번호·대응일·담당자·내용 지문 + 바꾸는 칸)과 대조 → 같을 때만 바뀐 칸만 저장 · 'DR 수정로그' 탭에 이력
+ *   · DRE_WRITE_URL 이 비면 ✏️ 없음(이전과 동일) · 그릴 때는 버튼 글자만 더함 · 값 정리 규칙은 웹앱(dre-1)과 같음 */
+var DRE_WRITE_URL = 'https://script.google.com/macros/s/AKfycbypwPAMNF50OQkCU-OTwrSicjGrdCqzDx32O3Ily9_HMVikpr7obJaGTILRl0Z70dljJg/exec';
+var DRE_STAFF = ['고송미', '이지희', '박억대', '이원표', '김영철', '강휘수', '이현배', '백승기'];   /* 빠른 메모 담당자 목록과 같게 */
+var DRE_MAX_URL = 7500;   /* 요청 주소 길이 상한 — 넘으면 보내지 않고 안내 */
+var DRE_F = ['date', 'person', 'jobType', 'jobSub', 'payDate', 'progress', 'content'];
+var DRE_LB = { date: '대응일', person: '담당자', jobType: '업무구분', jobSub: '업무하위', payDate: '입금예정일', progress: '진척사항', content: '내용' };
+window._dreLast = window._dreLast || [];
+function dre_can(){ return typeof DRE_WRITE_URL === 'string' && /^https?:\/\//.test(DRE_WRITE_URL); }
+function dre_esc(s){ return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
+function dre_btn(r, i){
+  try { if (!r || !dre_can()) return ''; return '<button type="button" class="crx-rtl-edit" title="이 기록 수정" data-k="' + i + '" data-d="' + dre_esc(r.date) + '" onclick="dre_open(this)">✏️</button>'; } catch(_e){ return ''; }
+}
+function dre_s(v){ return String(v == null ? '' : v).replace(/\r\n?/g, '\n').trim(); }
+function dre_ymd(v){
+  var m = dre_s(v).match(/^(\d{4})\s*[.\-\/]\s*(\d{1,2})\s*[.\-\/]\s*(\d{1,2})\.?(?:\s+(\d{1,2}):(\d{2}))?$/);
+  if (!m) return null;
+  return { d: m[1] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[3]).slice(-2), t: (m[4] != null && m[4] !== '') ? ('0' + m[4]).slice(-2) + ':' + m[5] : '' };
+}
+function dre_norm(f, v){
+  if (f === 'date') { var x = dre_ymd(v); return x ? x.d : dre_s(v); }
+  if (f === 'payDate') { var y = dre_ymd(v); return y ? (y.d + (y.t ? ' ' + y.t : '')) : dre_s(v); }
+  if (f === 'jobSub') return dre_s(v).replace(/^강제퇴실\s*\(\s*연체\s*\)/, '강제퇴실(연락유지)');
+  return dre_s(v);
+}
+function dre_hash(s){ s = dre_s(s); var h = 0x811c9dc5; for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(36) + '.' + s.length; }
+function dre_payLabel(jt){ jt = String(jt || '').trim(); return (jt === '중도퇴실관리' || jt === '퇴실관리') ? '실퇴실일' : ((jt === '갱신관리' || jt === '계약(입주)관리') ? '재연락일정' : '입금예정일'); }
+function dre_opts(list, cur, blank){
+  var a = list.slice(); cur = String(cur == null ? '' : cur).trim();
+  if (cur && a.indexOf(cur) < 0) a.unshift(cur);
+  return (blank ? '<option value="">— 선택 —</option>' : '') + a.map(function(v){ return '<option value="' + dre_esc(v) + '"' + (v === cur ? ' selected' : '') + '>' + dre_esc(v) + '</option>'; }).join('');
+}
+function dre_subList(jt){
+  var arr = (window._okpiCat && window._okpiCat[jt]) || [];
+  return arr.map(function(o){ return (o && typeof o === 'object') ? (o.v || '') : (/^-{3,}$/.test(String(o)) ? '' : String(o)); }).filter(Boolean);
+}
+function dre_progList(jt){ return ((window._okpiProgress && window._okpiProgress[jt]) || []).filter(function(x){ return x && !/^─/.test(x); }); }
+function dre_dlOpts(list){ return list.map(function(v){ return '<option value="' + dre_esc(v) + '">'; }).join(''); }
+function dre_toast(msg, err){
+  try {
+    var el = document.createElement('div');
+    el.style.cssText = 'position:fixed;left:50%;bottom:28px;transform:translateX(-50%);z-index:10060;max-width:88vw;padding:10px 16px;border-radius:8px;font-size:13px;font-weight:600;line-height:1.5;box-shadow:0 6px 20px rgba(0,0,0,.18);' + (err ? 'background:#FEF2F2;color:#B91C1C;border:1px solid #FECACA' : 'background:#0F172A;color:#fff');
+    el.className = 'dre-toast'; el.textContent = msg; document.body.appendChild(el);
+    setTimeout(function(){ try { el.remove(); } catch(_){ } }, err ? 9000 : 3800);
+  } catch(_){ }
+}
+function dre_close(force){
+  if (!force && window._dreCur && window._dreCur.busy) return;
+  var m = document.getElementById('dreModal'); if (m) m.remove();
+  window._dreCur = null;
+  if (window._dreKey) { document.removeEventListener('keydown', window._dreKey, true); window._dreKey = null; }
+}
+function dre_err(msg){ var e = document.getElementById('dreF_err'); if (e) { e.textContent = msg; e.style.display = 'block'; } }
+function dre_open(btn){
+  try {
+    if (!dre_can()) return;
+    var k = parseInt(btn && btn.getAttribute('data-k'), 10), r = (window._dreLast || [])[k];
+    if (!r || String(r.date) !== String((btn && btn.getAttribute('data-d')) || '')) { dre_toast('화면이 바뀌었어요 — 다시 눌러 주세요', true); return; }
+    dre_close(true);
+    var pd = dre_ymd(r.payDate), dd = dre_ymd(r.date), jt = String(r.jobType || '').trim(), by = '';
+    try { by = localStorage.getItem('dre_by') || ''; } catch(_){ }
+    var cats = Object.keys(window._okpiCat || {});
+    var fld = 'width:100%;box-sizing:border-box;padding:7px 9px;border:1px solid #CBD5E1;border-radius:6px;font-size:12.5px;background:#fff;font-family:inherit;color:#0F172A';
+    var lb = 'display:block;font-size:11px;font-weight:700;color:#475569;margin:0 0 4px';
+    var ov = document.createElement('div');
+    ov.id = 'dreModal';
+    ov.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,.5);z-index:10050;display:flex;align-items:center;justify-content:center;padding:16px';
+    ov.innerHTML = ''
+      + '<div role="dialog" aria-label="대응 기록 수정" style="background:#fff;border-radius:10px;width:100%;max-width:560px;max-height:92vh;overflow-y:auto;box-shadow:0 12px 40px rgba(0,0,0,.2)">'
+      +   '<div style="padding:13px 18px;background:#0F172A;color:#fff;display:flex;align-items:center;gap:10px">'
+      +     '<div style="flex:1;min-width:0"><div style="font-size:15px;font-weight:700">✏️ 대응 기록 수정</div>'
+      +       '<div style="font-size:11px;opacity:.75;margin-top:2px">계약 #' + dre_esc(r.no) + ' · ' + dre_esc(r.date) + (r.person ? ' · ' + dre_esc(r.person) : '') + '</div></div>'
+      +     '<button type="button" onclick="dre_close()" title="닫기" style="background:transparent;border:none;color:#fff;font-size:18px;cursor:pointer;opacity:.7">✕</button>'
+      +   '</div>'
+      +   '<div style="padding:14px 18px;display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px 12px">'
+      +     '<div><label style="' + lb + '">대응일</label><input type="date" id="dreF_date" value="' + dre_esc(dd ? dd.d : '') + '" style="' + fld + '"></div>'
+      +     '<div><label style="' + lb + '">담당자</label><select id="dreF_person" style="' + fld + '">' + dre_opts(DRE_STAFF, r.person, !r.person) + '</select></div>'
+      +     '<div><label style="' + lb + '">업무구분</label><select id="dreF_jobType" onchange="dre_onJobType()" style="' + fld + '">' + dre_opts(cats, jt, !jt) + '</select></div>'
+      +     '<div><label style="' + lb + '">업무하위</label><input type="text" id="dreF_jobSub" list="dreDL_sub" maxlength="60" autocomplete="off" value="' + dre_esc(r.jobSub) + '" style="' + fld + '"><datalist id="dreDL_sub">' + dre_dlOpts(dre_subList(jt)) + '</datalist></div>'
+      +     '<div><label style="' + lb + '"><span id="dreF_payLb">' + dre_payLabel(jt) + '</span> <span style="font-weight:500;color:#94A3B8">(시간은 선택)</span></label>'
+      +       '<div style="display:flex;gap:6px"><input type="date" id="dreF_payD" value="' + dre_esc(pd ? pd.d : '') + '" style="' + fld + ';flex:1.4;min-width:0"><input type="time" id="dreF_payT" value="' + dre_esc(pd ? pd.t : '') + '" style="' + fld + ';flex:1;min-width:0"></div></div>'
+      +     '<div><label style="' + lb + '">진척사항</label><input type="text" id="dreF_progress" list="dreDL_prog" maxlength="40" autocomplete="off" value="' + dre_esc(r.progress) + '" style="' + fld + '"><datalist id="dreDL_prog">' + dre_dlOpts(dre_progList(jt)) + '</datalist></div>'
+      +     '<div style="grid-column:1 / -1"><label style="' + lb + '">대응 내용</label><textarea id="dreF_content" rows="5" maxlength="5000" style="' + fld + ';resize:vertical;line-height:1.55">' + dre_esc(r.content) + '</textarea></div>'
+      +     '<div><label style="' + lb + '">수정자 <span style="color:#DC2626">*</span></label><select id="dreF_by" style="' + fld + '">' + dre_opts(DRE_STAFF, by, true) + '</select></div>'
+      +     '<div style="font-size:10.5px;color:#64748B;line-height:1.55;align-self:end">바뀐 칸만 시트에 저장돼요. 수정 이력은 운영 대시보드 시트 「DR 수정로그」 탭에 남아요.</div>'
+      +     '<div id="dreF_err" style="grid-column:1 / -1;display:none;padding:8px 10px;background:#FEF2F2;border:1px solid #FECACA;border-radius:6px;color:#B91C1C;font-size:12px;line-height:1.5"></div>'
+      +   '</div>'
+      +   '<div style="padding:11px 18px;background:#F8FAFC;border-top:1px solid #E2E8F0;display:flex;gap:6px;justify-content:flex-end">'
+      +     '<button type="button" id="dreF_cancel" onclick="dre_close()" style="background:#fff;color:#64748B;border:1px solid #CBD5E1;padding:8px 14px;border-radius:6px;font-size:12.5px;font-weight:600;cursor:pointer">취소</button>'
+      +     '<button type="button" id="dreF_save" onclick="dre_save()" style="background:#4F46E5;color:#fff;border:none;padding:8px 18px;border-radius:6px;font-size:12.5px;font-weight:700;cursor:pointer">저장</button>'
+      +   '</div>'
+      + '</div>';
+    document.body.appendChild(ov);
+    window._dreKey = function(ev){ if (ev.key === 'Escape' && document.getElementById('dreModal')) { ev.stopPropagation(); dre_close(); } };   /* 창이 열려 있을 때만 · 닫으면 해제 */
+    document.addEventListener('keydown', window._dreKey, true);
+    window._dreCur = { r: r, busy: false };
+    try { document.getElementById('dreF_content').focus(); } catch(_){ }
+  } catch (e) { console.warn('[v768] dre_open', e); dre_toast('수정 창을 열지 못했어요: ' + ((e && e.message) || e), true); }
+}
+function dre_onJobType(){
+  try {
+    var jt = (document.getElementById('dreF_jobType') || {}).value || '';
+    var a = document.getElementById('dreDL_sub'); if (a) a.innerHTML = dre_dlOpts(dre_subList(jt));
+    var b = document.getElementById('dreDL_prog'); if (b) b.innerHTML = dre_dlOpts(dre_progList(jt));
+    var l = document.getElementById('dreF_payLb'); if (l) l.textContent = dre_payLabel(jt);
+  } catch(_){ }
+}
+function dre_call(params, cb, late){   /* JSONP GET · 쿠키 없이(익명) · 30초 안에 응답 없으면 '지연' — 늦게 온 응답은 late(res) */
+  var name = '_dreW' + Date.now() + Math.floor(Math.random() * 1e4), s = document.createElement('script'), fin = false, timedOut = false;
+  var clean = function(){ try { delete window[name]; } catch(_){ } try { if (s.parentNode) s.parentNode.removeChild(s); } catch(_){ } };
+  var finish = function(res){ if (fin) return; fin = true; cb(res); };
+  window[name] = function(res){ clean(); if (timedOut) { if (late) late(res); return; } finish(res); };
+  s.onerror = function(){ if (fin) return; clean(); finish({ ok: false, error: '전송 실패 — 인터넷 연결 또는 크롬 확장 프로그램(광고·보안 차단)을 확인해 주세요' }); };
+  s.crossOrigin = 'anonymous';
+  s.src = DRE_WRITE_URL + '?' + dre_query(params) + '&callback=' + name + '&_=' + Date.now();
+  document.head.appendChild(s);
+  setTimeout(function(){ if (fin) return; timedOut = true; finish({ ok: false, timeout: true, error: '응답이 늦어요(30초) — 저장됐는지 잠시 뒤 화면에서 확인해 주세요' }); setTimeout(clean, 120000); }, 30000);
+}
+function dre_query(params){ return Object.keys(params).map(function(k){ return encodeURIComponent(k) + '=' + encodeURIComponent(params[k]); }).join('&'); }
+function dre_apply(r, vals){   /* 저장된 값(시트 표시값)으로 기록 고치기 — parseDailyReport 와 같은 모양 */
+  if (!r || !vals) return;
+  var t = function(x){ return String(x == null ? '' : x).trim(); };
+  if ('date' in vals) r.date = t(vals.date);
+  if ('person' in vals) r.person = t(vals.person);
+  if ('jobType' in vals) r.jobType = t(vals.jobType);
+  if ('jobSub' in vals) r.jobSub = (typeof _gzNameNorm === 'function') ? _gzNameNorm(t(vals.jobSub)) : t(vals.jobSub);
+  if ('payDate' in vals) r.payDate = t(vals.payDate);
+  if ('progress' in vals) r.progress = t(vals.progress);
+  if ('content' in vals) { r.content = t(vals.content); r.colH = r.content; }
+  var okRs = /^(갱신희망|묵시적갱신|만기퇴실예정|만기퇴실의사|갱신거절|조건부승인|갱신확정)$/, pv = t(r.progress), gv = t(r.person);
+  r.renewalStatus = okRs.test(pv) ? pv : (okRs.test(gv) ? gv : '');
+}
+function dre_done(r, before, res){   /* 성공 반영: 그 기록(+ 그사이 새로 받은 목록의 같은 기록) 고치고 대응 내역 칸만 다시 그림 */
+  var vals = (res && res.vals) || {};
+  dre_apply(r, vals);
+  try {
+    if (Array.isArray(daeungRawData)) for (var i = 0; i < daeungRawData.length; i++) {
+      var x = daeungRawData[i];
+      if (x && x !== r && x._idx === before._idx && String(x.no) === String(before.no) && x.date === before.date && x.person === before.person && dre_hash(x.content) === before.ch) { dre_apply(x, vals); break; }
+    }
+  } catch(_){ }
+  try {
+    var no = String(r.no || '').trim();
+    if (String(window._respCachedNo || '') === no && document.getElementById('crResponseSection') && Array.isArray(daeungRawData)) {
+      updateResponseSection(no, daeungRawData.filter(function(y){ return String(y.no || '').trim() === no; }).sort(cG_sortResponsesNewest));
+    }
+  } catch(e){ console.warn('[v768] 다시 그리기', e); }
+  try { if (window._gvizBust) window._gvizBust('쓰기 — 대응 기록 수정'); } catch(_){ }
+}
+function dre_save(){
+  var st = window._dreCur; if (!st || st.busy || !dre_can()) return;
+  var r = st.r, g = function(id){ var el = document.getElementById(id); return el ? String(el.value == null ? '' : el.value) : ''; };
+  var errBox = document.getElementById('dreF_err'); if (errBox) errBox.style.display = 'none';
+  var payD = g('dreF_payD').trim(), payT = g('dreF_payT').trim();
+  var nv = { date: g('dreF_date').trim(), person: g('dreF_person').trim(), jobType: g('dreF_jobType').trim(), jobSub: g('dreF_jobSub').trim(),
+             payDate: payD ? (payD + (/^\d{1,2}:\d{2}/.test(payT) ? ' ' + ('0' + payT.split(':')[0]).slice(-2) + ':' + payT.split(':')[1].slice(0, 2) : '')) : '',
+             progress: g('dreF_progress').trim(), content: dre_s(g('dreF_content')) };
+  var by = g('dreF_by').trim();
+  if (!by) return dre_err('수정자를 골라 주세요.');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(nv.date)) return dre_err('대응일을 넣어 주세요.');
+  if (!nv.person) return dre_err('담당자를 골라 주세요.');
+  if (!nv.jobType) return dre_err('업무구분을 골라 주세요.');
+  if (!nv.content) return dre_err('대응 내용은 비울 수 없어요.');
+  var params = { action: 'dr_edit', row: (r._idx != null && isFinite(+r._idx)) ? String(+r._idx + 2) : '', no: String(r.no || '').trim(),
+                 o_date: String(r.date || ''), o_person: String(r.person || ''), o_ch: dre_hash(r.content), by: by };
+  var n = 0, names = [];
+  DRE_F.forEach(function(f){
+    var ov = r[f];
+    if (dre_norm(f, ov) === dre_norm(f, nv[f])) return;
+    params['n_' + f] = nv[f];
+    if (f !== 'content' && f !== 'date' && f !== 'person') params['o_' + f] = String(ov == null ? '' : ov);
+    n++; names.push(DRE_LB[f]);
+  });
+  if (!n) { dre_close(true); dre_toast('바뀐 내용이 없어요'); return; }
+  if ((DRE_WRITE_URL + '?' + dre_query(params)).length + 80 > DRE_MAX_URL) return dre_err('내용이 너무 길어 대시보드에서는 저장할 수 없어요 — 시트에서 직접 고쳐 주세요.');
+  var before = { _idx: r._idx, no: r.no, date: r.date, person: r.person, ch: params.o_ch };
+  st.busy = true;
+  var sv = document.getElementById('dreF_save'), cc = document.getElementById('dreF_cancel');
+  if (sv) { sv.disabled = true; sv.textContent = '저장 중…'; sv.style.opacity = '.7'; }
+  if (cc) cc.disabled = true;
+  dre_call(params, function(res){
+    st.busy = false;
+    if (res && res.ok) {
+      try { localStorage.setItem('dre_by', by); } catch(_){ }
+      dre_close(true);
+      dre_done(r, before, res);
+      var ch = (res.changed || []).map(function(c){ return DRE_LB[c.f] || c.f; });
+      dre_toast(ch.length ? ('✅ 수정했어요 (' + ch.join(' · ') + ') — 수정 이력이 남았어요') : '바뀐 내용이 없어요');
+      return;
+    }
+    if (sv) { sv.disabled = false; sv.textContent = '저장'; sv.style.opacity = ''; }
+    if (cc) cc.disabled = false;
+    dre_err('저장하지 않았어요 — ' + ((res && res.error) || '응답 오류'));
+  }, function(late){
+    if (late && late.ok) { dre_done(r, before, late); dre_toast('✅ 앞서 보낸 수정이 늦게 저장됐어요 (계약 ' + before.no + ') — 다시 저장하지 마세요'); }
+    else dre_toast('⚠ 앞서 보낸 수정은 저장되지 않았어요: ' + ((late && late.error) || '응답 오류'), true);
+  });
+}
 function buildResponseTableHTML(responses) {
   // [v23] window._respJobFilter 적용 (담당자 필터는 v70에서 제거됨)
   const jobFilter = window._respJobFilter || '전체';
@@ -3306,6 +3509,7 @@ function buildResponseTableHTML(responses) {
   const expanded = !!window._respTlExpanded;
   const visible = expanded ? filtered : filtered.slice(0, SHOW_N);
   const hiddenCnt = filtered.length - visible.length;
+  try { window._dreLast = visible; } catch(_d){}   /* [v768] ✏️ 번호 → 기록 */
   return `<div style="padding:2px 8px 6px">
     <div class="crx-rtl">${visible.map((r,i) => {
       const jt = String(r.jobType||'').trim();
@@ -3319,7 +3523,7 @@ function buildResponseTableHTML(responses) {
           ${jt?`<span style="background:${jtBg};color:${jtColor};font-weight:700;font-size:10px;padding:1px 8px;border-radius:10px;white-space:nowrap">${jt}</span>`:''}
           ${r.jobSub?`<span style="background:#F8FAFC;border:1px solid #E2E8F0;color:#475569;font-size:10px;padding:1px 7px;border-radius:8px;white-space:nowrap">${r.jobSub}</span>`:''}
           ${r.payDate?`<span class="crx-rtl-pay">📅 ${payLabel} ${r.payDate}</span>`:''}
-          <span class="crx-rtl-no">#${filtered.length - i}</span>
+          <span class="crx-rtl-no">#${filtered.length - i}</span>${dre_btn(r, i)}
         </div>
         <div class="crx-rtl-body">${r.content||'—'}</div>
       </div>`;}).join('')}
