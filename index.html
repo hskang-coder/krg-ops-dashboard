@@ -18656,7 +18656,7 @@ function openIncomeReceiptModal(contractNo) {
     +     '</div>'
     /* [v734] 계약해지증명서 발행 대상 — 임(전)차인용 / 임대인용 (계약해지증명서 선택 시에만 표시) */
     +     '<div id="crIncRcptVerWrap" style="display:none;margin-bottom:12px">'
-    +       '<label style="font-size:11.5px;font-weight:600;color:#475569;display:block;margin-bottom:6px">발행 대상 <span style="color:#94A3B8;font-weight:500;font-size:10.5px">— 계약해지증명서 서식</span></label>'
+    +       '<label style="font-size:11.5px;font-weight:600;color:#475569;display:block;margin-bottom:6px">발행 대상 <span id="crIncRcptVerSub" style="color:#94A3B8;font-weight:500;font-size:10.5px">— 계약해지증명서 서식</span></label>'
     +       '<div style="display:flex;gap:4px">'
     +         '<label style="flex:1;display:flex;align-items:center;justify-content:center;gap:4px;padding:7px 4px;border:1.5px solid #DC2626;border-radius:6px;background:#FEF2F2;cursor:pointer;font-weight:700;color:#991B1B;font-size:11.5px;white-space:nowrap">'
     +           '<input type="radio" name="crIncRcptVer" id="crIncRcptV1" value="tenant" checked onchange="cG_setDocVer(\'tenant\')" style="accent-color:#DC2626;margin:0"> 📥 임(전)차인용'
@@ -18755,6 +18755,7 @@ function openIncomeReceiptModal(contractNo) {
     +   '</div>'
     + '</div>';
   document.body.appendChild(overlay);
+  try { cG_togglePurposeOptions(); } catch(_t772){}   /* [v772] 처음 열 때도 용도에 맞게 (납부확인서: 발행 대상 보임) */
 }
 
 // [v369] 미납 항목 관리 함수들
@@ -18830,6 +18831,11 @@ var CG_DOCVER_NOTE = {
   tenant: '본 증명서는 임(전)차인의 요청에 따라 발행되었으며, 임대차 계약 관련 정산 내역 확인 및 향후 분쟁 발생 시 증빙 자료로 활용하기 위한 목적입니다.',
   landlord: '본 증명서는 임대인 측 정산 처리 및 관계 기관 제출용으로 발행되었으며, 임차인의 임대료·관리비 등 납부 내역과 계약 종결 상태를 객관적으로 증명합니다. 향후 임대차 계약 종결에 따른 정산 협의 시 본 문서를 기준 자료로 활용 가능합니다.'
 };
+var CG_PAYVER_HINT = {   /* [v772] 납부확인서 발행 대상 안내 */
+  tenant: '임(전)차인에게 드리는 서식 — 표에 <b>납기일·납부일</b>·납부금액 (임(전)차인 납부 내역)',
+  landlord: '임대인에게 보내는 서식 — 표에 <b>정산일시</b>·정산금액 (케이알지 → 임대인 정산 · 첫 달은 임(전)차인 직접 납부 = 수동정산) · 납기일·납부일·납부방법 없음'
+};
+var CG_PAYVER_FOOT = '※ 임대인용: 납기일 기준 기간 내 임대료 — 케이알지가 임대인에게 정산을 마친 건(정산내역 Y열 정산일시) + 첫 달 임대료(입주일 기준 수동정산) · 정산 기록이 없거나 지급 전인 건은 표 아래 따로 표시';   /* [v772] */
 var CG_DOCVER_HINT = {
   tenant: '임(전)차인에게 드리는 서식 — <b>납부일·납부금액</b>(임(전)차인 납부 내역) 기준 · 미납 항목 표시',
   landlord: '임대인에게 보내는 서식 — <b>정산일·정산금액</b>(임대인 정산 내역) 기준 · 미납 임대료는 대위납부로 표시 · 미납 항목 표 없음'
@@ -19069,16 +19075,22 @@ function cG_togglePurposeOptions(){
   var isSettle = !!(p3 && p3.checked);
   var isArr    = !!(p4 && p4.checked);   // [v765]
   if (opts) opts.style.display = isClose ? 'block' : 'none';
-  if (verWrap) verWrap.style.display = isClose ? 'block' : 'none';
+  var isPay = !isClose && !isSettle && !isArr;   /* [v772] 납부확인서도 발행 대상(임(전)차인용 · 임대인용) */
+  if (verWrap) verWrap.style.display = (isClose || isPay) ? 'block' : 'none';
+  try {
+    var _vs = document.getElementById('crIncRcptVerSub'); if (_vs) _vs.textContent = isClose ? '— 계약해지증명서 서식' : '— 납부확인서 서식';
+    var _vh = document.getElementById('crIncRcptVerHint'); if (_vh && (isClose || isPay)) _vh.innerHTML = isClose ? CG_DOCVER_HINT[cG_docVerMode()] : CG_PAYVER_HINT[cG_docVerMode()];
+  } catch(_v772){}
   if (unpaidDiv) unpaidDiv.style.display = isClose ? 'block' : 'none';
   if (periodWrap) periodWrap.style.display = (isSettle || isArr) ? 'none' : 'block';   // [v765] 미납내역서도 기간·종류 미적용
   if (typeWrap) typeWrap.style.display = (isSettle || isArr) ? 'none' : 'block';
   if (settleNote) settleNote.style.display = isSettle ? 'block' : 'none';
   if (arrNote) arrNote.style.display = isArr ? 'block' : 'none';   // [v765]
   if (footNote) footNote.style.display = isArr ? 'none' : '';
+  if (footNote) footNote.textContent = (isPay && cG_docVerMode() === 'landlord') ? CG_PAYVER_FOOT : '※ 납기일 기준 기간 내 납부 완료된 건만 발행됩니다 (납부상태: 정상납부, 연체납부)';   /* [v772] */
   if (isArr) { try { cG_arrearsPreview(); } catch(_a){} }
   if (isSettle) { var _cn7 = (document.getElementById('crIncRcptContractNo') || {}).value; if (_cn7) cG_settlePrefill(_cn7); }   /* [v710] 위약금 자동 */
-  btn.textContent = isClose ? ('📋 계약해지증명서 (' + (cG_docVerMode() === 'landlord' ? '임대인용' : '임(전)차인용') + ') 생성') : (isSettle ? '🧾 퇴실정산청구서 생성' : (isArr ? '📑 미납내역서 생성' : '📄 납부확인서 생성'));   /* [v734] 발행 대상 표기 */
+  btn.textContent = isClose ? ('📋 계약해지증명서 (' + (cG_docVerMode() === 'landlord' ? '임대인용' : '임(전)차인용') + ') 생성') : (isSettle ? '🧾 퇴실정산청구서 생성' : (isArr ? '📑 미납내역서 생성' : ('📄 납부확인서 (' + (cG_docVerMode() === 'landlord' ? '임대인용' : '임(전)차인용') + ') 생성')));   /* [v772] */   /* [v734] 발행 대상 표기 */
   btn.style.background = isClose ? '#DC2626' : (isSettle ? '#B45309' : (isArr ? '#BE123C' : '#10B981'));
   // 라디오 라벨 active 스타일 토글
   function _styleLbl(p, on, color, bg, fg){
@@ -19375,7 +19387,8 @@ async function generateIncomeReceipt(contractNo){
 
   // [v440] 임대인 발송용 — 정산일(V열) 매칭 · 미납 임대료 대위납부 완납 처리 · 예정 제외 · 미납표 숨김
   // [v734] 발행 대상 = 임대인용(모달 선택) — 표의 납부일·납부금액 → 정산일·정산금액. 임대료 행은 그 납기월 정산내역의 정산 예정일(V열)·정산금(T열)
-  var isLandlord = (cG_docVerMode() === 'landlord') && (purpose === 'contract_close');
+  var isLandlord = (cG_docVerMode() === 'landlord') && (purpose === 'contract_close' || purpose === 'payment_confirm');   /* [v772] 납부확인서도 임대인용 */
+  var isPayLandlord = isLandlord && purpose === 'payment_confirm';   /* [v772] 납부확인서(임대인용): 납기일·납부방법 칸 없이 정산일·정산금액 */
   var stlRecs = {};              // [v734] { 'YYYY-MM': [ { st: 정산상태(N열), amt: 정산금(T열), v: 정산 예정일(V열 · 종전 정산일과 같은 열), x: 정산완료일(X열) } ] }
   var missedSet = new WeakSet(); // 대위납부(완납 처리)로 편입된 미납 임대료 행
   if (isLandlord) {
@@ -19395,7 +19408,11 @@ async function generateIncomeReceipt(contractNo){
         var _tc = c[19];
         var _dm = (c[21] && typeof c[21].v === 'string') ? c[21].v.match(/^Date\((\d+),\s*(\d+),\s*(\d+)/) : null;
         var _sd = _dm ? (_dm[1] + '-' + String(+_dm[2] + 1).padStart(2,'0') + '-' + String(+_dm[3]).padStart(2,'0')) : sv;
-        (stlRecs[_mk] = stlRecs[_mk] || []).push({ st: gg(13), amt: _tc ? ((typeof _tc.v === 'number') ? _tc.v : parseAmt(_tc.f != null ? _tc.f : _tc.v)) : 0, v: _sd, x: gg(23) });
+        var _xm = (c[23] && typeof c[23].v === 'string') ? c[23].v.match(/^Date\((\d+),\s*(\d+),\s*(\d+)/) : null;   /* [v772] 정산완료일도 셀 값 우선 */
+        var _xd = _xm ? (_xm[1] + '-' + String(+_xm[2] + 1).padStart(2,'0') + '-' + String(+_xm[3]).padStart(2,'0')) : gg(23);
+        var _ym = (c[24] && typeof c[24].v === 'string') ? c[24].v.match(/^Date\((\d+),\s*(\d+),\s*(\d+)(?:,\s*(\d+),\s*(\d+))?/) : null;   /* [v772] 정산일시(Y열) — 셀 값 우선 */
+        var _yd = _ym ? (_ym[1] + '-' + String(+_ym[2] + 1).padStart(2,'0') + '-' + String(+_ym[3]).padStart(2,'0') + (_ym[4] != null ? ' ' + String(+_ym[4]).padStart(2,'0') + ':' + String(+_ym[5]).padStart(2,'0') : '')) : gg(24);
+        (stlRecs[_mk] = stlRecs[_mk] || []).push({ st: gg(13), amt: _tc ? ((typeof _tc.v === 'number') ? _tc.v : parseAmt(_tc.f != null ? _tc.f : _tc.v)) : 0, v: _sd, x: _xd, y: _yd });
       });
       _stlOk = _sRows.length > 0;
     } catch(_e){ console.warn('[정산일] fetch 실패', _e); }
@@ -19434,6 +19451,8 @@ async function generateIncomeReceipt(contractNo){
   //   · 완료가 없으면 지급 전(미실행·실패 등) 기록 — 날짜 옆에 (예정)/(미정산)
   //   · 같은 달 임대료 청구가 2건 이상(드묾): 정산금이 그 달 청구 전체를 덮으면 첫 행에 정산금·나머지는 '위 정산에 포함', 아니면 금액이 가장 가까운 1건에만 연결
   var rowStl = new Map();
+  var _dt772 = function(s){ var m = String(s || '').match(/(\d{4})[.\-\/](\d{1,2})[.\-\/](\d{1,2})(?:\D+(\d{1,2}):(\d{2}))?/); return m ? new Date(+m[1], +m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0)).getTime() : 0; };   /* [v772] */
+  var _fmtDt772 = function(s){ var m = String(s || '').match(/(\d{4})[.\-\/](\d{1,2})[.\-\/](\d{1,2})(?:\D+(\d{1,2}):(\d{2}))?/); if (!m) return s ? String(s) : '-'; return m[1] + '.' + String(+m[2]).padStart(2,'0') + '.' + String(+m[3]).padStart(2,'0') + (m[4] != null ? ' ' + String(+m[4]).padStart(2,'0') + ':' + m[5] : ''); };   /* [v772] 2026.08.10 14:04 */
   if (isLandlord) {
     var _stlToday = new Date(); _stlToday.setHours(0, 0, 0, 0);
     var _stlPick = function(list){ var b = list[list.length - 1], bt = parseDate(b.v) || 0; list.forEach(function(x){ var t = parseDate(x.v) || 0; if (t > bt) { b = x; bt = t; } }); return b; };
@@ -19441,7 +19460,8 @@ async function generateIncomeReceipt(contractNo){
       var a = (stlRecs[key] || []).filter(function(x){ return x.st !== '제외'; });
       if (!a.length) return null;
       var done = a.filter(function(x){ return x.st === '완료' || !!x.x; });
-      if (done.length) return { amt: done.reduce(function(t, x){ return t + x.amt; }, 0), date: _stlPick(done).v, pending: false, note: '' };
+      if (done.length) return { amt: done.reduce(function(t, x){ return t + x.amt; }, 0), date: _stlPick(done).v, pending: false, note: '',
+                                paid: (function(){ var b = '', bt = -1; done.forEach(function(x){ var d = x.y || x.x || x.v, t = _dt772(d); if (t > bt) { bt = t; b = d; } }); return b; })() };   /* [v772] 실제 정산일시(Y열 → X열 → V열) */
       var last = _stlPick(a);
       return { amt: last.amt, date: last.v, pending: true, note: ((parseDate(last.v) || 0) >= _stlToday.getTime()) ? '예정' : '미정산' };
     };
@@ -19459,13 +19479,30 @@ async function generateIncomeReceipt(contractNo){
       var sum = rr.reduce(function(t, r){ return t + _invAmt(r); }, 0);
       if (sum > 0 && st.amt >= sum * 0.85) {
         rowStl.set(rr[0], st);
-        rr.slice(1).forEach(function(r){ rowStl.set(r, { amt: 0, date: st.date, pending: st.pending, note: st.note, incl: true }); });
+        rr.slice(1).forEach(function(r){ rowStl.set(r, { amt: 0, date: st.date, paid: st.paid, pending: st.pending, note: st.note, incl: true }); });   /* [v772] paid */
       } else {
         var best = rr[0], bd = Infinity;
         rr.forEach(function(r){ var d = Math.abs(_invAmt(r) - st.amt); if (d < bd) { bd = d; best = r; } });
         rowStl.set(best, st);
       }
     });
+  }
+  // [v772] 납부확인서(임대인용) — 표·합계: 케이알지가 정산(지급)을 마친 행 + 첫 달 임대료(임(전)차인이 임대인에게 직접 납부 → 입주일 기준 '수동정산', 각주)
+  //   정산 기록이 없거나(첫 달 아님) 아직 지급 전인 행은 빼서 표 아래 '제외한 건'으로 (같은 달 둘째 행 '위 정산에 포함'은 목록 생략)
+  var _excl772 = [], _man772 = 0;
+  if (isPayLandlord) {
+    var _in772 = (function(){ var m = String(contract['시작일'] || '').replace(/\s+/g, '').match(/(\d{4})[.\-\/](\d{1,2})[.\-\/](\d{1,2})/); return m ? (m[1] + '-' + String(+m[2]).padStart(2,'0') + '-' + String(+m[3]).padStart(2,'0')) : ''; })();   // 입주일 = 계약 시작일(W열)
+    var _c0772 = monthKey(_in772);
+    rows = rows.filter(function(r){
+      var st = rowStl.get(r);
+      if (st && !st.pending) return true;
+      if (!st && _c0772 && monthKey(r['납기일']) === _c0772 && String(r['납부종류'] || '').trim() === '임대료' && !missedSet.has(r)) {
+        rowStl.set(r, { amt: rowPaidAmt(r), date: _in772, paid: _in772, pending: false, note: '', manual: true }); _man772++; return true;   // 첫 달 — 수동정산
+      }
+      if (!(st && st.incl)) _excl772.push({ name: String(r['청구서명'] || r['납부종류'] || '-'), amt: st ? st.amt : rowPaidAmt(r), st: st || null });
+      return false;
+    });
+    if (!rows.length) { alert('이 기간에는 임대인에게 정산을 마친 임대료가 없습니다.\n(정산 기록이 없거나 아직 지급 전인 건만 있습니다)'); return; }
   }
   // [v734] 표에 찍는 금액 — 임대인용에서 정산 기록이 연결된 임대료 행은 정산금, 그 외(임(전)차인용 포함)는 종전 납부금액
   var rowShowAmt = function(r){ var st = rowStl.get(r); return st ? (st.incl ? 0 : st.amt) : rowPaidAmt(r); };
@@ -19515,7 +19552,9 @@ async function generateIncomeReceipt(contractNo){
     var _stl = isLandlord ? rowStl.get(r) : null;   // [v734] 연결된 정산 기록 (임대인용 · 임대료 행)
     if (isLandlord) {
       // [v734] 정산일 — 정산 기록의 정산 예정일(V열) · 대위납부 행 포함 · 정산 기록이 없는 행(첫 달 직납·변동관리비 등)은 '-' · 지급 전이면 (예정)/(미정산)
-      payDateCell = (_stl && _stl.date) ? (fmtKr(_stl.date) + (_stl.pending ? '<br><span style="font-size:.86em;font-weight:700;color:#B45309">(' + _stl.note + ')</span>' : '')) : '-';
+      var _sd772 = _stl ? ((isPayLandlord && _stl.paid) ? _stl.paid : _stl.date) : '';   /* [v772] 납부확인서(임대인용): 정산일시 · 첫 달은 입주일 + (수동정산)* */
+      payDateCell = _sd772 ? ((isPayLandlord ? _fmtDt772(_sd772) : fmtKr(_sd772)) + (_stl.pending ? '<br><span style="font-size:.86em;font-weight:700;color:#B45309">(' + _stl.note + ')</span>' : '')
+                              + (_stl.manual ? '<br><span style="font-size:.86em;font-weight:700;color:#6B7280">(수동정산)*</span>' : '')) : '-';
     } else {
       payDateCell = fmtKr(r['납부일']);
     }
@@ -19525,10 +19564,10 @@ async function generateIncomeReceipt(contractNo){
       + '<td style="text-align:center">' + (i+1) + '</td>'
       + '<td>' + (r['청구서명']||'-') + '</td>'
       + '<td style="text-align:center">' + (r['납부종류']||'-') + '</td>'
-      + '<td style="text-align:center">' + fmtKr(r['납기일']) + '</td>'
+      + (isPayLandlord ? '' : '<td style="text-align:center">' + fmtKr(r['납기일']) + '</td>')   /* [v772] 임대인용 납부확인서: 납기일 칸 없음 */
       + '<td style="text-align:center">' + payDateCell + '</td>'
       + '<td style="text-align:right;font-weight:700;color:#065F46">' + amtCell + '</td>'
-      + '<td style="text-align:center">' + methodCell + '</td>'
+      + (isPayLandlord ? '' : '<td style="text-align:center">' + methodCell + '</td>')   /* [v772] 납부방법(임(전)차인 정보) 칸 없음 */
       + '</tr>';
   }).join('');
 
@@ -19539,7 +19578,7 @@ async function generateIncomeReceipt(contractNo){
   var isSettle = (purpose === 'exit_settlement');
   var isTerminated = /종료/.test(contractStatusStr);
   var docTitle = isClose ? '계 약 해 지 증 명 서' : (isSettle ? '퇴 실 정 산 청 구 서' : '납 부 확 인 서');
-  var docFileName = isClose ? ('계약해지증명서' + (isLandlord ? '(임대인용)' : '')) : (isSettle ? '퇴실정산청구서' : '납부확인서');   /* [v734] 임대인용은 파일명에 표기 */
+  var docFileName = isClose ? ('계약해지증명서' + (isLandlord ? '(임대인용)' : '')) : (isSettle ? '퇴실정산청구서' : ('납부확인서' + (isPayLandlord ? '(임대인용)' : '')));   /* [v772] */   /* [v734] 임대인용은 파일명에 표기 */
   // 마지막 납부일 (정산 완료일 추정)
   var lastPaidDateStr = '';
   if (rows.length > 0) {
@@ -19550,7 +19589,7 @@ async function generateIncomeReceipt(contractNo){
   var lastStlStr = '', lastStlPending = false;
   if (isLandlord) {
     var _lastT = -1;
-    rows.forEach(function(r){ var st = rowStl.get(r); if (!st || !st.date) return; var t = parseDate(st.date) || 0; if (t >= _lastT) { _lastT = t; lastStlStr = fmtKr(st.date); lastStlPending = !!st.pending; } });
+    rows.forEach(function(r){ var st = rowStl.get(r); if (!st || !st.date) return; if (st.manual) return; var _d = (isPayLandlord && st.paid) ? st.paid : st.date; var t = isPayLandlord ? _dt772(_d) : (parseDate(_d) || 0); if (t >= _lastT) { _lastT = t; lastStlStr = isPayLandlord ? _fmtDt772(_d) : fmtKr(_d); lastStlPending = !!st.pending; } });   /* [v772] 임대인용 납부확인서: 최종 정산일시 (수동정산 제외) */
   }
   // [v277] 종료일 — 사용자 수동 입력값 우선, 없으면 vacancy.exitDate, 없으면 contract['종료일']
   var exitDateStr = manualExitDate
@@ -19622,6 +19661,17 @@ async function generateIncomeReceipt(contractNo){
       + extraNoteHtml
       + '<ul style="margin:10px 0 8px 22px;padding:0;line-height:1.85">' + settleItems.join('') + '</ul>'
       + closeLineDecl;
+  } else if (isPayLandlord) {
+    // [v772] 📜 납부확인서 (임대인용) — 케이알지 → 임대인 정산 기준 · 첫 달은 임(전)차인이 임대인에게 직접 납부(수동정산)
+    var _stlSum772 = '(합계 ' + fmtMon(totalPaid) + (lastStlStr ? ' · 최종 정산일시 ' + lastStlStr : '') + ')';
+    declarationHtml = ''
+      + '위 계약(<b>#' + contractNo + '</b>)의 <b>' + types.join(' 및 ') + '</b>에 대하여, 위 기간 (<b>' + fromVal + ' ~ ' + toVal + '</b>) 해당분'
+      + (_man772
+          ? ('이 임대인 <b>' + landlord + '</b>에게 아래와 같이 <b>정산</b>' + _stlSum772 + '되었음을 확인합니다. 첫 달 임대료는 임(전)차인이 임대인에게 직접 납부(수동정산)하였'
+             + ((rows.length > _man772) ? '고, 그 외 임대료는 케이알지그룹주식회사가 임대인에게 정산하였습니다.' : '습니다.'))
+          : ('을 케이알지그룹주식회사가 임대인 <b>' + landlord + '</b>에게 아래와 같이 <b>정산</b>' + _stlSum772 + '하였음을 확인합니다.'))
+      + (_excl772.length ? ' 표 아래 「제외한 건」은 합계에 들어 있지 않습니다.' : '')
+      + '<br>본 확인서는 임대인 정산 사실의 증빙 목적으로 발행되며, 발행일 기준의 시스템 데이터를 기준으로 합니다.';
   } else if (isTerminated) {
     // 📜 납부확인서 — 계약 종료 케이스
     declarationHtml = ''
@@ -19710,8 +19760,8 @@ async function generateIncomeReceipt(contractNo){
       + '<table class="detail">'
       +   '<thead><tr>'
       +     '<th style="width:38px">No</th><th>청구서명</th><th style="width:80px">납부종류</th>'
-      +     '<th style="width:90px">납기일</th><th style="width:90px">' + (isLandlord ? '정산일' : '납부일') + '</th>'   /* [v734] 임대인용: 정산일 · 정산금액 */
-      +     '<th style="width:110px">' + (isLandlord ? '정산금액' : '납부금액') + '</th><th style="width:80px">납부방법</th>'
+      +     (isPayLandlord ? '' : '<th style="width:90px">납기일</th>') + (isPayLandlord ? '<th style="width:130px">정산일시</th>' : '<th style="width:90px">' + (isLandlord ? '정산일' : '납부일') + '</th>')   /* [v772] */   /* [v734] 임대인용: 정산일 · 정산금액 */
+      +     '<th style="width:110px">' + (isLandlord ? '정산금액' : '납부금액') + '</th>' + (isPayLandlord ? '' : '<th style="width:80px">납부방법</th>')   /* [v772] */
       +   '</tr></thead>'
       +   '<tbody>' + rowsHtml + '</tbody>'
       + '</table>'
@@ -19721,6 +19771,18 @@ async function generateIncomeReceipt(contractNo){
       + '</div>';
   }
 
+  if (isPayLandlord && _man772) {   /* [v772] 납부확인서(임대인용) — 수동정산 각주 */
+    paidBlockHtml += '<div style="margin:-6px 0 12px;padding:7px 12px;background:#F9FAFB;border-left:3px solid #9CA3AF;border-radius:0 5px 5px 0;font-size:11px;color:#4B5563;line-height:1.7">'
+      + '<b style="color:#374151">* 수동정산</b> — 첫 달 임대료는 임(전)차인이 임대인에게 직접 납부했습니다. 정산일시는 입주일(' + _fmtDt772(_in772) + ') 기준입니다.</div>';
+  }
+  if (isPayLandlord && _excl772.length) {   /* [v772] 납부확인서(임대인용) — 표·합계에서 제외한 건 */
+    paidBlockHtml += '<div style="margin:-4px 0 14px;padding:8px 12px;background:#F9FAFB;border:1px solid #E5E7EB;border-radius:5px;font-size:11px;color:#4B5563;line-height:1.7">'
+      + '<b style="color:#374151">※ 표·합계에서 제외한 건</b> (임대인 정산 내역 아님)'
+      + '<ul style="margin:3px 0 0 18px;padding:0">' + _excl772.map(function(x){
+          var why = x.st ? ((x.st.note === '예정' ? '정산 예정' : '아직 정산 전') + (x.st.date ? ' (정산 예정일 ' + fmtKr(x.st.date) + ')' : '')) : '케이알지그룹 정산 기록 없음';
+          return '<li>' + x.name + ' ' + fmtMon(x.amt) + ' — ' + why + '</li>';
+        }).join('') + '</ul></div>';
+  }
   var html = _rcptHead(docFileName + '_' + contractNo + '_' + refNo, css)   /* [v644] 공용 */
     + _rcptPrintScaffold(docFileName + '_' + contractNo + '_' + refNo)   /* [v644] 공용 */
     + '<div class="page">'
