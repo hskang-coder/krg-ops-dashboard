@@ -391,7 +391,9 @@ body { font-family: 'Apple SD Gothic Neo','Noto Sans KR',sans-serif; background:
 .crx-stat.crx-rg { cursor: pointer; }   /* [v747] 대응등급 칸 */
 .crx-stat.crx-rg.none { cursor: help; }
 .crx-stat.crx-rg .crx-rg-n { font-size: 10px; font-weight: 700; margin-top: 2px; line-height: 1.25; word-break: keep-all; }
-.crx-stat .crx-kcbid { font-size: 10.5px; font-weight: 600; color: #475569; margin-top: 3px; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: text; }   /* [v776] 이름 : KCB ID */
+.crx-stat.crx-kcb { display: flex; align-items: center; justify-content: center; }   /* [v777] 점수·대응등급 칸 → 이름 : KCB ID 칸 */
+.crx-stat .crx-kcbid { font-size: 12.5px; font-weight: 700; color: #854F0B; line-height: 1.35; word-break: keep-all; overflow-wrap: anywhere; cursor: text; }   /* [v777] */
+.crx-stat .crx-kcbid.none { color: #C8B79A; font-weight: 600; }   /* [v777] */
 .crx-stat { background:#F8FAFC; border-radius:8px; padding:9px 8px; text-align:center; }
 .crx-stat .l { font-size:10px; color:#94A3B8; font-weight:600; margin-bottom:3px; }
 .crx-stat .v { font-size:17px; font-weight:800; color:#0F172A; }
@@ -7955,19 +7957,20 @@ function crIsSamil(){
    · 회의 확정 등급([A]~[F] 기록)이 자동과 다르면 헤더에 표와 같은 '회의 X' 칩
    · 연체관리 데이터가 아직 없으면 '…' 표시 후, 데이터가 생기면 자동으로 채움(2초 간격 · 10분까지 · 다른 계약을 열면 중지)
    · 연체 목록에 없는 계약(현재 연체 없음)은 '—' · 내역 없음 — 구 계약관리 등급(S~F)은 쓰지 않음 */
-/* [v776] 계약 조회 지표 칸 — 'who' = 'm'(주 계약자 → 점수 칸) · 'c'(공동계약자 → 대응등급 칸): 「이름 : KCB ID」 한 줄 */
-function _kcbIdLine776(cno, who){
-  try {
-    if (typeof _kcbOf !== 'function') return '';
-    var o = _kcbOf(cno);
-    if (!(o.ms || o.mi || o.cs || o.ci)) return '';   /* KCB 기록이 없는 계약 — 표시 안 함 */
-    var nm = (who === 'c') ? o.co : o.main, id = (who === 'c') ? o.ci : o.mi;
-    if (!nm) return '';
-    var e = function(v){ return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); };
-    var tip = (who === 'c' ? '공동계약자 ' : '주 계약자 ') + nm + ' : KCB ID ' + (id || '없음') + ' — Daily Report KCB 기록(사람별 가장 최근)';
-    return '<div class="crx-kcbid" title="' + e(tip) + '" onclick="event.stopPropagation()">' + e(nm) + ' : '
-      + (id ? '<span style="user-select:all">' + e(id) + '</span>' : '<span style="color:#CBD5E1">—</span>') + '</div>';
-  } catch(_){ return ''; }
+/* [v777] 계약 조회 지표 칸 — 'who' = 'm'(주 계약자, 예전 점수 칸) · 'c'(공동계약자, 예전 대응등급 칸): 「이름 : KCB ID」
+   · 이름 = 계약관리 C열(임(전)차인) · BA열(공동계약자, 이름 뒤 괄호 관계 표기는 뺌) · KCB ID = Daily Report KCB 기록 사람별 가장 최근 값(_kcbOf)
+   · KCB ID가 없으면 「이름 : —」 · 공동계약자가 없으면 「공동계약자 없음」 */
+function _kcbIdBox777(cno, who){
+  var e = function(v){ return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); };
+  var o = {};
+  try { if (typeof _kcbOf === 'function') o = _kcbOf(cno) || {}; } catch(_){ o = {}; }
+  var nm = (who === 'c') ? o.co : o.main, id = (who === 'c') ? o.ci : o.mi;
+  if (!nm) return (who === 'c')
+    ? '<div class="crx-kcbid none" title="공동계약자 없음 (계약관리 BA열 비어 있음)">공동계약자 없음</div>'
+    : '<div class="crx-kcbid none" title="주 계약자 이름 없음">—</div>';
+  var tip = (who === 'c' ? '공동계약자 ' : '주 계약자 ') + nm + ' : KCB ID ' + (id || '없음') + ' — Daily Report KCB 기록(사람별 가장 최근)';
+  return '<div class="crx-kcbid" title="' + e(tip) + '">' + e(nm) + ' : '
+    + (id ? '<span style="user-select:all">' + e(id) + '</span>' : '<span style="color:#C8B79A">—</span>') + '</div>';
 }
 function crRespGradeInner(cno){
   cno = String(cno == null ? '' : cno).trim();
@@ -7975,7 +7978,7 @@ function crRespGradeInner(cno){
   var none = function(t, mark, done){
     return { done: done, detail: '',
       badge: '<span class="cr-grade cr-rgb cr-rgb-none" title="' + esc(t) + '"><span class="cr-rgb-l">대응</span>' + mark + '</span>',
-      box: '<div class="crx-stat crx-rg none" title="' + esc(t) + '"><div class="l">대응등급</div><div class="v" style="color:#CBD5E1">' + mark + '</div>' + _kcbIdLine776(cno, 'c') + '</div>' };   /* [v776] 공동계약자 : KCB ID */
+      box: '<div class="crx-stat crx-rg none" title="' + esc(t) + '"><div class="l">대응등급</div><div class="v" style="color:#CBD5E1">' + mark + '</div></div>' };
   };
   var rows = window._dlqTableRows;
   if (!Array.isArray(rows)) return none('연체관리 탭 데이터가 아직 없습니다 — 연체관리 탭을 한 번 열면 자동으로 표시됩니다', '…', false);
@@ -7995,7 +7998,7 @@ function crRespGradeInner(cno){
   badge += (typeof _dlqGradeNowChip === 'function') ? _dlqGradeNowChip(x, esc) : '';   /* [v769] 지금(오늘 기록 반영) 등급 — 다를 때만 */
   if (x.rec && x.rec !== x.g) badge += '<span class="dlq-rg-rec" title="' + esc('대응 상세내용 [' + x.rec + '] 기록 (' + x.recD + ') — 배정 등급 ' + x.g + '와 다름 · 표시만') + '">기록 ' + x.rec + '</span>';
   var box = '<div class="crx-stat crx-rg" style="background:' + col + '17" title="' + t + '"' + click + '><div class="l" style="color:' + col + '">대응등급</div><div class="v" style="color:' + col + '">' + x.g + '등급</div>'
-    + (nm ? '<div class="crx-rg-n" style="color:' + col + '">' + esc(nm) + '</div>' : '') + _kcbIdLine776(cno, 'c') + '</div>';   /* [v776] 공동계약자 : KCB ID */
+    + (nm ? '<div class="crx-rg-n" style="color:' + col + '">' + esc(nm) + '</div>' : '') + '</div>';
   /* 대응등급 내역 — dlqGradePopup 본문과 같은 구성 (연체관리 코드는 그대로 두고 화면용으로 같은 규칙을 그림) */
   var items = x.items || [];
   var pc = function(p){ return p > 0 ? '<b class="gp-m">감점 ' + p + '</b>' : p < 0 ? '<b class="gp-pl">가점 ' + (-p) + '</b>' : '<span class="gp-z">0</span>'; };
@@ -8331,8 +8334,8 @@ function renderContractRecord(c, payments, responses = []) {
         <div class="crx-stat"><div class="l">연체횟수</div><div class="v ${lateOccurCount>0?'warn':''}">${lateOccurCount}회</div></div>
         <div class="crx-stat"><div class="l">누적일수</div><div class="v ${dispCumDays>0?'warn':''}">${dispCumDays}일</div></div>
         ${(function(){var b=parseFloat(String(c['청구수']==null?'':c['청구수']).replace(/[^0-9.]/g,''))||0;var r=(b>0&&isFinite(lateOccurCount))?Math.round(lateOccurCount/b*1000)/10:_lateRateNum(c);return '<div class="crx-stat rate"><div class="l">연체율</div><div class="v">'+(r==null?'—':r.toFixed(1)+'%')+'</div></div>';})()}
-        <div class="crx-stat score"><div class="l">점수</div><div class="v" style="${_kcbScore(c)?'':'color:#D1D5DB'}">${_kcbScore(c)||'-'}</div>${_kcbIdLine776(c['계약번호'], 'm')/* [v776] 주 계약자 : KCB ID */}</div>
-        ${crRespGradeBox(c['계약번호'])}   ${''/* [v747] 대응등급 칸 — 헤더 배지와 같은 판정 */}
+        <div class="crx-stat score crx-kcb">${_kcbIdBox777(c['계약번호'], 'm')/* [v777] 주 계약자 이름 : KCB ID (예전 점수 칸) */}</div>
+        <div class="crx-stat score crx-kcb">${_kcbIdBox777(c['계약번호'], 'c')/* [v777] 공동계약자 이름 : KCB ID (예전 대응등급 칸 — 등급은 헤더 배지·대응등급 내역) */}</div>
       </div>
       ${crRespGradeDetail(c['계약번호'])}   ${''/* [v747] 대응등급 내역 — 등급 내역 팝업과 같은 기준표 */}
     </div>
