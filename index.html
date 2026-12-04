@@ -23198,7 +23198,7 @@ function cmgToggleProgUnchecked(val){
 }
 // 호환성 유지 (기존 라디오 핸들러 호출 보호)
 function cmgSetProgUnchecked(val){ cmgToggleProgUnchecked(val); }
-// [v88] 진척 체크리스트 — 정렬 기준 (cno / tentative / startDate / pct)
+// [v88] 진척 체크리스트 — 정렬 기준 (cno / signDate / startDate / pct) · [v780] 가계약일(tentative) → 계약체결일(signDate)
 window._cmgProgSort = window._cmgProgSort || 'cno';
 function cmgSetProgSort(val){
   window._cmgProgSort = val;
@@ -23212,7 +23212,7 @@ function cmgSetProgSortDir(val){
 }
 // [v535.2] 진척 체크리스트 — 테이블 헤더 클릭 정렬 (같은 컬럼 재클릭 시 오름↔내림 전환)
 function cmgProgHeaderSort(key){
-  var defDir = { cno:'desc', tentative:'desc', startDate:'desc', pct:'asc' };
+  var defDir = { cno:'desc', signDate:'desc', tentative:'desc', startDate:'desc', pct:'asc' };   /* [v780] signDate */
   if (window._cmgProgSort === key) {
     var cur = window._cmgProgSortDir || defDir[key] || 'asc';
     window._cmgProgSortDir = (cur === 'asc') ? 'desc' : 'asc';
@@ -23243,7 +23243,7 @@ function cmgProgDownloadExcel(){
       '주소': r.addr || '',                                                          // [v235] 주소 컬럼 신규 추가
       '계약정보': r.contractInfo || '',
       '시작일': fmtDate(r.startDate) || '',
-      '가계약일': fmtDate(r.tentativeDate) || '',
+      '계약체결일': fmtDate(r.signDate) || '',   // [v780] 가계약일(BJ) → 계약체결일(BL)
       '부동산': r.partnerName || r.broker || r.estateName || '',
       '계약담당자': r.partnerPerson || r.agent || r.contractManager || '',
       '계약상태': r.contractStatus || '',
@@ -24112,16 +24112,16 @@ function crg_squarify(values, x, y, w, h){
 }
 function crg_build(){
   var range = window._cmgStatsRange || cmgRangeFromOffset(1);
-  var basis = (window._crgBasis === 'tentative') ? 'tentative' : 'start';   // [v574] 기준일
+  var basis = (window._crgBasis === 'sign') ? 'sign' : 'start';   // [v574] 기준일 · [v780] 가계약일(BJ) → 계약체결일(BL)
   var V = Array.isArray(vacancyRawData) ? vacancyRawData : [];
   var cmap = {};
   if (Array.isArray(contractRawData)) contractRawData.forEach(function(c){ cmap[String(c['계약번호']||'').trim()] = c; });
   var by = {}, total = 0, noAddr = 0, noBasis = 0;
   V.forEach(function(v){
     var sd = cmgParseStartDate(v.startDate);
-    /* [v574] 집계 기준일 — 입주일(W열 시작일) / 가계약일(BJ열) */
-    var bd = (basis === 'tentative') ? cmgParseStartDate(v.tentativeDate) : sd;
-    if (!bd) { if (basis === 'tentative' && sd) noBasis++; return; }
+    /* [v574] 집계 기준일 — 입주일(W열 시작일) / [v780] 계약체결일(BL열) (가계약일 BJ 기준 제외) */
+    var bd = (basis === 'sign') ? cmgParseStartDate(v.signDate) : sd;
+    if (!bd) { if (basis === 'sign' && sd) noBasis++; return; }
     if (!sd) sd = bd;
     var ym = bd.getFullYear() + '-' + String(bd.getMonth()+1).padStart(2,'0');
     if (!cmgYmInRange(ym, range)) return;
@@ -24149,9 +24149,9 @@ function crg_build(){
   arr.sort(function(a,b){ return b.cnt - a.cnt || b.trade - a.trade; });
   return { list: arr, total: total, noAddr: noAddr, noBasis: noBasis, basis: basis, range: range };
 }
-// [v574] 지역분포 집계 기준일 전환 — 입주일(W) / 가계약일(BJ)
+// [v574] 지역분포 집계 기준일 전환 — 입주일(W) / [v780] 계약체결일(BL)
 function crg_setBasis(k){
-  window._crgBasis = (k === 'tentative') ? 'tentative' : 'start';
+  window._crgBasis = (k === 'sign') ? 'sign' : 'start';
   window._crgOpen = ''; window._crgPtn = '';
   renderContractMgmtView();
 }
@@ -24172,8 +24172,8 @@ function crg_sort(key){
 function crg_setPtn(name){ window._crgPtn = name || ''; renderContractMgmtView(); }
 function cmgRenderRegionDistCard(){
   var D = crg_build(), list = D.list, range = D.range;
-  var isTent = (D.basis === 'tentative');
-  var dateLbl = isTent ? '가계약일' : '입주일';
+  var isSign = (D.basis === 'sign');   /* [v780] 가계약일 → 계약체결일 */
+  var dateLbl = isSign ? '계약체결일' : '입주일';
   var head = '<div class="cmg-card-title"><span class="dot" style="background:#8B5CF6"></span>🗺️ 해당 기간 계약 지역분포 (타일맵 + 시군구 랭킹)</div>';
   var parsed = list.reduce(function(s,r){ return s + r.cnt; }, 0);
   /* [v574] 집계 기준일 토글 */
@@ -24185,14 +24185,14 @@ function cmgRenderRegionDistCard(){
   };
   var basisRow = '<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0 2px">'
     + '<span style="font-size:12px;color:#6B7280;font-weight:800;margin-right:2px">집계 기준:</span>'
-    + bBtn('start', '입주일', '(W열 시작일)') + bBtn('tentative', '가계약일', '(BJ열)')
+    + bBtn('start', '입주일', '(W열 시작일)') + bBtn('sign', '계약체결일', '(BL열)')   /* [v780] */
     + '</div>';
   var periodMeta = '<div class="cmg-section-meta">기간 <b>' + range.start + ' ~ ' + range.end + '</b>'
     + ' <span style="color:#9CA3AF">(부동산별 계약 통계와 동일 기간 — 위 기간 선택기로 변경)</span></div>';
   if (!parsed) {
     return '<div class="cmg-card">' + head + periodMeta + basisRow
       + '<div class="cmg-empty">선택 기간에 ' + dateLbl + ' 기준으로 주소를 확인할 수 있는 계약이 없습니다.'
-      + (D.noBasis ? '<div style="font-size:11.5px;color:#B45309;margin-top:6px">가계약일 미기재 ' + D.noBasis + '건은 집계에서 제외됩니다.</div>' : '')
+      + (D.noBasis ? '<div style="font-size:11.5px;color:#B45309;margin-top:6px">계약체결일 미기재 ' + D.noBasis + '건은 집계에서 제외됩니다.</div>' : '')
       + '</div></div>';
   }
   var maxCnt = list[0].cnt;
@@ -24210,7 +24210,7 @@ function cmgRenderRegionDistCard(){
     : '';
   var meta = '<div class="cmg-section-meta"><b>' + dateLbl + ' 기준</b> · <b>' + parsed + '건</b> · <b>' + list.length + '개 시군구</b>'
     + (D.noAddr ? ' · <span style="color:#B45309">주소 미확인 ' + D.noAddr + '건 제외</span>' : '')
-    + (D.noBasis ? ' · <span style="color:#B45309">가계약일 미기재 ' + D.noBasis + '건 제외</span>' : '')
+    + (D.noBasis ? ' · <span style="color:#B45309">계약체결일 미기재 ' + D.noBasis + '건 제외</span>' : '')
     + '</div>'
     + '<div style="margin:8px 0 4px;display:flex;flex-wrap:wrap;gap:6px;align-items:center">' + chips + warn + '</div>';
 
@@ -24915,6 +24915,7 @@ function cmgBuildProgress(){
       contractInfo: v.contractInfo || (c && c['계약형태']) || '',                   // [v86] O열 계약정보
       startDate: startDate,
       tentativeDate: v.tentativeDate || '',                                          // [v86/v201] BJ열 가계약일
+      signDate: v.signDate || '',                                                    // [v780] BL열 계약체결일 — 진척표 열·정렬·엑셀 (가계약일 대신)
       partnerName: v.partnerName || (c && c['부동산명']) || '',                     // [v88/v235] BM열 부동산 + fallback
       partnerPerson: v.partnerPerson || (c && c['계약담당자']) || '',                // [v88/v235] BN열 계약담당자 + fallback
       contractStatus: c ? (c['계약상태']||'') : '',
@@ -24958,7 +24959,7 @@ function cmgBuildProgress(){
   var cnoNum = function(c){ var n = parseInt(String(c||'').replace(/[^0-9]/g,''), 10); return isNaN(n) ? 0 : n; };
   var dateTs = function(raw){ var d = cmgParseStartDate(raw); return d ? d.getTime() : -Infinity; };
   // [v535] 정렬 방향 (오름/내림) — 미선택 시 기존 디폴트 방향 유지 (cno/날짜=내림, 진척률=오름, 그 외=오름)
-  var _defDir = { cno:'desc', tentative:'desc', startDate:'desc', pct:'asc' };
+  var _defDir = { cno:'desc', signDate:'desc', tentative:'desc', startDate:'desc', pct:'asc' };   /* [v780] signDate */
   var dir = window._cmgProgSortDir || _defDir[sortKey] || 'asc';
   var sgn = (dir === 'asc') ? 1 : -1;
   var _cmp = function(x, y){ return x === y ? 0 : (x < y ? -1 : 1); }; // -Infinity 안전 비교
@@ -24967,7 +24968,7 @@ function cmgBuildProgress(){
   var _chkK = { chk0:0, chk1:1, chk2:2, chk3:3, chk4:4 };
   rows.sort(function(a, b){
     var res;
-    if (sortKey === 'tentative')      res = _cmp(dateTs(a.tentativeDate), dateTs(b.tentativeDate));
+    if (sortKey === 'signDate' || sortKey === 'tentative') res = _cmp(dateTs(a.signDate), dateTs(b.signDate));   /* [v780] 계약체결일 (옛 정렬값 tentative도 계약체결일) */
     else if (sortKey === 'startDate') res = _cmp(a.startDate ? a.startDate.getTime() : -Infinity, b.startDate ? b.startDate.getTime() : -Infinity);
     else if (sortKey === 'pct')       res = _cmp(a.pct, b.pct);
     else if (sortKey === 'miss')      res = _cmp(a.trueCnt, b.trueCnt);
@@ -25141,7 +25142,7 @@ function renderContractMgmtView(){
         + '</label>';
     };
     // [v535] 정렬 방향 (오름/내림) — 미선택 시 기준별 디폴트 (cno/날짜=내림, 진척률=오름, 그 외=오름)
-    var sd = window._cmgProgSortDir || ({ cno:'desc', tentative:'desc', startDate:'desc', pct:'asc' })[sf] || 'asc';
+    var sd = window._cmgProgSortDir || ({ cno:'desc', signDate:'desc', tentative:'desc', startDate:'desc', pct:'asc' })[sf] || 'asc';   /* [v780] signDate */
     // [v535.2] 헤더 클릭 정렬용 th 헬퍼 — 활성 컬럼에 ▲/▼ 표시
     var _th = function(key, label, center){
       var active = (sf === key);
@@ -25166,7 +25167,7 @@ function renderContractMgmtView(){
       + '<div class="cmg-period-row" style="background:#F5F3FF;flex-wrap:wrap;align-items:center">'
       + '<span style="font-size:12px;color:#6D28D9;font-weight:700;margin-right:4px">정렬 기준:</span>'
       + sfBtn('cno', '계약번호')
-      + sfBtn('tentative', '가계약일')
+      + sfBtn('signDate', '계약체결일')   /* [v780] 가계약일 → 계약체결일 */
       + sfBtn('startDate', '시작일')
       + sfBtn('pct', '진척률')
       + '<span style="width:1px;height:14px;background:#DDD6FE;margin:0 6px;display:inline-block"></span>'
@@ -25180,7 +25181,7 @@ function renderContractMgmtView(){
       + '<thead><tr>'
       + '<th style="cursor:default" onclick="event.stopPropagation()">No</th>'
       + _th('cno', '계약번호') + _th('name', '계약자') + _th('tel', '연락처')
-      + _th('contractInfo', '계약정보') + _th('startDate', '시작일') + _th('tentative', '가계약일')
+      + _th('contractInfo', '계약정보') + _th('startDate', '시작일') + _th('signDate', '계약체결일')   /* [v780] */
       + _th('partnerName', '부동산') + _th('partnerPerson', '계약담당자')
       + _th('contractStatus', '계약상태')
       + _th('chk0', '홈버튼', 1) + _th('chk1', '전자계약', 1)
@@ -25200,7 +25201,7 @@ function renderContractMgmtView(){
             + '<td style="font-size:11px;color:#6B7280">' + (r.tel||'—') + '</td>'
             + '<td style="font-size:11px;color:#6B7280">' + (r.contractInfo||'—') + '</td>'
             + '<td style="font-size:11px;color:#6B7280">' + cmgFmtDate(r.startDate) + (dDay !== null && dDay <= 7 && r.pct < 80 ? ' <span style="color:#DC2626;font-size:10px;font-weight:700">D' + (dDay >= 0 ? '-'+dDay : '+'+Math.abs(dDay)) + '</span>' : '') + '</td>'
-            + '<td style="font-size:11px;color:#6B7280">' + (r.tentativeDate||'—') + '</td>'
+            + '<td style="font-size:11px;color:#6B7280">' + (r.signDate||'—') + '</td>'   /* [v780] 계약체결일 */
             + '<td style="font-size:11px;color:#374151">' + (r.partnerName||'—') + '</td>'
             + '<td style="font-size:11px;color:#374151">' + (r.partnerPerson||'—') + '</td>'
             + '<td style="font-size:11px;color:#6B7280">' + (r.contractStatus||'—') + '</td>'
@@ -26992,7 +26993,7 @@ function sumImdaeEnsureMirror(){   /* [v779] 미러가 없으면 1번 불러오�
   };
   okpi_fetchRaw(IMDAE_MIRROR_GID).then(function(r){
     var rows = okpi_parseImdaeMirror(r);
-    if (Array.isArray(rows) && rows.length) imdaeMirrorData = _keepBig(imdaeMirrorData, rows);
+    if (Array.isArray(rows) && rows.length) imdaeMirrorData = rows;   /* [v780] 미러 = 미신고·후속조치 행만 → 줄어드는 게 정상 (헤더 확인은 parse에서) */
     done();
   }).catch(function(e){ console.warn('[v779] 임대차신고관리 미러를 읽지 못함 — 계약관리 CQ열만 사용', e); done(); });
   return true;
@@ -28769,9 +28770,9 @@ function okpi_calcAll(){
     // [수정] 입주 후 NAS 등록 — 같은 기간(입주 완료자) 중 NAS=TRUE 비율
     var nasDone = imminent.filter(function(v){ return v.nas; }).length;
 
-    // 신규 계약 처리 (가계약일이 기간 내)
+    // 신규 계약 처리 — [v780] 계약체결일(BL)이 기간 내 (가계약일 BJ 기준 제외)
     var newC = vacRaw.filter(function(v){
-      var td = okpi_parseDate(v.tentativeDate);
+      var td = okpi_parseDate(v.signDate);
       return td && td >= range.start && td <= range.end;
     }).length;
     return { done1:done1, total1:total1, nasDone:nasDone, nasTotal:imminent.length, newC:newC };
@@ -29079,7 +29080,7 @@ function okpi_parseImdaeMirror(resp){
     var cols=resp.table.cols||[], rows=resp.table.rows||[];
     var labels=cols.map(function(c){ return String(c.label||c.id||'').trim(); });
     if(labels.indexOf('계약번호')<0 || labels.indexOf('결과등록')<0) return [];   /* IMPORTRANGE 깨짐(#REF!)·헤더 변경 → 폴백 */
-    var fi=function(keys,fb){ for(var k=0;k<keys.length;k++){ var i=labels.indexOf(keys[k]); if(i>=0) return i; } return fb; };
+    var fi=function(keys,fb){ for(var k=0;k<keys.length;k++){ var i=labels.indexOf(keys[k]); if(i>=0) return i; } return -1; };   /* [v780] 미러에 없는 열 = 빈칸 (예전: 자리 번호로 대신 읽어 수정요청일 칸에 전차인명이 들어옴) */
     var I={ cno:fi(['계약번호'],0), sign:fi(['계약체결일','체결일'],1), req:fi(['요청일자'],2), filed:fi(['신고일자'],3), done:fi(['완료일자'],4), rcpt:fi(['접수번호'],6), st:fi(['결과등록'],7),
             reason:fi(['사유(기록 바랍니다)','사유'],8), fixDate:fi(['수정요청일'],9), fixReq:fi(['요청사항'],10), reply:fi(['회신사항'],11), chk:fi(['체크사항'],12), cancel:fi(['해제신고'],13),
             nm:fi(['전차인명','임차인명'],14), addr:fi(['물건지주소'],15), bld:fi(['건물명'],16), room:fi(['호실','호수'],17) };
@@ -29367,7 +29368,7 @@ function okpi_renderPersonCards(k){
     +   '<div class="okpi-list">'
     +     okpi_rowRatio('입주 전 전자계약+수수료 완료', src.combo, '기간 내 입주 예정 / 둘 다 TRUE 비율', go.done1, go.total1, 90, 80)
     +     okpi_rowRatio('입주 후 NAS 등록',           src.auto,  '기간 내 입주 / NAS=TRUE 비율',     go.nasDone, go.nasTotal, 90, 80)
-    +     okpi_rowCount('신규 계약 처리',              src.auto,  '가계약일이 기간 내 행수',           go.newC, goCntMax, 'c1')
+    +     okpi_rowCount('신규 계약 처리',              src.auto,  '계약체결일이 기간 내 행수',         go.newC, goCntMax, 'c1')   /* [v780] */
     +   '</div>'
     +   okpi_suggestBox('고송미', go)
     + '</div>'
@@ -29424,7 +29425,7 @@ function okpi_renderPersonCardsV739(k, src){
     +   '<div class="okpi-list">'
     +     okpi_rowRatio('입주 전 전자계약+수수료 완료', src.combo, '기간 내 입주 예정 / 둘 다 TRUE 비율', go.done1, go.total1, 90, 80)
     +     okpi_rowRatio('입주 후 NAS 등록',           src.auto,  '기간 내 입주 / NAS=TRUE 비율',     go.nasDone, go.nasTotal, 90, 80)
-    +     okpi_rowCount('신규 계약 처리',              src.auto,  '가계약일이 기간 내 행수',           go.newC, goCntMax, 'c1')
+    +     okpi_rowCount('신규 계약 처리',              src.auto,  '계약체결일이 기간 내 행수',         go.newC, goCntMax, 'c1')   /* [v780] */
     +   '</div>'
     +   okpi_suggestBox('고송미', go)
     + '</div>'
@@ -29629,7 +29630,7 @@ async function okpi_ensureData(){
         var im = await okpi_fetchRaw(IMDAE_MIRROR_GID);
         var newIm = okpi_parseImdaeMirror(im);
         if (Array.isArray(newIm) && newIm.length) {
-          imdaeMirrorData = _keepBig(imdaeMirrorData, newIm);
+          imdaeMirrorData = newIm;   /* [v780] 미러 = 미신고·후속조치 행만 → 반 이하로 줄어도 새 데이터 (헤더 확인은 parse에서) */
           console.log('[okpi] 임대차신고 미러 로드:', newIm.length, '건 (시도' + a3 + ')');
           break;
         } else if (a3 === 2) {
