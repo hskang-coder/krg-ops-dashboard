@@ -25541,7 +25541,9 @@ function sumCalcKpi(){
     avgResidence: 0,        // 평균 거주개월수
     earlyDelqRate: 0,       // 조기 연체율 (입주 1~3개월 내 연체)
     delqAmount: 0,          // 연체 금액
-    newTentative: 0,        // 신규 가계약 (이번달)
+    newTentative: 0,        // (옛 이름 — [v779]부터 newSign과 같은 값)
+    newSign: 0,             // [v779] 신규 계약체결 (이번달 — BL열 계약체결일)
+    newStart: 0,            // [v779] 신규 입주 (이번달 — W열 시작일)
     installmentDue: 0,      // 분할 수수료 미수 (단순화: 분할 약정 활성 건수 표시)
     activeContracts: 0      // 활성 계약
   };
@@ -25566,15 +25568,17 @@ function sumCalcKpi(){
   };
   kpi.activeContracts = vacancyRawData.filter(isActiveStatus).length;
 
-  // 신규 가계약 (이번달 — BJ열 tentativeDate가 이번달)
+  // [v779] 신규 계약체결 (이번달 — BL열 계약체결일) · 입주 (W열 시작일) — 가계약일(BJ) 기준 제외 (관리자 지시 2026-12-04)
   var today = new Date();
   var thisYM = today.getFullYear() + '-' + String(today.getMonth()+1).padStart(2,'0');
-  kpi.newTentative = vacancyRawData.filter(function(v){
-    var d = cmgParseStartDate(v.tentativeDate);
+  var _inYM779 = function(raw){
+    var d = cmgParseStartDate(raw);
     if (!d) return false;
-    var ym = d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0');
-    return ym === thisYM;
-  }).length;
+    return (d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0')) === thisYM;
+  };
+  kpi.newSign  = vacancyRawData.filter(function(v){ return _inYM779(v.signDate); }).length;
+  kpi.newStart = vacancyRawData.filter(function(v){ return _inYM779(v.startDate); }).length;
+  kpi.newTentative = kpi.newSign;
 
   // [v104] 연체 금액 — 컬럼 fallback 확장 + 청구액-입금액 계산
   if (Array.isArray(paymentRawData)) {
@@ -25656,7 +25660,7 @@ function sumKpiBar(kpi){
     + '<div class="sum-kpi-card priority"><div class="sum-kpi-label">평균 거주기간</div><div class="sum-kpi-value">' + kpi.avgResidence + '<span class="sum-kpi-unit">개월</span></div><div class="sum-kpi-trend up">LTV 핵심 지표</div></div>'
     + '<div class="sum-kpi-card priority"><div class="sum-kpi-label">조기 연체율 (1~3개월)</div><div class="sum-kpi-value" style="color:#DC2626">' + kpi.earlyDelqRate + '<span class="sum-kpi-unit">%</span></div><div class="sum-kpi-trend down">위험 조기 식별</div></div>'
     + '<div class="sum-kpi-card priority"><div class="sum-kpi-label">연체 금액</div><div class="sum-kpi-value" style="color:#DC2626">' + fmtKor(kpi.delqAmount) + '</div><div class="sum-kpi-trend down">즉시 회수 대상</div></div>'
-    + '<div class="sum-kpi-card"><div class="sum-kpi-label">신규 가계약 (이번달)</div><div class="sum-kpi-value">' + kpi.newTentative + '<span class="sum-kpi-unit">건</span></div><div class="sum-kpi-trend neutral">BJ열 기준</div></div>'
+    + '<div class="sum-kpi-card"><div class="sum-kpi-label">신규 계약체결 (이번달)</div><div class="sum-kpi-value">' + (kpi.newSign || 0) + '<span class="sum-kpi-unit">건</span></div><div class="sum-kpi-trend neutral" title="계약체결일(BL열)이 이번 달인 계약 · 입주 = 시작일(W열)이 이번 달인 계약">BL열 기준 · 입주 ' + (kpi.newStart || 0) + '건</div></div>'   /* [v779] 가계약 → 계약체결일·입주일 */
     + '<div class="sum-kpi-card"><div class="sum-kpi-label">분할 약정 활성</div><div class="sum-kpi-value" style="color:#F59E0B">' + kpi.installmentDue + '<span class="sum-kpi-unit">건</span></div><div class="sum-kpi-trend neutral">수익 파이프라인</div></div>'
     + '<div class="sum-kpi-card"><div class="sum-kpi-label">활성 계약</div><div class="sum-kpi-value">' + kpi.activeContracts + '<span class="sum-kpi-unit">건</span></div><div class="sum-kpi-trend neutral">현재 진행중</div></div>'
     + '</div>';
@@ -25669,8 +25673,8 @@ window._sumChartCfg = window._sumChartCfg || (function(){
   var startD = new Date(t.getFullYear(), t.getMonth() - 11, 1);
   var endD = new Date(t.getFullYear(), t.getMonth() + 1, 0); // 이번달 말일
   return {
-    view:  'contract',      // [v427] 'contract' (월별 가계약/입주 추이) | 'valid' (유효계약수)
-    basis: 'tentative',     // 'tentative' (가계약일 BI) | 'startDate' (입주일 W)
+    view:  'contract',      // [v427] 'contract' (월별 계약 추이) | 'valid' (유효계약수)
+    basis: 'startDate',     // [v779] 'startDate' (입주일 W) | 'signDate' (계약체결일 BL — 임대차신고 진척) · 가계약일(BJ) 기준 제외
     start: fmt(startD),
     end:   fmt(endD),
     day1:  0,               // [v109] 체크포인트: 매월 N일까지 (디폴트 0 = 미사용)
@@ -25770,8 +25774,9 @@ function sumBuildMonthlyData(){
     }
   }
 
+  var _isSign779 = (_sumBasis() === 'signDate'), _td779 = new Date(); _td779.setHours(0,0,0,0);   /* [v779] */
   vacancyRawData.forEach(function(v){
-    var rawDate = (cfg.basis === 'startDate') ? v.startDate : v.tentativeDate;
+    var rawDate = _isSign779 ? v.signDate : v.startDate;   /* [v779] 입주일(W) / 계약체결일(BL) — 가계약일(BJ) 기준 제외 */
     var d = cmgParseStartDate(rawDate);
     if (!d) return;
     if (d < startD || d > endD) return;
@@ -25779,6 +25784,7 @@ function sumBuildMonthlyData(){
     if (idx[k] === undefined) return;
     var m = buckets[idx[k]];
     m.total++;
+    if (_isSign779) { var _c779 = sumImdaeCls(v, _td779); m.im = m.im || {}; m.im[_c779.k] = (m.im[_c779.k] || 0) + 1; (m.items = m.items || []).push(v); }   /* [v779] 임대차신고 진척 */
     // 월 단위에서만 segments 의미 있음
     if (unit === 'month') {
       var day = d.getDate();
@@ -25797,8 +25803,9 @@ function sumBuildMonthlyData(){
 // [v105/v106] Section ① 카드 HTML — 컨트롤 + 막대+라인 차트
 function sumRenderDailyCard(){
   var cfg = window._sumChartCfg;
-  var basisLabel = cfg.basis === 'startDate' ? '입주일 (W열)' : '가계약일 (BJ열)';
-  var titleVerb = cfg.basis === 'startDate' ? '입주' : '가계약';
+  var isSign = (_sumBasis() === 'signDate');   /* [v779] 기준 = 입주일(W) / 계약체결일(BL) — 가계약일(BJ) 제외 */
+  var basisLabel = isSign ? '계약체결일 (BL열)' : '입주일 (W열)';
+  var titleVerb = isSign ? '계약체결' : '입주';
   var today = new Date();
   var todayDay = today.getDate();
   var d2Label = cfg.day2Mode === 'today' ? ('오늘 (' + todayDay + '일) 자동') : ('매월 ' + cfg.day2Fixed + '일');
@@ -25814,16 +25821,16 @@ function sumRenderDailyCard(){
   var isUse   = cfg.view === 'usetype';  // [v464] 계약구분(주거/상업)
   var vt = function(v,lbl){ var on=cfg.view===v; return '<button onclick="sumSetCfg(\'view\',\'' + v + '\')" style="padding:5px 12px;border:1px solid ' + (on?'#0EA5E9':'#CBD5E1') + ';background:' + (on?'#0EA5E9':'#fff') + ';color:' + (on?'#fff':'#475569') + ';border-radius:6px;font-size:12px;font-weight:600;cursor:pointer">' + lbl + '</button>'; };
   var html = ''
-    + '<div class="sum-card-title"><span class="dot" style="background:#0EA5E9"></span>① ' + (isValid ? '월별 유효계약수 (입주 기준)' : isUse ? ('월별 ' + titleVerb + ' 계약구분 (주거/상업 · N열)') : (unitLabel + ' ' + titleVerb + ' 추이 (' + basisLabel + ')')) + ' <span class="badge sum-badge-sales">SALES</span></div>'
+    + '<div class="sum-card-title"><span class="dot" style="background:#0EA5E9"></span>① ' + (isValid ? '월별 유효계약수 (입주 기준)' : isUse ? ('월별 ' + titleVerb + ' 계약구분 (주거/상업 · N열)') : (isSign ? (unitLabel + ' 계약체결 · 임대차신고 진척 (' + basisLabel + ')') : (unitLabel + ' ' + titleVerb + ' 추이 (' + basisLabel + ')'))) + ' <span class="badge sum-badge-sales">SALES</span></div>'   /* [v779] */
     + '<div class="sum-cfg-row" style="gap:6px">'
-    +   '<span class="sum-cfg-label">보기:</span>' + vt('contract','월별 가계약 추이') + vt('valid','유효계약수 (입주 기준)') + vt('usetype','계약구분 (상업/주거)')
+    +   '<span class="sum-cfg-label">보기:</span>' + vt('contract','월별 계약 추이')/* [v779] */ + vt('valid','유효계약수 (입주 기준)') + vt('usetype','계약구분 (상업/주거)')
     + '</div>'
     + '<div class="sum-cfg-row">'
     +   '<span class="sum-cfg-label">단위:</span>' + unitBtns
     +   (isValid ? '' : ('<span class="sum-cfg-sep"></span>'
     +   '<span class="sum-cfg-label">기준:</span>'
-    +   '<label class="sum-cfg-radio"><input type="radio" name="sumBasis" value="tentative" ' + (cfg.basis==='tentative'?'checked':'') + ' onchange="sumSetCfg(\'basis\',\'tentative\')"> 가계약일(BI)</label>'
-    +   '<label class="sum-cfg-radio"><input type="radio" name="sumBasis" value="startDate" ' + (cfg.basis==='startDate'?'checked':'') + ' onchange="sumSetCfg(\'basis\',\'startDate\')"> 입주일(W)</label>'))
+    +   '<label class="sum-cfg-radio" title="시작일(W열) 기준"><input type="radio" name="sumBasis" value="startDate" ' + (!isSign?'checked':'') + ' onchange="sumSetCfg(\'basis\',\'startDate\')"> 입주일(W)</label>'
+    +   '<label class="sum-cfg-radio" title="계약체결일(BL열) 기준 — 막대 색 = 임대차신고 진척 (신고기한 = 계약체결일 + 30일)"><input type="radio" name="sumBasis" value="signDate" ' + (isSign?'checked':'') + ' onchange="sumSetCfg(\'basis\',\'signDate\')"> 계약체결일(BL) · 임대차신고 진척</label>'))   /* [v779] 가계약일(BI) 제외 */
     +   '<span class="sum-cfg-sep"></span>'
     +   '<span class="sum-cfg-label">기간:</span>'
     +   '<input type="date" value="' + cfg.start + '" onchange="sumSetCfg(\'start\',this.value)">'
@@ -25832,6 +25839,8 @@ function sumRenderDailyCard(){
     + '</div>'
     + (isValid ? '<div style="font-size:10.5px;color:#6B7280;margin-bottom:8px">📊 막대: 신규 입주(+, 초록) · 만기퇴실(−, 주황) · 중도퇴실(−, 빨강) — 단위 건 · 라인: <b style="color:#185FA5">유효계약수 누적</b>(우측 축, 이전 유효계약 base 포함) · <b style="color:#1B62D6">막대 클릭 → 명단 보기</b></div><div id="sumValidBrief"></div>'
     : isUse ? '<div style="font-size:10.5px;color:#6B7280;margin-bottom:8px">📊 스택 막대 — <b style="color:#F59E0B">주거용</b> · <b style="color:#2E5AAC">상업용</b> (gid=1953907648 N열) · 세그먼트 라벨 = 건수 · 비중%</div>'
+    : isSign ? ('<div style="font-size:10.5px;color:#6B7280;margin-bottom:8px">📊 막대 = 계약체결 건수(계약체결일 BL열) · 색 = 임대차신고 진척 — 결과는 임대차신고관리 결과등록(운영관리 알람과 같은 미러 · 없으면 계약관리 KRG임대차 CQ열) · 신고기한 = 계약체결일 + 30일 · <b style="color:#1B62D6">막대 클릭 → 계약 명단</b></div>'
+    +   '<div id="sumTentBrief"></div>')   /* [v779] 계약체결일 기준 = 임대차신고 진척 그래프 */
     : (unit === 'month' ? ('<div class="sum-cfg-row">'
     +   '<span class="sum-cfg-label">체크포인트:</span>'
     +   '매월 <input type="number" min="0" max="31" value="' + cfg.day1 + '" onchange="sumSetCfg(\'day1\',Math.max(0,Math.min(31,parseInt(this.value)||0)))" style="width:46px">일까지 누적 (0=미사용)'
@@ -25966,8 +25975,8 @@ function _bfBox(tag,color,bg,txt,body){
 // [v504] 월 지정형 코어 분리 — 차트(최신 유효월)와 부동산별 모달(클릭 월)에서 공용
 function _tentBriefHTML(){
   var cfg=window._sumChartCfg||{};
-  var fld = (cfg.basis==='startDate') ? 'startDate' : 'tentativeDate';
-  var verb= (cfg.basis==='startDate') ? '입주' : '가계약';
+  var fld = (_sumBasis()==='signDate') ? 'signDate' : 'startDate';   /* [v779] 가계약일(BJ) 기준 제외 */
+  var verb= (fld==='signDate') ? '계약체결' : '입주';
   var endD = (typeof cmgParseStartDate==='function' && cfg.end) ? cmgParseStartDate(cfg.end) : new Date();
   if(!endD) endD=new Date();
   var cur={y:endD.getFullYear(), m:endD.getMonth()+1};
@@ -25986,7 +25995,7 @@ function _tentBriefCore(cur, fld, verb){
   try{
     var V=Array.isArray(vacancyRawData)?vacancyRawData:[];
     if(!V.length||!cur) return '';
-    fld = fld || 'tentativeDate'; verb = verb || '가계약';
+    fld = fld || 'startDate'; verb = verb || '입주';   /* [v779] */
     var pm=new Date(cur.y, cur.m-2, 1), prv={y:pm.getFullYear(), m:pm.getMonth()+1};
     /* [v556.3] 진행 중인 달은 같은 기간(1~오늘 일자)으로 잘라 비교 — 완료된 전월 전체와의 착시 방지 */
     var _now=new Date(), _isCur=(cur.y===_now.getFullYear()&&cur.m===_now.getMonth()+1), _D=_now.getDate();
@@ -26029,6 +26038,7 @@ function _tentBriefCore(cur, fld, verb){
     return '<div style="display:flex;flex-direction:column;gap:5px;margin-bottom:9px">'
       + _bfBox('영업','#2E9E6B','#F0FDF4','#14532D', _tdBadge+_bfSalesLine(A,B,verb,cur,'partner'))   // [v489] 가계약 페이지 = 파트너·지역만
       + _bfBox('경영','#1B62D6','#EFF6FF','#1E3A8A', _tdBadge+line2)
+      + (fld === 'signDate' ? _sumImdaeBrief(cur) : '')   /* [v779] ③ 신고 — 계약체결일 기준 */
       + '</div>';
   }catch(e){ return ''; }
 }
@@ -26742,7 +26752,7 @@ function _tentOpenDetail(partner, keepSort){
     var s2=window.__tpdSort;
     var items=rows.items.slice();
     if(s2){ var gv=function(v){ var k=s2.key;
-        if(k==='tentativeDate'||k==='startDate'){ var d=_bfPd(v[k]); return d?d.getTime():0; }
+        if(k==='tentativeDate'||k==='startDate'||k==='signDate'){ var d=_bfPd(v[k]); return d?d.getTime():0; }   /* [v779] signDate */
         if(k==='rent'||k==='fee') return _bfNum(v[k]);
         if(k==='addr') return String((v.propAddr||'')+' '+(v.propRoom||''));
         return String(v[k]==null?'':v[k]); };
@@ -26754,7 +26764,7 @@ function _tentOpenDetail(partner, keepSort){
     var ov=document.createElement('div'); ov.id='tpDetailModal';
     ov.style.cssText='position:fixed;inset:0;background:rgba(15,23,42,.5);z-index:100002;display:flex;align-items:center;justify-content:center;padding:24px';
     ov.onclick=function(){ ov.remove(); };
-    /* [v556] 가계약일·시작일 표기 */
+    /* [v556] 가계약일·시작일 표기 → [v779] 계약체결일·시작일 */
     var _fd=function(s){ var d=_bfPd(s); return d?(d.getFullYear()+'.'+('0'+(d.getMonth()+1)).slice(-2)+'.'+('0'+d.getDate()).slice(-2)):'—'; };
     var body=items.map(function(v,i){
       return '<tr style="border-top:1px solid #F1F5F9">'
@@ -26762,7 +26772,7 @@ function _tentOpenDetail(partner, keepSort){
         +'<td style="padding:6px 9px;white-space:nowrap"><b style="color:#0E7490;cursor:pointer" onclick="document.getElementById(\'tpDetailModal\').remove();document.getElementById(\'tpModal\')&&document.getElementById(\'tpModal\').remove();crNavFromView(\''+v.no+'\',\'summary\')">'+v.no+'</b></td>'
         +'<td style="padding:6px 9px;white-space:nowrap">'+(v.tenantName||'—')+'</td>'
         +'<td style="padding:6px 9px;font-size:11px;color:#6B7280">'+((v.propAddr||'')+' '+(v.propRoom||''))+'</td>'
-        +'<td style="padding:6px 9px;white-space:nowrap;color:#7C3AED;font-weight:700">'+_fd(v.tentativeDate)+'</td>'
+        +'<td style="padding:6px 9px;white-space:nowrap;color:#7C3AED;font-weight:700">'+_fd(v.signDate)+'</td>'   /* [v779] */
         +'<td style="padding:6px 9px;white-space:nowrap;color:#334155">'+_fd(v.startDate)+'</td>'
         +'<td style="padding:6px 9px;text-align:right;white-space:nowrap">'+(v.rent||'—')+'</td>'
         +'<td style="padding:6px 9px;text-align:right;white-space:nowrap">'+(v.fee||'—')+'</td>'
@@ -26776,7 +26786,7 @@ function _tentOpenDetail(partner, keepSort){
       +(function(){ var th2=function(lb,k,al){ var on=s2&&s2.key===k;
           return '<th onclick="_tpdSortBy(\''+k+'\')" title="클릭하여 정렬" style="padding:6px 9px;text-align:'+(al||'left')+';cursor:pointer;user-select:none;white-space:nowrap;color:'+(on?'#1B62D6':'#64748B')+'">'+lb+(on?(s2.dir==='asc'?' ▲':' ▼'):' <span style="opacity:.3">⇅</span>')+'</th>'; };
         return '<thead><tr style="background:#F8FAFC;color:#64748B;font-size:11px"><th style="padding:6px 9px;text-align:left">No</th>'
-          +th2('계약번호','no')+th2('임(전)차인','tenantName')+th2('물건지','addr')+th2('가계약일','tentativeDate')+th2('시작일','startDate')+th2('임대료','rent','right')+th2('수수료','fee','right')+th2('담당자','partnerPerson')+'</tr></thead>'; })()   /* [v556.2] 헤더 정렬 */
+          +th2('계약번호','no')+th2('임(전)차인','tenantName')+th2('물건지','addr')+th2('계약체결일','signDate')/* [v779] */+th2('시작일','startDate')+th2('임대료','rent','right')+th2('수수료','fee','right')+th2('담당자','partnerPerson')+'</tr></thead>'; })()   /* [v556.2] 헤더 정렬 */
       +'<tbody>'+body+'</tbody></table></div>'
       +'<div style="padding:7px 16px;border-top:1px solid #EEF2F7;font-size:10.5px;color:#94A3B8">계약번호 클릭 → 계약상세 이동 · 헤더 클릭 → 정렬</div></div>';
     document.body.appendChild(ov);
@@ -26786,8 +26796,8 @@ function _tentOpenPartners(bucketLabel){
   try{
     var o=_bfMM(bucketLabel); if(!o) return;
     var cfg=window._sumChartCfg||{};
-    var fld=(cfg.basis==='startDate')?'startDate':'tentativeDate';
-    var verb=(cfg.basis==='startDate')?'입주':'가계약';
+    var fld=(_sumBasis()==='signDate')?'signDate':'startDate';   /* [v779] 가계약일(BJ) 기준 제외 */
+    var verb=(fld==='signDate')?'계약체결':'입주';
     var pm=new Date(o.y,o.m-2,1), prv={y:pm.getFullYear(),m:pm.getMonth()+1};
     var rows=_tentPartnerRows(o, prv, fld);
     var s=window.__tpSort||{key:'cur',dir:'desc'};
@@ -26853,7 +26863,7 @@ function _tentOpenPartners(bucketLabel){
 function sumBuildUseTypeData(){
   if (!Array.isArray(vacancyRawData)) return [];
   var cfg = window._sumChartCfg;
-  var basisField = cfg.basis === 'startDate' ? 'startDate' : 'tentativeDate';
+  var basisField = (_sumBasis() === 'signDate') ? 'signDate' : 'startDate';   /* [v779] 가계약일(BJ) 기준 제외 */
   var pd=function(s){var m=String(s||'').match(/(\d{4})\D+(\d{1,2})\D+(\d{1,2})/);return m?new Date(+m[1],+m[2]-1,+m[3]):null;};
   var sd=pd(cfg.start), ed=pd(cfg.end);
   if(!sd||!ed) return [];
@@ -26939,10 +26949,304 @@ function sumDrawUseTypeChart(){
       + '<div style="margin-left:auto;color:#9CA3AF;font-size:10px">'+(rows.length?('최근 '+last.label+': 주거 '+last.ju+' · 상업 '+last.sang+' (상업 비중 '+pct(last.sang,lastTot)+'%)'):'')+'</div>';
   }
 }
+/* ▶ [v779] DashBoard ① 기준 — 가계약일(BJ열) 제외 · 입주일(W열) / 계약체결일(BL열) (관리자 지시 2026-12-04)
+   · 계약체결일 기준 = 임대차신고 진척 그래프: 계약체결일로 묶은 막대를 임대차신고 결과로 나눠 쌓음
+   · 결과 = 임대차신고관리 미러(운영관리 알람과 같은 데이터 · 같은 계약번호 여러 행이면 마지막 행)에 있으면 그 결과등록,
+            없으면 계약관리 KRG임대차(CQ열 = 임대차신고관리 결과등록 조회, 시트에 없으면 '-') · 신고기한 = 계약체결일 + 30일
+   · 운영관리 '📋 임대차신고 기한 알람'과 같은 규칙 — 공란·신고대기 = 미신고 · 접수완료·수정요청 = 진행 · 계약상태 삭제·철회·가계약 = 제외
+     · 추적 시작(IMDAE_ALARM_FROM) 전 계약의 공란 = 미등록(알람 대상 아님)
+   · 확인 필요 = CQ가 #REF! 등 오류이거나, CQ가 공란인데 임대차신고관리 미러에 미신고로 없는 계약
+     (실데이터 2026-12-04: CQ 수식이 빠진 행은 공란으로 보이지만 신고관리에서는 완료 — 기한초과로 잘못 세지 않게 분리) */
+function _sumBasis(){   /* [v779] 'startDate'(입주일) | 'signDate'(계약체결일) — 그 밖의 값(옛 'tentative' 등)은 입주일 */
+  var c = window._sumChartCfg || {};
+  if (c.basis !== 'signDate' && c.basis !== 'startDate') c.basis = 'startDate';
+  return c.basis;
+}
+var SUM_IMDAE_CAT = [   /* [v779] 아래 → 위로 쌓는 순서 */
+  { k:'done',   lb:'✅ 신고완료',         col:'#16A34A', ink:'#FFFFFF' },
+  { k:'follow', lb:'🔵 접수·수정요청',     col:'#2563EB', ink:'#FFFFFF' },
+  { k:'pend',   lb:'🟡 미신고 (기한 내)',  col:'#F59E0B', ink:'#1F2937' },
+  { k:'over',   lb:'🔴 미신고 (기한초과)', col:'#DC2626', ink:'#FFFFFF' },
+  { k:'excl',   lb:'⚪ 신고제외·삭제 등',  col:'#94A3B8', ink:'#FFFFFF' },
+  { k:'none',   lb:'➖ 신고관리 미등록',   col:'#E2E8F0', ink:'#475569' },
+  { k:'err',    lb:'🟣 확인 필요',        col:'#7C3AED', ink:'#FFFFFF' }
+];
+function sumImdaeMirMap(){   /* [v779] 임대차신고관리 미러 → { 계약번호: 마지막 행 } · 아직 없으면 null */
+  var M = (typeof imdaeMirrorData !== 'undefined' && Array.isArray(imdaeMirrorData)) ? imdaeMirrorData : [];
+  if (!M.length) return null;
+  if (window.__sumImdaeMirSrc === M && window.__sumImdaeMirMap) return window.__sumImdaeMirMap;
+  var o = {};
+  M.forEach(function(m){ if (m && m.cno) o[String(m.cno).replace(/,/g, '').trim()] = m; });
+  window.__sumImdaeMirSrc = M; window.__sumImdaeMirMap = o;
+  return o;
+}
+function sumImdaeEnsureMirror(){   /* [v779] 미러가 없으면 1번 불러오고 끝나면 다시 그림 — 불러오는 중이면 true (실패 후 1분 안에는 다시 안 함 → CQ만) */
+  if (sumImdaeMirMap()) return false;
+  if (window.__sumImdaeMirLoading) return true;
+  if (typeof okpi_fetchRaw !== 'function' || typeof okpi_parseImdaeMirror !== 'function' || typeof IMDAE_MIRROR_GID === 'undefined') return false;
+  if (window.__sumImdaeMirTried && (Date.now() - window.__sumImdaeMirTried) < 60000) return false;
+  window.__sumImdaeMirLoading = true; window.__sumImdaeMirTried = Date.now();
+  var done = function(){
+    window.__sumImdaeMirLoading = false;
+    try { if ((window._sumChartCfg || {}).view === 'contract' && _sumBasis() === 'signDate' && document.getElementById('sumDailyChart')) sumDrawImdaeChart(); } catch(_e){}
+  };
+  okpi_fetchRaw(IMDAE_MIRROR_GID).then(function(r){
+    var rows = okpi_parseImdaeMirror(r);
+    if (Array.isArray(rows) && rows.length) imdaeMirrorData = _keepBig(imdaeMirrorData, rows);
+    done();
+  }).catch(function(e){ console.warn('[v779] 임대차신고관리 미러를 읽지 못함 — 계약관리 CQ열만 사용', e); done(); });
+  return true;
+}
+function sumImdaeCls(v, today){   /* [v779] 계약 1건 → { k: done|follow|pend|over|excl|none|err, st, ck, sd, due, dd } */
+  var pd = function(x){ return (typeof cmgParseStartDate === 'function') ? cmgParseStartDate(x) : _bfPd(x); };
+  if (!today) { today = new Date(); today.setHours(0,0,0,0); }
+  var from = pd(typeof IMDAE_ALARM_FROM !== 'undefined' ? IMDAE_ALARM_FROM : '2026-05-01') || new Date(2000, 0, 1);
+  var mir = sumImdaeMirMap(), cno = String((v && v.no) || '').replace(/,/g, '').trim(), mr = (mir && cno) ? mir[cno] : null;
+  var st = mr ? String(mr.st == null ? '' : mr.st).trim() : String(v && v.imdaeShingo != null ? v.imdaeShingo : '').trim();
+  var ck = String((v && v.contractKind) || '').trim();
+  var sd = pd(v && v.signDate), wd = pd(v && v.startDate), base = sd || wd;
+  var due = sd ? new Date(sd.getFullYear(), sd.getMonth(), sd.getDate() + 30) : null;
+  var dd = due ? Math.round((due.getTime() - today.getTime()) / 86400000) : null;
+  var r = { k:'excl', st:st, ck:ck, sd:sd, due:due, dd:dd, src:(mr ? 'mir' : 'cq'), why:'' };
+  if (/^#/.test(st)) { r.k = 'err'; r.why = 'ref'; }                 /* #REF!·#N/A — CQ 조회 수식 오류 */
+  else if (/삭제|철회|가계약/.test(ck)) r.k = 'excl';                /* 계약상태 제외 (알람과 같음) */
+  else if (st === '완료') r.k = 'done';
+  else if (st === '접수완료' || st === '수정요청') r.k = 'follow';
+  else if (st === '' || st === '신고대기') {
+    if (st === '' && (!base || base < from)) r.k = 'none';           /* 추적 시작 전 옛 계약의 공란 */
+    else if (st === '' && mir && !mr) { r.k = 'err'; r.why = 'blank'; }   /* CQ 공란인데 신고관리 미러에 미신고로 없음 — CQ 수식 누락 등 */
+    else r.k = (dd != null && dd < 0) ? 'over' : 'pend';
+  }
+  else if (st === '-' || st === '—') r.k = 'none';                  /* 임대차신고관리 시트에 없음 */
+  return r;                                                         /* 그 밖(신고제외·신고불가·삭제·신고철회·해제신청 등) = excl */
+}
+function _sumImdaeBrief(cur){   /* [v779] 브리핑 ③ 신고 — 그달 계약체결분 진척 + 지금 남은 미신고 전체 */
+  try{
+    var V = Array.isArray(vacancyRawData) ? vacancyRawData : [];
+    if (!V.length || !cur) return '';
+    var td = new Date(); td.setHours(0,0,0,0);
+    var M = { done:0, follow:0, pend:0, over:0, excl:0, none:0, err:0 }, n = 0;
+    var P = { pend:0, over:0, d7:0, follow:0 };
+    V.forEach(function(v){
+      var c = sumImdaeCls(v, td);
+      if (_bfInM(c.sd, cur)) { n++; M[c.k] = (M[c.k] || 0) + 1; }
+      if (c.k === 'over') P.over++;
+      else if (c.k === 'pend') { P.pend++; if (c.dd != null && c.dd <= 7) P.d7++; }
+      else if (c.k === 'follow') P.follow++;
+    });
+    var lbM = String(cur.y).slice(2) + '.' + ('0' + cur.m).slice(-2);
+    var tg = M.done + M.follow + M.pend + M.over;
+    var body = '<b>' + lbM + ' 계약체결 ' + n + '건</b> → 신고완료 <b style="color:#15803D">' + M.done + '</b>'
+      + ' · 진행 ' + M.follow
+      + ' · 미신고 <b style="color:#B45309">' + (M.pend + M.over) + '</b>' + (M.over ? ' (기한초과 <b style="color:#DC2626">' + M.over + '</b>)' : '')
+      + (M.none ? ' · 미등록 ' + M.none : '') + (M.excl ? ' · 제외 ' + M.excl : '') + (M.err ? ' · 확인 필요 ' + M.err : '')
+      + (tg ? ' <span style="color:#64748B">(완료율 ' + Math.round(M.done / tg * 100) + '%)</span>' : '')
+      + ' &nbsp;|&nbsp; <b>지금 남은 미신고 ' + (P.pend + P.over) + '건</b> — 기한초과 <b style="color:#DC2626">' + P.over + '</b>'
+      + ' · D-7 이내 <b style="color:#EA580C">' + P.d7 + '</b> · 진행 ' + P.follow;
+    return _bfBox('신고', '#0E7490', '#ECFEFF', '#164E63', body);
+  }catch(e){ return ''; }
+}
+function sumDrawImdaeChart(){   /* [v779] 계약체결일(BL) 기준 — 막대 = 계약체결 건수 · 색 = 임대차신고 진척 */
+  var canvas = document.getElementById('sumDailyChart');
+  if (!canvas || typeof Chart === 'undefined') return;
+  if (window._sumDailyChartInstance) { try { window._sumDailyChartInstance.destroy(); } catch(e){} window._sumDailyChartInstance = null; }
+  if (sumImdaeEnsureMirror()) {   /* 임대차신고관리 미러를 불러오는 중 — 끝나면 다시 그림 (공란을 기한초과로 잘못 세지 않게) */
+    var _tl = document.getElementById('sumTentBrief'); if (_tl) _tl.innerHTML = '<div style="font-size:11.5px;color:#64748B;padding:6px 2px">⏳ 임대차신고관리 시트(미러)를 불러오는 중…</div>';
+    var _il = document.getElementById('sumDailyInsight'); if (_il) _il.innerHTML = '';
+    return;
+  }
+  var B = sumBuildMonthlyData();
+  window.__sumImdaeB = B;
+  try { var _tb = document.getElementById('sumTentBrief'); if (_tb) _tb.innerHTML = _tentBriefHTML(); } catch(e){}
+  var get = function(m, k){ return (m && m.im && m.im[k]) || 0; };
+  var hasErr = B.some(function(m){ return get(m, 'err') > 0; });
+  var cats = SUM_IMDAE_CAT.filter(function(c){ return c.k !== 'err' || hasErr; });
+  var labels = B.map(function(m){ return m.label; });
+  var totals = B.map(function(m){ return m.total; });
+  var pct = function(v, t){ return t > 0 ? Math.round(v / t * 100) : 0; };
+  var tgOf = function(m){ return get(m,'done') + get(m,'follow') + get(m,'pend') + get(m,'over'); };   /* 완료율 분모 = 완료 + 진행 + 미신고 */
+  var datasets = cats.map(function(c){
+    return { label: c.lb, data: B.map(function(m){ return get(m, c.k); }), backgroundColor: c.col, stack: 'imdae', _ink: c.ink, borderColor: '#FFFFFF', borderWidth: { top: 1, bottom: 0, left: 0, right: 0 } };
+  });
+  var lbl = {
+    id: 'sumImdaeLabels',
+    afterDatasetsDraw: function(chart){
+      var ctx = chart.ctx, n = chart.data.labels.length, tops = [];
+      chart.data.datasets.forEach(function(ds, i){
+        if (!chart.isDatasetVisible(i)) return;
+        var meta = chart.getDatasetMeta(i);
+        meta.data.forEach(function(pt, x){
+          if (!pt) return;
+          if (tops[x] == null || pt.y < tops[x]) tops[x] = pt.y;
+          var v = ds.data[x]; if (!v) return;
+          var h = Math.abs(pt.base - pt.y); if (h < 12) return;
+          ctx.save(); ctx.fillStyle = ds._ink || '#1F2937'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.font = 'bold 10px Pretendard, "Malgun Gothic", sans-serif';
+          ctx.fillText(String(v), pt.x, (pt.y + pt.base) / 2);
+          ctx.restore();
+        });
+      });
+      for (var x = 0; x < n; x++) {
+        if (tops[x] == null || !totals[x]) continue;
+        var px = chart.getDatasetMeta(0).data[x]; if (!px) continue;
+        ctx.save(); ctx.fillStyle = '#4F46E5'; ctx.font = 'bold 12px Pretendard, "Malgun Gothic", sans-serif';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
+        ctx.fillText('총 ' + totals[x] + '건', px.x, tops[x] - 4);
+        ctx.restore();
+      }
+    }
+  };
+  window._sumDailyChartInstance = new Chart(canvas, {
+    type: 'bar',
+    data: { labels: labels, datasets: datasets },
+    options: {
+      maintainAspectRatio: false,
+      layout: { padding: { top: 26 } },
+      onClick: function(evt, els, chart){
+        try {
+          var pts = chart.getElementsAtEventForMode(evt, 'index', { intersect: false }, true);
+          if (pts && pts.length) sumImdaeOpen(pts[0].index);
+        } catch(e){}
+      },
+      onHover: function(evt, els, chart){ try { if (chart && chart.canvas) chart.canvas.style.cursor = 'pointer'; } catch(e){} },
+      plugins: {
+        legend: { position: 'top', align: 'center', labels: { boxWidth: 12, font: { size: 11 }, padding: 10 } },
+        tooltip: {
+          mode: 'index', intersect: false,
+          filter: function(it){ return (it.raw || 0) > 0; },
+          callbacks: {
+            label: function(it){ var v = it.raw || 0; return it.dataset.label + ': ' + v + '건 (' + pct(v, totals[it.dataIndex]) + '%)'; },
+            footer: function(items){
+              if (!items.length) return '';
+              var m = B[items[0].dataIndex], tg = tgOf(m);
+              return '\n계약체결 ' + m.total + '건' + (tg ? '\n신고 완료율 ' + pct(get(m,'done'), tg) + '% (완료 ' + get(m,'done') + ' / 대상 ' + tg + ')' : '') + '\n막대 클릭 → 계약 명단';
+            }
+          }
+        }
+      },
+      scales: {
+        x: { stacked: true, ticks: { font: { size: 10 } }, grid: { display: false } },
+        y: { stacked: true, beginAtZero: true, ticks: { font: { size: 10 }, callback: function(v){ return v + '건'; } } }
+      }
+    },
+    plugins: [lbl]
+  });
+  var ins = document.getElementById('sumDailyInsight');
+  if (ins) {
+    var T = {}, tot = 0;
+    SUM_IMDAE_CAT.forEach(function(c){ T[c.k] = 0; });
+    B.forEach(function(m){ tot += m.total; SUM_IMDAE_CAT.forEach(function(c){ T[c.k] += get(m, c.k); }); });
+    var tg = T.done + T.follow + T.pend + T.over;
+    ins.innerHTML = ''
+      + '<div><span style="color:#6B7280">기간 계약체결:</span> <b style="color:#1F2937">' + tot + '건</b></div>'
+      + '<div><span style="color:#6B7280">신고완료:</span> <b style="color:#15803D">' + T.done + '건</b>' + (tg ? ' <span style="color:#6B7280">(완료율 ' + pct(T.done, tg) + '%)</span>' : '') + '</div>'
+      + '<div><span style="color:#6B7280">진행:</span> <b style="color:#2563EB">' + T.follow + '건</b></div>'
+      + '<div><span style="color:#6B7280">미신고:</span> <b style="color:#B45309">' + (T.pend + T.over) + '건</b>' + (T.over ? ' <b style="color:#DC2626">(기한초과 ' + T.over + ')</b>' : '') + '</div>'
+      + '<div style="margin-left:auto;color:#9CA3AF;font-size:10px">제외 ' + T.excl + ' · 미등록 ' + T.none + (T.err ? ' · 확인 필요 ' + T.err : '') + ' · 완료율 = 완료 ÷ (완료 + 진행 + 미신고)'
+      + (sumImdaeMirMap() ? ' · 결과: 임대차신고관리 미러 + 계약관리 CQ열' : ' · <span style="color:#B45309">⚠ 임대차신고관리 미러를 읽지 못해 계약관리 CQ열만 사용</span>') + '</div>';
+  }
+}
+function sumImdaeOpen(ix, keep){   /* [v779] 임대차신고 진척 막대 클릭 → 그 기간 계약 명단 (구분별) */
+  try{
+    var B = window.__sumImdaeB || [], m = B[ix]; if (!m) return;
+    if (!keep) window.__sumImdaeFlt = '';
+    window.__sumImdaeIx = ix;
+    var td = new Date(); td.setHours(0,0,0,0);
+    var esc = function(x){ return String(x == null ? '' : x).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); };
+    var pd = function(x){ return (typeof cmgParseStartDate === 'function') ? cmgParseStartDate(x) : _bfPd(x); };
+    var fd = function(d){ return d ? (d.getFullYear() + '.' + ('0' + (d.getMonth() + 1)).slice(-2) + '.' + ('0' + d.getDate()).slice(-2)) : '—'; };
+    var C = {}; SUM_IMDAE_CAT.forEach(function(c){ C[c.k] = c; });
+    var ord = { over:0, pend:1, follow:2, err:3, none:4, done:5, excl:6 };
+    var rows = (m.items || []).map(function(v){ return { v: v, c: sumImdaeCls(v, td) }; });
+    rows.sort(function(a, b){ return (ord[a.c.k] - ord[b.c.k]) || ((a.c.dd == null ? 1e9 : a.c.dd) - (b.c.dd == null ? 1e9 : b.c.dd)) || String(a.v.no).localeCompare(String(b.v.no)); });
+    window.__sumImdaeRows = rows; window.__sumImdaeLbl = m.label;
+    var cnt = {}; rows.forEach(function(r){ cnt[r.c.k] = (cnt[r.c.k] || 0) + 1; });
+    var flt = window.__sumImdaeFlt || '';
+    var shown = flt ? rows.filter(function(r){ return r.c.k === flt; }) : rows;
+    var stTxt = function(r){
+      if (r.c.k === 'excl' && /삭제|철회|가계약/.test(r.c.ck)) return '계약상태 ' + r.c.ck;
+      if (r.c.k === 'none') return (r.c.st === '' ? '공란 (추적 전)' : '미등록');
+      if (r.c.k === 'err') return r.c.why === 'blank' ? 'CQ 공란 — 신고관리에서 확인' : (r.c.st + ' — CQ 수식 오류');
+      return r.c.st || '공란';
+    };
+    var ddTxt = function(r){
+      if (r.c.dd == null || (r.c.k !== 'pend' && r.c.k !== 'over')) return '';
+      var d = r.c.dd;
+      return ' <b style="color:' + (d < 0 ? '#DC2626' : (d <= 7 ? '#EA580C' : '#B45309')) + '">' + (d < 0 ? ('D+' + (-d) + ' 초과') : (d === 0 ? 'D-day' : ('D-' + d))) + '</b>';
+    };
+    var chip = function(c){
+      var k = c.k, n9 = cnt[k] || 0; if (!n9) return '';
+      var on = (flt === k);
+      return '<span onclick="sumImdaeFilter(\'' + k + '\')" title="누르면 이 구분만 (다시 누르면 전체)" style="cursor:pointer;display:inline-flex;align-items:center;gap:4px;padding:3px 10px;border-radius:999px;font-size:11px;font-weight:800;'
+        + 'border:1px solid ' + (on ? c.col : '#E2E8F0') + ';background:' + (on ? c.col : '#FFFFFF') + ';color:' + (on ? c.ink : '#334155') + '">' + c.lb + ' ' + n9 + '</span>';
+    };
+    var body = shown.map(function(r, i){
+      var v = r.v, c = C[r.c.k] || C.excl;
+      var bld = [String(v.propBuilding || '').trim(), String(v.propRoom || '').trim()].filter(Boolean).join(' ') || String(v.propAddr || '').trim() || '—';
+      return '<tr style="border-top:1px solid #F1F5F9">'
+        + '<td style="padding:6px 9px;color:#94A3B8;font-size:11px">' + (i + 1) + '</td>'
+        + '<td style="padding:6px 9px;white-space:nowrap"><b style="color:#0E7490;cursor:pointer" onclick="var _m=document.getElementById(\'sumImdaeModal\');if(_m)_m.remove();crNavFromView(\'' + esc(v.no) + '\',\'summary\')">' + esc(v.no) + '</b></td>'
+        + '<td style="padding:6px 9px;white-space:nowrap">' + esc(v.tenantName || v.tenant1Name || '—') + '</td>'
+        + '<td style="padding:6px 9px;font-size:11px;color:#6B7280">' + esc(bld) + '</td>'
+        + '<td style="padding:6px 9px;white-space:nowrap;color:#7C3AED;font-weight:700">' + fd(r.c.sd) + '</td>'
+        + '<td style="padding:6px 9px;white-space:nowrap">' + fd(r.c.due) + ddTxt(r) + '</td>'
+        + '<td style="padding:6px 9px;white-space:nowrap"><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:' + c.col + ';margin-right:5px;vertical-align:0"></span><b style="color:#334155">' + esc(stTxt(r)) + '</b></td>'
+        + '<td style="padding:6px 9px;white-space:nowrap;color:#334155">' + fd(pd(v.startDate)) + '</td>'
+        + '<td style="padding:6px 9px;white-space:nowrap;color:#64748B">' + esc(v.partnerName || '—') + '</td></tr>';
+    }).join('') || '<tr><td colspan="9" style="padding:18px;text-align:center;color:#94A3B8">해당 건이 없습니다.</td></tr>';
+    var tg = (cnt.done || 0) + (cnt.follow || 0) + (cnt.pend || 0) + (cnt.over || 0);
+    var canPtn = ((window._sumChartCfg || {}).unit || 'month') === 'month' && !!_bfMM(m.label);
+    var prev = document.getElementById('sumImdaeModal'); if (prev) prev.remove();
+    var ov = document.createElement('div'); ov.id = 'sumImdaeModal';
+    ov.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,.5);z-index:100001;display:flex;align-items:center;justify-content:center;padding:24px';
+    ov.onclick = function(){ ov.remove(); };
+    var th = function(t, al){ return '<th style="padding:6px 9px;text-align:' + (al || 'left') + ';white-space:nowrap">' + t + '</th>'; };
+    ov.innerHTML = '<div style="background:#fff;border-radius:12px;max-width:1180px;width:100%;max-height:84vh;display:flex;flex-direction:column;box-shadow:0 20px 50px rgba(0,0,0,.25)" onclick="event.stopPropagation()">'
+      + '<div style="display:flex;align-items:center;gap:9px;padding:12px 16px;border-bottom:1px solid #EEF2F7;flex-wrap:wrap">'
+      +   '<b style="font-size:14px;color:#1B62D6">' + esc(m.label) + ' 계약체결 ' + rows.length + '건 · 임대차신고 진척</b>'
+      +   (tg ? '<span style="background:#ECFDF5;color:#047857;font-size:10.5px;font-weight:800;padding:2px 9px;border-radius:9px">완료율 ' + Math.round((cnt.done || 0) / tg * 100) + '%</span>' : '')
+      +   '<span style="margin-left:auto;display:flex;gap:6px">'
+      +     (canPtn ? '<button onclick="var _m=document.getElementById(\'sumImdaeModal\');if(_m)_m.remove();_tentOpenPartners(\'' + esc(m.label) + '\')" style="background:#fff;color:#1d4ed8;border:1px solid #93C5FD;padding:5px 12px;border-radius:6px;font-size:11.5px;font-weight:700;cursor:pointer">🏢 부동산별 현황</button>' : '')
+      +     '<button onclick="sumImdaeExcel()" style="background:#1d4ed8;color:#fff;border:none;padding:5px 12px;border-radius:6px;font-size:11.5px;font-weight:700;cursor:pointer">⬇️ 엑셀</button>'
+      +     '<button onclick="document.getElementById(\'sumImdaeModal\').remove()" style="background:#fff;color:#64748B;border:1px solid #CBD5E1;padding:5px 12px;border-radius:6px;font-size:11.5px;font-weight:700;cursor:pointer">닫기</button>'
+      +   '</span></div>'
+      + '<div style="display:flex;gap:6px;flex-wrap:wrap;padding:10px 16px;border-bottom:1px solid #F1F5F9">' + SUM_IMDAE_CAT.map(chip).join('') + '</div>'
+      + '<div style="overflow:auto;padding:0 6px 6px"><table style="width:100%;border-collapse:collapse;font-size:12px">'
+      +   '<thead><tr style="background:#F8FAFC;color:#64748B;font-size:11px">' + th('No') + th('계약번호') + th('임(전)차인') + th('건물·호실') + th('계약체결일') + th('신고기한') + th('임대차신고') + th('시작일') + th('부동산') + '</tr></thead>'
+      +   '<tbody>' + body + '</tbody></table></div>'
+      + '<div style="padding:7px 16px;border-top:1px solid #EEF2F7;font-size:10.5px;color:#94A3B8;line-height:1.5">계약번호 클릭 → 계약상세 · 구분 칩 클릭 → 그 구분만 · 신고기한 = 계약체결일 + 30일 · 임대차신고 = 임대차신고관리 결과등록(미러에 있으면 그 값, 없으면 계약관리 KRG임대차 CQ열 · 시트에 없으면 미등록) · 확인 필요 = CQ 오류·공란 · 운영관리 › 📋 임대차신고 기한 알람과 같은 규칙</div></div>';
+    document.body.appendChild(ov);
+  }catch(e){ console.warn('[v779] imdae modal', e); }
+}
+function sumImdaeFilter(k){   /* [v779] */
+  window.__sumImdaeFlt = (window.__sumImdaeFlt === k) ? '' : k;
+  sumImdaeOpen(window.__sumImdaeIx, true);
+}
+function sumImdaeExcel(){   /* [v779] 명단 엑셀 — 화면 표시 열과 같음 */
+  try{
+    var rows = window.__sumImdaeRows || [];
+    if (!rows.length || typeof XLSX === 'undefined') { alert('다운로드할 데이터가 없습니다.'); return; }
+    var fd = function(d){ return d ? (d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2)) : ''; };
+    var pd = function(x){ return (typeof cmgParseStartDate === 'function') ? cmgParseStartDate(x) : _bfPd(x); };
+    var C = {}; SUM_IMDAE_CAT.forEach(function(c){ C[c.k] = c.lb.replace(/^[^가-힣A-Za-z]+/, ''); });
+    var out = rows.map(function(r, i){
+      var v = r.v;
+      return { 'No': i + 1, '구분': C[r.c.k] || '', '계약번호': v.no, '임(전)차인': v.tenantName || v.tenant1Name || '',
+        '건물·호실': [String(v.propBuilding || '').trim(), String(v.propRoom || '').trim()].filter(Boolean).join(' '),
+        '물건지주소': v.propAddr || '', '계약체결일': fd(r.c.sd), '신고기한': fd(r.c.due),
+        '남은 일수': ((r.c.k === 'pend' || r.c.k === 'over') && r.c.dd != null) ? r.c.dd : '',
+        '임대차신고': r.c.st, '결과 출처': (r.c.src === 'mir' ? '임대차신고관리 미러' : '계약관리 CQ열'), '계약상태': r.c.ck, '시작일': fd(pd(v.startDate)), '부동산': v.partnerName || '' };
+    });
+    var ws = XLSX.utils.json_to_sheet(out), wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, '임대차신고진척');
+    XLSX.writeFile(wb, '임대차신고_진척_' + String(window.__sumImdaeLbl || '').replace(/[^0-9A-Za-z가-힣._-]/g, '_') + '_' + new Date().toISOString().slice(0, 10) + '.xlsx');
+  }catch(e){ console.warn('[v779] imdae excel', e); }
+}
 // [v105] Section ① 차트 그리기 — 12개월 막대+라인 (커스텀 데이터 라벨)
 function sumDrawDailyChart(){
   if (window._sumChartCfg && window._sumChartCfg.view === 'valid') return sumDrawValidChart();
   if (window._sumChartCfg && window._sumChartCfg.view === 'usetype') return sumDrawUseTypeChart();
+  if (_sumBasis() === 'signDate') return sumDrawImdaeChart();   /* [v779] 계약체결일 기준 = 임대차신고 진척 그래프 */
   var canvas = document.getElementById('sumDailyChart');
   if (!canvas || typeof Chart === 'undefined') return;
   if (window._sumDailyChartInstance) {
@@ -26951,7 +27255,7 @@ function sumDrawDailyChart(){
   var months = sumBuildMonthlyData();
   try{ var _tb=document.getElementById('sumTentBrief'); if(_tb) _tb.innerHTML=_tentBriefHTML(); }catch(e){}   // [v486]
   var cfg = window._sumChartCfg;
-  var titleVerb = cfg.basis === 'startDate' ? '입주' : '가계약';
+  var titleVerb = '입주';   /* [v779] 이 그래프는 입주일 기준 (가계약일 기준 제외 · 계약체결일은 sumDrawImdaeChart) */
   var today = new Date();
   var todayDay = today.getDate();
   var lower = Math.min(cfg.day1, todayDay);
