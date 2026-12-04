@@ -1539,7 +1539,7 @@ body { font-family: 'Apple SD Gothic Neo','Noto Sans KR',sans-serif; background:
         <button class="cr-mode-tab"        onclick="switchCrMode('list')">📋 목록 선택</button>
       </div>
       <div id="crSearchBox" class="cr-search-bar">
-        <input id="crInput" type="text" placeholder="계약번호 / 임(전)차인명 입력" inputmode="text" enterkeyhint="search" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" onkeydown="if(event.key==='Enter'&&!event.isComposing)searchContract()"><!-- [v316] IME 호환 + 모바일 친화 속성 (천지인/한글 합성 안전) -->
+        <input id="crInput" type="text" placeholder="계약번호 / 임(전)차인명·공동계약자 입력" inputmode="text" enterkeyhint="search" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" onkeydown="if(event.key==='Enter'&&!event.isComposing)searchContract()"><!-- [v316] IME 호환 + 모바일 친화 속성 (천지인/한글 합성 안전) -->
         <button class="cr-search-btn" onclick="searchContract()">🔍 검색</button>
         <!-- [v565] 문서 발행 드롭다운 → 인라인 버튼으로 풀기 (폭 1500px 확장으로 공간 확보 · 메뉴 가림 문제 원천 해소) -->
         <button class="cr-contract-pdf-btn" id="crContractPdfBtn" onclick="openContractPdfModal(window._crCurrentNo)" title="계약서 발행" style="white-space:nowrap">📄 계약서</button>
@@ -2303,7 +2303,7 @@ function switchCrMode(mode) {
   } else {
     searchBox.style.display = '';
     listBox.style.display   = 'none';
-    const ph = { no:'계약번호(숫자) 또는 임(전)차인명(2자 이상) 입력', tenant:'임차인 이름 2글자 이상 입력하세요', landlord:'임대인 이름 2글자 이상 입력하세요', phone:'전화번호를 입력하세요 (일부 가능)', addr:'주소를 입력하세요 (일부 입력 가능)' };
+    const ph = { no:'계약번호(숫자) 또는 임(전)차인명·공동계약자(2자 이상) 입력', tenant:'임차인 이름 2글자 이상 입력하세요', landlord:'임대인 이름 2글자 이상 입력하세요', phone:'전화번호를 입력하세요 (일부 가능)', addr:'주소를 입력하세요 (일부 입력 가능)' };
     input.placeholder = ph[mode]; input.value = '';
     input.type = 'text';
   }
@@ -3806,9 +3806,26 @@ function updateResponseSection(no, responses) {
     ${buildResponseTableHTML(responses)}`;
 }
 
+/* [v775] 이름 검색 — 공동계약자(계약관리 BA열 '공동계약자이름')도 함께: 부분 일치 · '-'·빈칸 제외 · 찾은 이름은 결과 목록 표시용으로 기억 */
+function _co775(r, kw){
+  var c = String((r && r['공동계약자이름']) || '').trim();
+  if (!c || c === '-' || !kw) return false;
+  var hit = c.toLowerCase().indexOf(kw) >= 0;
+  if (hit) { try { (window._srCoHit775 = window._srCoHit775 || {})[String(r['계약번호'] || '').trim()] = c; } catch(_){} }
+  return hit;
+}
+function _coBadge775(c){
+  try {
+    var n = (window._srCoHit775 || {})[String(c['계약번호'] || '').trim()];
+    if (!n) return '';
+    var e = String(n).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    return ' <span style="font-size:10.5px;font-weight:700;color:#7C3AED;white-space:nowrap">(공동계약자 ' + e + ')</span>';
+  } catch(_){ return ''; }
+}
 function searchContract() {
   const q = document.getElementById('crInput').value.trim();
   const el = document.getElementById('crResult');
+  window._srCoHit775 = {};   /* [v775] 공동계약자로 찾은 계약 — 검색마다 새로 */
 
   // 데이터 로딩 미완료 시
   if (!crLoaded) {
@@ -3846,7 +3863,8 @@ function searchContract() {
         matches = contractRawData.filter(r =>
           matchedNos.has(String(r['계약번호']||'').trim()) ||
           String(r['임차인명']||'').toLowerCase().includes(kw) ||
-          String(r['임차인']||'').toLowerCase().includes(kw)
+          String(r['임차인']||'').toLowerCase().includes(kw) ||
+          _co775(r, kw)   /* [v775] BA열 공동계약자 */
         );
       }
     } else {
@@ -3858,7 +3876,8 @@ function searchContract() {
       matches = contractRawData.filter(r =>
         matchedNos.has(String(r['계약번호']||'').trim()) ||
         String(r['임차인명']||'').toLowerCase().includes(kw) ||
-        String(r['임차인']||'').toLowerCase().includes(kw)
+        String(r['임차인']||'').toLowerCase().includes(kw) ||
+        _co775(r, kw)   /* [v775] BA열 공동계약자 */
       );
     }
   } else if (crMode === 'tenant') {
@@ -3870,7 +3889,8 @@ function searchContract() {
     matches = contractRawData.filter(r =>
       matchedNos.has(String(r['계약번호']||'').trim()) ||
       String(r['임차인명']||'').toLowerCase().includes(kw) ||
-      String(r['임차인']||'').toLowerCase().includes(kw)
+      String(r['임차인']||'').toLowerCase().includes(kw) ||
+      _co775(r, kw)   /* [v775] BA열 공동계약자 */
     );
   } else if (crMode === 'landlord') {
     const kw = q.toLowerCase();
@@ -3995,7 +4015,7 @@ function _renderSrTable() {
     const agent = c['계약담당자'] || '—';
     return `<tr onclick="selectContractRow('${String(c['계약번호']).trim()}')">
       <td><b>${c['계약번호']}</b></td>
-      <td>${c['임차인명']||c['임차인']||'—'}</td>
+      <td>${c['임차인명']||c['임차인']||'—'}${_coBadge775(c)}</td>
       <td>${c['건물명']||'—'} ${c['호수']||''}</td>
       <td style="font-size:11px;color:#64748B">${broker}</td>
       <td style="font-size:11px;color:#64748B">${agent}</td>
