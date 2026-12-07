@@ -5858,10 +5858,10 @@ function downloadDlqExcel() {
     '점수':K.ms, '점수(공동계약자)':K.cs,   /* [v758] 사람별 가장 최근 점수 */
     'KCB ID':K.mi, 'KCB ID(공동계약자)':K.ci,   /* [v757] 'KCB 579 KCBID 169072032608' → 169072032608 (글자로 저장) · [v758] 공동계약자 */
     '법적진행':_legalStr(r.cno),
-    '최근 대응 내용':r.content||'-'
+    '연체현황':_dlqStatusTxt(r)   /* [v781] 최근 대응 내용 → 연체현황: [매월 납부패턴] · [현재 상황] · [납부 예정일] */
   }); });
   const ws = XLSX.utils.json_to_sheet(data);
-  ws['!cols'] = [{wch:10},{wch:8},{wch:12},{wch:9},{wch:8},{wch:16},{wch:8},{wch:8},{wch:12},{wch:12},{wch:12},{wch:11},{wch:12},{wch:18},{wch:13},{wch:12},{wch:12},{wch:11},{wch:26},{wch:11},{wch:6},{wch:15},{wch:14},{wch:18},{wch:14},{wch:40}];   /* [v758] 25열 */   /* [v648] 종료/퇴실일 열 추가 · [v649] 3개월 구분 표기만큼 폭 확대 · [v757] 생년월일·KCB ID (21열) */
+  ws['!cols'] = [{wch:10},{wch:8},{wch:12},{wch:9},{wch:8},{wch:16},{wch:8},{wch:8},{wch:12},{wch:12},{wch:12},{wch:11},{wch:12},{wch:18},{wch:13},{wch:12},{wch:12},{wch:11},{wch:26},{wch:11},{wch:6},{wch:15},{wch:14},{wch:18},{wch:14},{wch:110}];   /* [v758] 25열 */   /* [v781] 마지막 열 연체현황 — 폭 확대 */   /* [v648] 종료/퇴실일 열 추가 · [v649] 3개월 구분 표기만큼 폭 확대 · [v757] 생년월일·KCB ID (21열) */
   const wb = XLSX.utils.book_new();
   const today = (()=>{const d=new Date();return d.getFullYear()+String(d.getMonth()+1).padStart(2,'0')+String(d.getDate()).padStart(2,'0');})();
   XLSX.utils.book_append_sheet(wb, ws, '연체자현황');
@@ -10917,6 +10917,7 @@ function parseDailyForPayDate(resp, delinqRows) {
   const payDateIdx_ = findColIdx(_labels, ['입금예정일','입금예정','납부예정','예정일'], 3);
   // [v242] '대응 상세내용' 컬럼이 시트에 '담당자','진척사항' 추가되며 5→7로 이동 — 라벨매칭 우선, fallback도 7로 갱신
   const contentIdx_ = findColIdx(_labels, ['대응 상세내용','대응내용','상세내용','내용'], 7);
+  const personIdx_  = findColIdx(_labels, ['담당자','대응자'], -1);   /* [v781] 최근 대응 내용을 기록한 담당자 — 머리글이 없으면 붙이지 않음 */
   // [v214] E열(업무구분) — 수납관리·연체관리 행만 사용 (중도퇴실관리 등 제외)
   const jobTypeIdx_ = findColIdx(_labels, ['업무구분','업무 구분','구분'], 4);
   const ALLOWED_JOB = new Set(['수납관리', '연체관리']);
@@ -10985,8 +10986,9 @@ function parseDailyForPayDate(resp, delinqRows) {
 
     // 대응내용 — 같은 행에서 (헤더 매핑된 인덱스)
     const content = (contentIdx_ >= 0 && c[contentIdx_]) ? String(c[contentIdx_].f || c[contentIdx_].v || '') : '';
+    const person = (personIdx_ >= 0 && c[personIdx_]) ? String(c[personIdx_].f ?? c[personIdx_].v ?? '').trim() : '';   /* [v781] 같은 행의 담당자 */
 
-    contractLatestRow[cno] = { aDate, aDateRaw, payDate, payDateRaw, content };
+    contractLatestRow[cno] = { aDate, aDateRaw, payDate, payDateRaw, content, person };   /* [v781] person */
   });
   // [v278] 진단 로그 — 파싱 실패 케이스 추적 (개발자 콘솔에서 확인 가능)
   if (_dbg_dateFail > 0) {
@@ -11031,7 +11033,7 @@ function parseDailyForPayDate(resp, delinqRows) {
       // [v278] 대응일 파싱 실패해도 원본 텍스트 표시 (─ 표시 방지)
       actionDateStr = aDateRaw;
     }
-    payDateMap[cno] = { dateStr, payStatus, content, actionDateStr, payTime, payRaw: dRaw };   /* [v576] */
+    payDateMap[cno] = { dateStr, payStatus, content, actionDateStr, payTime, payRaw: dRaw, person: entry ? (entry.person || '') : '' };   /* [v576] · [v781] person */
   });
   return { past, today: todayCount, future, payDateMap };
 }
@@ -11635,6 +11637,7 @@ function buildDlqUI(d1, d2, d3, d4) {
       days:       det.days,
       rentDays:   det.days || 0, altDays: det.altDays || 0, altType: det.altType || '', alt연체구분: det.alt연체구분 || '',   /* [v725] 임대료 연체 없을 때 표시용 — days는 그대로 */
       dateStr:    pay.dateStr, payStatus: pay.payStatus, content: pay.content, actionDateStr: pay.actionDateStr || '-',
+      contentPerson: pay.person || '',   /* [v781] 최근 대응 내용을 기록한 담당자 */
       contractStatus: '계약중',
       vacancyStatus: ((Array.isArray(vacancyRawData)?vacancyRawData.find(v=>String(v.no).trim()===cno):null)||{}).status || ''
     };
@@ -11663,6 +11666,7 @@ function buildDlqUI(d1, d2, d3, d4) {
       days:       dlqDays,
       rentDays:   det.days || 0, altDays: det.altDays || 0, altType: det.altType || '', alt연체구분: det.alt연체구분 || '',   /* [v725] */
       dateStr:    pay.dateStr, payStatus: pay.payStatus, content: pay.content, actionDateStr: pay.actionDateStr || '-',
+      contentPerson: pay.person || '',   /* [v781] 최근 대응 내용을 기록한 담당자 */
       contractStatus,
       vacancyStatus: ((Array.isArray(vacancyRawData)?vacancyRawData.find(v=>String(v.no).trim()===cno):null)||{}).status || ''
     };
@@ -12259,6 +12263,86 @@ function dlqGradePopup(cno){
   document.body.appendChild(ov);
   try { var _cgs = ov.querySelector('.gp-cg-sl'); if (_cgs) _cgs.focus({ preventScroll: true }); } catch(_){}   /* [v749] ←→ 키로 바로 넘김 */
 }
+/* [v781] 최근 대응 내용 앞 담당자 칩 (이름은 글자로만 — HTML 이스케이프) */
+function _dlqPersonChip(p){
+  p = String(p == null ? '' : p).trim();
+  if (!p) return '';
+  p = p.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  return '<span class="dlq-person-chip" title="최근 대응을 기록한 담당자" style="display:inline-block;margin-right:5px;padding:0 5px;border-radius:4px;background:#E0E7FF;color:#3730A3;font-weight:800;white-space:nowrap;line-height:1.6">' + p + '</span>';
+}
+/* [v781] 매월 납부패턴 — 입금내역 임대료 청구 최근 6개월: 달마다 정상 / 늦게(+N일) / 분납 / 미납 (같은 결과가 이어지면 묶음) | 보통 N일 전후 납부 */
+function _dlqPayPattern(cno){
+  try{
+    var P = (typeof paymentRawData !== 'undefined' && Array.isArray(paymentRawData)) ? paymentRawData : [];
+    if (!P.length) return '입금내역 미로딩';
+    if (!window.__dlqPayPatMap || window.__dlqPayPatMap._n !== P.length) {
+      var mp = { _n: P.length };
+      for (var i = 0; i < P.length; i++) {
+        var p0 = P[i];
+        if (String(p0['납부종류'] || '').trim() !== '임대료') continue;
+        var k0 = _normCno(p0['계약번호']); if (!k0) continue;
+        (mp[k0] = mp[k0] || []).push(p0);
+      }
+      window.__dlqPayPatMap = mp;
+    }
+    var rows = window.__dlqPayPatMap[_normCno(cno)] || [];
+    var pd = function(x){ var m = String(x == null ? '' : x).match(/(\d{4})\D+(\d{1,2})\D+(\d{1,2})/); return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null; };
+    var RANK = { '정상': 1, '늦게': 2, '분납': 3, '미납': 4 };
+    var months = {}, paidDays = [];
+    rows.forEach(function(p){
+      var st = String(p['납부상태'] || '').trim();
+      if (!st || st === '납부예정') return;
+      var bm = String(p['청구서명'] || '').match(/(\d{4})\s*년\s*(\d{1,2})\s*월/), y, mo;
+      if (bm) { y = +bm[1]; mo = +bm[2]; } else { var dd = pd(p['납기일']); if (!dd) return; y = dd.getFullYear(); mo = dd.getMonth() + 1; }
+      var kind, late = 0;
+      if (st === '정상납부') kind = '정상';
+      else if (st === '연체납부') {
+        kind = '늦게';
+        late = parseInt(String(p['연체일수'] || '').replace(/[^0-9]/g, ''), 10) || 0;
+        if (!late) { var du = pd(p['납기일']), pa = pd(p['납부일']); if (du && pa) late = Math.max(0, Math.round((pa - du) / 86400000)); }
+      }
+      else if (st === '분납중') kind = '분납';
+      else if (st === '연체중') kind = '미납';
+      else kind = st;
+      if (st === '정상납부' || st === '연체납부') { var pdd = pd(p['납부일']); if (pdd) paidDays.push(pdd); }
+      var key = y * 100 + mo, rk = RANK[kind] || 2.5, cur = months[key];
+      if (!cur || rk > cur.rk || (rk === cur.rk && late > cur.late)) months[key] = { key: key, kind: kind, late: late, rk: rk };
+    });
+    var keys = Object.keys(months).map(Number).sort(function(a, b){ return a - b; }).slice(-6);
+    if (!keys.length) return '임대료 청구 기록 없음';
+    var spans = Math.floor(keys[0] / 100) !== Math.floor(keys[keys.length - 1] / 100);
+    var lab = function(k){ var y2 = Math.floor(k / 100), m2 = k % 100; return spans ? (String(y2).slice(2) + '.' + (m2 < 10 ? '0' : '') + m2) : String(m2); };
+    var nextOf = function(k){ return (k % 100 === 12) ? (k + 100 - 11) : (k + 1); };
+    var txt = function(e){ return e.kind === '늦게' ? (e.late ? '늦게(+' + e.late + '일)' : '늦게') : e.kind; };
+    var parts = [], i2 = 0;
+    while (i2 < keys.length) {
+      var e = months[keys[i2]], j = i2;
+      if (e.kind !== '늦게') { while (j + 1 < keys.length && keys[j + 1] === nextOf(keys[j]) && months[keys[j + 1]].kind === e.kind) j++; }
+      var range = (j > i2) ? (lab(keys[i2]) + '~' + lab(keys[j])) : lab(keys[i2]);
+      parts.push(range + (spans ? ' ' : '월 ') + txt(e));
+      i2 = j + 1;
+    }
+    var out = parts.join(' · ');
+    paidDays.sort(function(a, b){ return a - b; });
+    var recent = paidDays.slice(-6).map(function(d){ return d.getDate(); }).sort(function(a, b){ return a - b; });
+    if (recent.length >= 2) out += ' | 보통 ' + recent[Math.floor((recent.length - 1) / 2)] + '일 전후 납부';
+    return out;
+  }catch(e){ return '-'; }
+}
+/* [v781] 엑셀 '연체현황' 한 칸 — [매월 납부패턴] … / [현재 상황] 날짜 · 담당자 · 내용 / [납부 예정일] 입금예정일(없으면 미정) */
+function _dlqStatusTxt(r){
+  r = r || {};
+  var one = function(x){ return String(x == null ? '' : x).replace(/[\r\n\t]+/g, ' ').replace(/\s{2,}/g, ' ').trim(); };
+  var ad = one(r.actionDateStr), am = ad.match(/^\d{4}\.(\d{2})\.(\d{2})$/);
+  var cont = one(r.content); if (cont === '-') cont = '';
+  var who = one(r.contentPerson);
+  var head = [am ? (am[1] + '.' + am[2]) : (ad && ad !== '-' ? ad : ''), who].filter(Boolean).join(' ');
+  var nowTxt = [head, cont].filter(Boolean).join(' · ') || '대응 기록 없음';
+  var ds = one(r.dateStr), due;
+  if (!ds || ds === '-' || ds === '긴급대응필요' || r.payStatus === 'urgent') due = '미정';
+  else due = ds + (r.payStatus === 'past' ? ' (지남)' : (r.payStatus === 'today' ? ' (오늘)' : ''));
+  return '[매월 납부패턴] ' + _dlqPayPattern(r.cno) + ' / [현재 상황] ' + nowTxt + ' / [납부 예정일] ' + due;
+}
 function dlqRenderTableRows() {
   const container = document.getElementById('dlqTableContainer');
   if (!container || !window._dlqTableRows) return;
@@ -12363,7 +12447,7 @@ function dlqRenderTableRows() {
           const gc = gradeClass(r.grade||'');
           const dc = dayClass(r.days||0);
           const payColor = r.payStatus==='past'?'#ef4444':r.payStatus==='today'?'#f59e0b':r.payStatus==='urgent'?'#dc2626':'#22c55e';
-          const shortContent = r.content||'-';
+          const shortContent = r.content || (r.contentPerson ? '' : '-');   /* [v781] 담당자만 있고 내용이 비면 '-' 대신 이름만 */
           // [v325] 위약금 계산 — 시작일 25.6.1 이후 계약자 대상, AK열 임대료 × 4
           const penaltyCell = (function(){
             try {
@@ -12471,7 +12555,7 @@ function dlqRenderTableRows() {
                 return pill('내용', hasContent) + pill('지급', hasPayment) + pill('도달', hasDodal, '#0284C7') + pill('확정', hasHwak, '#7C3AED') + pill('기타', hasEtc, '#D97706');   /* [v602] 절차 순 · [v603] 기타=주황 */
               } catch(_) { return '<span style="color:#D1D5DB">-</span>'; }
             })()}</td>
-            <td class="dlq-tbl-content">${shortContent}</td>
+            <td class="dlq-tbl-content">${_dlqPersonChip(r.contentPerson)}${shortContent}</td>
           </tr>`;
         }).join('')}
       </tbody>
