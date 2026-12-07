@@ -12246,7 +12246,7 @@ function dlqGradePopup(cno){
   var html = '<div class="gp-card" role="dialog" aria-label="대응등급 내역">'
     + '<div class="gp-hd" style="background:' + DLQ_GRADE_COL[x.g] + '"><div><div class="gp-sub">대응등급 내역 · ' + _dlqEsc(x.cno) + (r.nm && r.nm !== '-' ? ' · ' + _dlqEsc(r.nm) : '') + '</div>'
     + '<div class="gp-ttl">' + x.g + ' · ' + DLQ_GRADE_NM[x.g] + '</div><div class="gp-sub">감점 합계 ' + x.pts + '점 · 담당 ' + _dlqEsc(_dlqGradeWho(r, x.g)) + '</div></div><div class="gp-big">' + x.g + '</div></div>'
-    + '<div class="gp-bd">' + _dlqGradeFixBox(x) + ((typeof _dlqCgSafe === 'function') ? _dlqCgSafe(r, x) : '') + '<div class="gp-scale">' + scale + '</div>'   /* [v749] 📞 통화 가이드 슬라이드 */
+    + '<div class="gp-bd">' + _dlqGradeFixBox(x) + ((typeof _dlqCgSafe === 'function') ? _dlqCgSafe(r, x) : '') + _dlqStatusBoxSafe(r) + '<div class="gp-scale">' + scale + '</div>'   /* [v749] 📞 통화 가이드 슬라이드 · [v782] 📋 연체현황 박스 */
     + (x.forceF ? '<div class="gp-rule">F 고정 — 점유 회복 대상: ' + _dlqEsc(x.forceF) + ' (감점과 관계없이 F)</div>' : x.forceD ? '<div class="gp-rule">D 고정 — ' + _dlqEsc(x.forceD) + ' (감점과 관계없이 D)</div>' : x.floorD ? '<div class="gp-rule">최소 D — ' + _dlqEsc(x.floorD) + '</div>' : '')
     + '<table class="gp-tbl"><thead><tr><th>기준</th><th>데이터 위치</th><th>이 계약</th><th>점수</th></tr></thead><tbody>' + core.map(row).join('') + '</tbody></table>'
     + (aux.length ? '<div class="gp-sec">보조 신호 · 연체 SOP 1-2장</div><table class="gp-tbl"><tbody>' + aux.map(row).join('') + '</tbody></table>' : '')
@@ -12271,10 +12271,11 @@ function _dlqPersonChip(p){
   return '<span class="dlq-person-chip" title="최근 대응을 기록한 담당자" style="display:inline-block;margin-right:5px;padding:0 5px;border-radius:4px;background:#E0E7FF;color:#3730A3;font-weight:800;white-space:nowrap;line-height:1.6">' + p + '</span>';
 }
 /* [v781] 매월 납부패턴 — 입금내역 임대료 청구 최근 6개월: 달마다 정상 / 늦게(+N일) / 분납 / 미납 (같은 결과가 이어지면 묶음) | 보통 N일 전후 납부 */
-function _dlqPayPattern(cno){
+/* [v782] 자료(_dlqPayPatternData — 팝업 색 칩용)와 글(_dlqPayPattern — 엑셀용, v781과 같은 글자)로 분리 */
+function _dlqPayPatternData(cno){
   try{
     var P = (typeof paymentRawData !== 'undefined' && Array.isArray(paymentRawData)) ? paymentRawData : [];
-    if (!P.length) return '입금내역 미로딩';
+    if (!P.length) return { msg: '입금내역 미로딩' };
     if (!window.__dlqPayPatMap || window.__dlqPayPatMap._n !== P.length) {
       var mp = { _n: P.length };
       for (var i = 0; i < P.length; i++) {
@@ -12309,7 +12310,7 @@ function _dlqPayPattern(cno){
       if (!cur || rk > cur.rk || (rk === cur.rk && late > cur.late)) months[key] = { key: key, kind: kind, late: late, rk: rk };
     });
     var keys = Object.keys(months).map(Number).sort(function(a, b){ return a - b; }).slice(-6);
-    if (!keys.length) return '임대료 청구 기록 없음';
+    if (!keys.length) return { msg: '임대료 청구 기록 없음' };
     var spans = Math.floor(keys[0] / 100) !== Math.floor(keys[keys.length - 1] / 100);
     var lab = function(k){ var y2 = Math.floor(k / 100), m2 = k % 100; return spans ? (String(y2).slice(2) + '.' + (m2 < 10 ? '0' : '') + m2) : String(m2); };
     var nextOf = function(k){ return (k % 100 === 12) ? (k + 100 - 11) : (k + 1); };
@@ -12319,15 +12320,18 @@ function _dlqPayPattern(cno){
       var e = months[keys[i2]], j = i2;
       if (e.kind !== '늦게') { while (j + 1 < keys.length && keys[j + 1] === nextOf(keys[j]) && months[keys[j + 1]].kind === e.kind) j++; }
       var range = (j > i2) ? (lab(keys[i2]) + '~' + lab(keys[j])) : lab(keys[i2]);
-      parts.push(range + (spans ? ' ' : '월 ') + txt(e));
+      parts.push({ label: range + (spans ? '' : '월'), kind: e.kind, late: e.late, txt: txt(e) });
       i2 = j + 1;
     }
-    var out = parts.join(' · ');
     paidDays.sort(function(a, b){ return a - b; });
     var recent = paidDays.slice(-6).map(function(d){ return d.getDate(); }).sort(function(a, b){ return a - b; });
-    if (recent.length >= 2) out += ' | 보통 ' + recent[Math.floor((recent.length - 1) / 2)] + '일 전후 납부';
-    return out;
-  }catch(e){ return '-'; }
+    return { parts: parts, usual: (recent.length >= 2) ? recent[Math.floor((recent.length - 1) / 2)] : null };
+  }catch(e){ return { msg: '-' }; }
+}
+function _dlqPayPattern(cno){
+  var d = _dlqPayPatternData(cno);
+  if (d.msg) return d.msg;
+  return d.parts.map(function(q){ return q.label + ' ' + q.txt; }).join(' · ') + (d.usual ? ' | 보통 ' + d.usual + '일 전후 납부' : '');
 }
 /* [v781] 엑셀 '연체현황' 한 칸 — [매월 납부패턴] … / [현재 상황] 날짜 · 담당자 · 내용 / [납부 예정일] 입금예정일(없으면 미정) */
 function _dlqStatusTxt(r){
@@ -12343,6 +12347,78 @@ function _dlqStatusTxt(r){
   else due = ds + (r.payStatus === 'past' ? ' (지남)' : (r.payStatus === 'today' ? ' (오늘)' : ''));
   return '[매월 납부패턴] ' + _dlqPayPattern(r.cno) + ' / [현재 상황] ' + nowTxt + ' / [납부 예정일] ' + due;
 }
+/* [v782] 연체관리 표에 없는 계약(계약 조회에서 연 팝업 등) — Daily Report에서 표와 같은 규칙으로 최근 대응 1건
+   (업무구분 수납관리·연체관리 · 업무하위 법적조치 검토·내용증명 발송·지급명령 진행·기타조치·기타집행 제외 · 대응일 최신, 같은 날이면 뒤 행) */
+function _dlqRespOf(cno){
+  var none = { cno: cno, content: '-', contentPerson: '', actionDateStr: '-', dateStr: '-', payStatus: null };
+  var D = (typeof daeungRawData !== 'undefined' && Array.isArray(daeungRawData)) ? daeungRawData : [];
+  if (!D.length) return none;
+  var EX = { '법적조치검토': 1, '내용증명발송': 1, '지급명령진행': 1, '기타조치': 1, '기타집행': 1 };
+  var pd = function(x){ var m = String(x == null ? '' : x).match(/(\d{4})\D+(\d{1,2})\D+(\d{1,2})/); return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null; };
+  var k = _normCno(cno), best = null, bt = -1, bi = -1;
+  D.forEach(function(d, i){
+    if (!d || _normCno(d.no) !== k) return;
+    var jt = String(d.jobType || '').trim(); if (jt !== '수납관리' && jt !== '연체관리') return;
+    if (EX[String(d.jobSub || '').replace(/\s/g, '')]) return;
+    var t = pd(d.date), tt = t ? t.getTime() : 0, ii = (d._idx != null) ? d._idx : i;
+    if (tt > bt || (tt === bt && ii >= bi)) { best = d; bt = tt; bi = ii; }
+  });
+  if (!best) return none;
+  var f2 = function(n){ return (n < 10 ? '0' : '') + n; };
+  var ymd = function(d){ return d.getFullYear() + '.' + f2(d.getMonth() + 1) + '.' + f2(d.getDate()); };
+  var a = pd(best.date), p = pd(best.payDate), raw = String(best.payDate == null ? '' : best.payDate).trim();
+  var today = new Date(); today.setHours(0, 0, 0, 0);
+  var ds, st;
+  if (p) { var tm = (typeof okpi_dtTime === 'function') ? okpi_dtTime(raw) : ''; ds = ymd(p) + (tm ? ' ' + tm : ''); st = (p.getTime() < today.getTime()) ? 'past' : ((p.getTime() === today.getTime()) ? 'today' : 'future'); }
+  else if (raw) { ds = raw; st = 'unknown'; }
+  else { ds = '긴급대응필요'; st = 'urgent'; }
+  return { cno: cno, content: String(best.content == null ? '' : best.content), contentPerson: String(best.person == null ? '' : best.person).trim(),
+           actionDateStr: a ? ymd(a) : String(best.date || '-'), dateStr: ds, payStatus: st };
+}
+/* [v782] 대응등급 팝업 📋 연체현황 박스 — 매월 납부패턴(달마다 색 칩) · 현재 상황(날짜·담당자·내용) · 납부 예정일(D-day) */
+function _dlqStatusBox(r){
+  r = r || {};
+  var src = (r.actionDateStr !== undefined || r.dateStr !== undefined) ? r : _dlqRespOf(r.cno);
+  var E = _dlqEsc;
+  var pt = _dlqPayPatternData(r.cno), patHtml;
+  if (pt.msg) patHtml = '<span style="color:#64748B;font-weight:600">' + E(pt.msg) + '</span>';
+  else {
+    var COL = { '정상': ['#ECFDF5', '#047857', '#A7F3D0'], '늦게': ['#FFFBEB', '#B45309', '#FCD34D'], '분납': ['#EFF6FF', '#1D4ED8', '#BFDBFE'], '미납': ['#FEF2F2', '#B91C1C', '#FCA5A5'] };
+    patHtml = pt.parts.map(function(q){
+      var c = COL[q.kind] || ['#F1F5F9', '#475569', '#CBD5E1'];
+      return '<span class="gp-st-m" style="display:inline-flex;align-items:center;gap:5px;margin:2px 5px 2px 0;padding:2px 8px;border-radius:6px;border:1px solid ' + c[2] + ';background:' + c[0] + ';color:' + c[1] + ';font-weight:800;white-space:nowrap">'
+        + '<span style="color:#334155;font-weight:700">' + E(q.label) + '</span>' + E(q.txt) + '</span>';
+    }).join('') + (pt.usual ? ' <span class="gp-st-u" style="display:inline-block;margin:2px 0;color:#334155;font-weight:700;white-space:nowrap">· 보통 <b style="color:#0F172A">' + pt.usual + '일</b> 전후 납부</span>' : '');
+  }
+  var ad = String(src.actionDateStr == null ? '' : src.actionDateStr).trim(), am = ad.match(/^\d{4}\.(\d{2})\.(\d{2})$/);
+  var dt = am ? (am[1] + '.' + am[2]) : ((ad && ad !== '-') ? ad : '');
+  var cont = String(src.content == null ? '' : src.content).trim(); if (cont === '-') cont = '';
+  var who = String(src.contentPerson == null ? '' : src.contentPerson).trim();
+  var nowHtml = (dt || who || cont)
+    ? ((dt ? '<b style="color:#0F172A;margin-right:2px">' + E(dt) + '</b> ' : '') + (who ? _dlqPersonChip(who) + ' ' : '') + (cont ? '<span class="gp-st-c" style="color:#1F2937;white-space:pre-wrap;overflow-wrap:anywhere">' + E(cont) + '</span>' : ''))
+    : '<span style="color:#64748B;font-weight:600">대응 기록 없음</span>';
+  var ds = String(src.dateStr == null ? '' : src.dateStr).trim(), st = src.payStatus, dueHtml;
+  if (!ds || ds === '-' || ds === '긴급대응필요' || st === 'urgent') {
+    var urg = (ds === '긴급대응필요' || st === 'urgent');
+    dueHtml = '<b style="font-size:13.5px;color:' + (urg ? '#B91C1C' : '#64748B') + '">미정</b>' + (urg ? ' <span style="margin-left:2px;color:#B91C1C;font-weight:700">· 입금예정일 없음 (긴급대응필요)</span>' : '');
+  } else {
+    var mm = ds.match(/^(\d{4})\.(\d{2})\.(\d{2})/), col = '#0F172A', tag = '';
+    if (mm) {
+      var t0 = new Date(+mm[1], +mm[2] - 1, +mm[3]), td = new Date(); td.setHours(0, 0, 0, 0);
+      var df = Math.round((t0 - td) / 86400000);
+      if (df < 0) { col = '#B91C1C'; tag = '지남 D+' + (-df); } else if (df === 0) { col = '#B45309'; tag = '오늘'; } else { col = '#047857'; tag = 'D-' + df; }
+    }
+    dueHtml = '<b style="font-size:13.5px;color:' + col + '">' + E(ds) + '</b>' + (tag ? ' <span class="gp-st-t" style="margin-left:3px;padding:1px 8px;border-radius:10px;background:' + col + ';color:#fff;font-weight:800;font-size:11px;white-space:nowrap">' + tag + '</span>' : '');
+  }
+  var line = function(lb, h, first){
+    return '<div class="gp-st-r" style="display:grid;grid-template-columns:88px 1fr;gap:10px;align-items:start;padding:7px 0;' + (first ? '' : 'border-top:1px dashed #E2E8F0;') + '">'
+      + '<div style="font-size:11.5px;font-weight:800;color:#475569;padding-top:3px;white-space:nowrap">' + lb + '</div><div style="font-size:12.5px;line-height:1.65;min-width:0">' + h + '</div></div>';
+  };
+  return '<div class="gp-st" style="margin:0 0 14px;padding:8px 14px 4px;border:1.5px solid #CBD5E1;border-left:5px solid #334155;border-radius:10px;background:#F8FAFC">'
+    + '<div style="font-size:12.5px;font-weight:800;color:#0F172A;margin:2px 0 1px">📋 연체현황</div>'
+    + line('매월 납부패턴', patHtml, true) + line('현재 상황', nowHtml) + line('납부 예정일', dueHtml) + '</div>';
+}
+function _dlqStatusBoxSafe(r){ try { return _dlqStatusBox(r); } catch(e){ try { console.warn('[v782] 연체현황 박스', e); } catch(_){} return ''; } }
 function dlqRenderTableRows() {
   const container = document.getElementById('dlqTableContainer');
   if (!container || !window._dlqTableRows) return;
