@@ -5848,7 +5848,7 @@ function downloadDlqExcel() {
     '공실상태':r.vacancyStatus||'-',
     '임(전)차인':r.nm||'-',   /* [v784] 순서: 임(전)차인 · 생년월일·성별 · 연락처 · 공동계약자 · 생년월일·성별(공동계약자) · 연락처(공동계약자) — '생년월일'·'생년월일(공동계약자)' 열 삭제 */
     '생년월일·성별':X.t7,   /* [v783] 주민번호 앞 7자리 000000-0 · [v784] 성별 숫자를 모르면 생년월일 6자리만 */
-    '연락처':r.tel||'-',
+    '연락처':_dlqTelDigits(r.tel)||'-',   /* [v785] 숫자만 01000000000 — 빠진 앞자리 0 복원 */
     '공동계약자':K.coRaw,   /* [v758] 계약관리 BA열 */
     '생년월일·성별(공동계약자)':X.c7,   /* [v783] 계약관리 BC열 앞 7자리 · [v784] 성별 숫자를 모르면 생년월일 6자리만 */
     '연락처(공동계약자)':X.cTel,   /* [v783] 계약관리 BB열 — 공동계약자가 있을 때만 */
@@ -13778,6 +13778,18 @@ function _dlqRrn7(raw){
     return ymd + '-' + g;
   }catch(_){ return ''; }
 }
+/* [v785] 연체자현황 엑셀 연락처 — 숫자만 01000000000 (숫자 서식으로 빠진 앞자리 0 복원 · 번호 여러 개면 ' / ' · 전화번호 꼴이 아니면 원래 글자 그대로) */
+function _dlqTelDigits(p){
+  var raw = String(p == null ? '' : p).trim();
+  if (!raw || raw === '-') return raw;
+  var out = [];
+  raw.split(/[\/,;|]|\s{2,}|\r?\n/).forEach(function(part){
+    var d = String(part).replace(/[^0-9]/g, '');
+    if (/^1\d{9}$/.test(d)) d = '0' + d;   /* 휴대폰 앞자리 0이 숫자 서식으로 빠진 경우 (1012345678) */
+    if (/^0\d{8,10}$/.test(d)) out.push(d);
+  });
+  return out.length ? out.join(' / ') : raw;
+}
 /* [v784] 생년월일 6자리 'YYMMDD' — _dlqBirthOf와 같은 판정 (성별 숫자를 확정할 수 없을 때 생년월일·성별 칸에 대신 씀) */
 function _dlqYmd6(raw){
   try{ var b = _dlqBirthOf(raw); return b ? (b.slice(2, 4) + b.slice(5, 7) + b.slice(8, 10)) : ''; }catch(_){ return ''; }
@@ -13794,7 +13806,7 @@ function _dlqPartyExtra(cno){
     if (_kcbNames(k).co) {
       o.c7 = _dlqRrn7(v.coRrn) || _dlqYmd6(v.coRrn);   /* [v784] */
       var p = String(v.coPhone == null ? '' : v.coPhone).trim();
-      if (p && p !== '-') o.cTel = (typeof fmtPhone === 'function') ? (fmtPhone(p) || p) : p;
+      if (p && p !== '-') o.cTel = _dlqTelDigits(p);   /* [v785] 숫자만 01000000000 (예전: 010-0000-0000) */
     }
   }catch(_){}
   return o;
