@@ -29945,6 +29945,7 @@ var LL_ITEMS = [
 var LL_ITEM_SUBS = { '관리 요청(청소·방역 등)':2, '관리 결과 보고':2, '수리·하자':1, '민원 대응':1 };   /* 2 = 관리 항목 1개 이상 필수 · 1 = 선택 */
 var LL_PREV = { '계약(입주)관리|전화응대(임대인)':1, '퇴실관리|임대인대응':1 };   /* 이전 기록 — 읽기만 */
 var LL_DONE = { '처리완료':1, '종료':1 };
+var LL_WEL_TRY = { '미수신':1, '재통화예정':1 };   /* [v787] 웰컴 전화 '시도'(통화 안 됨) — 완료로 세지 않음 */
 var LL_RECENT_DAYS = 90;   /* 웰컴 전화 대상 = 계약체결일(없으면 시작일)이 최근 90일 안이거나 앞으로인 진행 계약 (종료·철회·삭제 제외) */
 function _llEsc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]; }); }
 function _llTels(p){
@@ -29990,7 +29991,7 @@ function _llIdx(){
   var D = (typeof daeungRawData !== 'undefined' && Array.isArray(daeungRawData)) ? daeungRawData : [];
   var C = window._llIdxC;
   if (C && C.V === V && C.D === D && C.vn === V.length && C.dn === D.length) return C;
-  var X = { V: V, D: D, vn: V.length, dn: D.length, ready: D.length > 0, cno2b: {}, cno2v: {}, judge: {}, bInfo: {}, bRooms: {}, recs: {}, welB: {}, welC: {} };
+  var X = { V: V, D: D, vn: V.length, dn: D.length, ready: D.length > 0, cno2b: {}, cno2v: {}, judge: {}, bInfo: {}, bRooms: {}, recs: {}, welB: {}, welC: {}, tryB: {}, tryC: {} };
   var L = [];
   V.forEach(function(v){
     var no = String(v && v.no || '').trim(); if (!no) return;
@@ -30032,9 +30033,10 @@ function _llIdx(){
     var x = { r: r, prev: prev, ts: _llTs(r.date), tags: P ? P.items : [], body: P ? P.body : String(r.content || ''),
               room: P ? P.room : String((X.cno2v[no] || {}).propRoom || '').trim() };   /* 호실: 기록할 때 고른 호실 · 이전 기록은 그 계약의 호실 */
     (X.recs[b] = X.recs[b] || []).push(x);
-    if (mine && js === '웰컴 전화') {
-      if (!X.welB[b] || x.ts >= X.welB[b].ts) X.welB[b] = x;
-      if (!X.welC[no] || x.ts >= X.welC[no].ts) X.welC[no] = x;
+    if (mine && js === '웰컴 전화') {   /* [v787] 미수신·재통화예정은 시도로만 — 통화가 된 기록만 완료 */
+      var wk = LL_WEL_TRY[String(r.progress || '').trim()] ? 'try' : 'wel', mB = X[wk + 'B'], mC = X[wk + 'C'];
+      if (!mB[b] || x.ts >= mB[b].ts) mB[b] = x;
+      if (!mC[no] || x.ts >= mC[no].ts) mC[no] = x;
     }
   });
   Object.keys(X.recs).forEach(function(b){ X.recs[b].sort(function(a, c){ return (c.ts - a.ts) || ((c.r._idx || 0) - (a.r._idx || 0)); }); });
@@ -30060,8 +30062,8 @@ function _llRowInfo(cno){
   try {
     var X = _llIdx(), no = String(cno == null ? '' : cno).trim(), j = X.judge[no];
     if (!j) return null;
-    var b = X.cno2b[no], w = X.welC[no] || (b ? X.welB[b] : null);
-    return { c: j.c, why: j.why, recent: !!j.recent, wel: w ? w.ts : 0, ready: X.ready };
+    var b = X.cno2b[no], w = X.welC[no] || (b ? X.welB[b] : null), t = X.tryC[no] || (b ? X.tryB[b] : null);
+    return { c: j.c, why: j.why, recent: !!j.recent, wel: w ? w.ts : 0, tried: (!w && t) ? t.ts : 0, ready: X.ready };   /* [v787] tried = 통화 시도만 */
   } catch(_){ return null; }
 }
 function _llRank(r){   /* 최근 계약: 신규 → 확인 → 새 물건 → 기존 · 그다음 지난 계약 */
@@ -30084,8 +30086,9 @@ function _llCellHtml(r){
     } else {
       bd = '<span class="ll-b ' + L[0] + '">' + L[1] + '</span>';
       if (j.c === '신규' || j.c === '확인') {
-        if (j.wel) { w = '<span class="ll-w ll-ok">✅ ' + _llMd(j.wel) + '</span>'; tip += ' · 웰컴 전화 ' + _llMd(j.wel) + ' 기록됨'; }
+        if (j.wel) { w = '<span class="ll-w ll-ok">✅ ' + _llMd(j.wel) + '</span>'; tip += ' · 웰컴 전화 ' + _llMd(j.wel) + ' 통화 완료'; }
         else if (!j.ready) w = '<span class="ll-w ll-wait">확인 중…</span>';
+        else if (j.tried) { w = '<span class="ll-w ll-try">📞 재통화 ' + _llMd(j.tried) + '</span>'; tip += ' · 웰컴 전화 ' + _llMd(j.tried) + ' 시도(미수신·재통화예정) — 다시 연락 필요'; }   /* [v787] */
         else w = '<span class="ll-w ll-no">📞 미등록</span>';
       }
     }
@@ -30098,9 +30101,9 @@ function _llCellHtml(r){
 function _llKpiCard(rows, kpiCard){
   try {
     _llInjectCss();
-    var n = 0, m = 0, ready = true;
-    (rows || []).forEach(function(r){ if (r.ll) { ready = r.ll.ready; if (r.ll.c === '신규' && r.ll.recent) { n++; if (!r.ll.wel) m++; } } });
-    return kpiCard('newLandlord', '🆕 신규 임대인', n, '#15803D', ready ? ('웰컴 전화 미등록 ' + m) : '웰컴 전화 기록 확인 중…');
+    var n = 0, m = 0, t = 0, ready = true;
+    (rows || []).forEach(function(r){ if (r.ll) { ready = r.ll.ready; if (r.ll.c === '신규' && r.ll.recent) { n++; if (!r.ll.wel) { m++; if (r.ll.tried) t++; } } } });
+    return kpiCard('newLandlord', '🆕 신규 임대인', n, '#15803D', ready ? ('웰컴 전화 미완료 ' + m + (t ? ' (재통화 ' + t + ')' : '')) : '웰컴 전화 기록 확인 중…');   /* [v787] 통화가 된 기록만 완료 */
   } catch(_){ return ''; }
 }
 /* ── 빠른 메모 — 관리 항목 칩 ── */
@@ -30271,7 +30274,7 @@ function _llInjectCss(){
     + '.ll-b{display:inline-block;border-radius:10px;padding:1px 8px;font-size:10.5px;font-weight:800;white-space:nowrap}'
     + '.ll-new{background:#DCFCE7;color:#166534}.ll-nb{background:#DBEAFE;color:#1D4ED8}.ll-chk{background:#FEF3C7;color:#92400E}.ll-old{color:#94A3B8;font-weight:600;padding-left:0}'
     + '.ll-dim{background:#F1F5F9;color:#94A3B8;font-weight:700}'
-    + '.ll-w{display:inline-block;margin-left:5px;font-size:10.5px;font-weight:800;white-space:nowrap}.ll-ok{color:#15803D}.ll-no{color:#DC2626}.ll-wait{color:#94A3B8}'
+    + '.ll-w{display:inline-block;margin-left:5px;font-size:10.5px;font-weight:800;white-space:nowrap}.ll-ok{color:#15803D}.ll-no{color:#DC2626}.ll-wait{color:#94A3B8}.ll-try{color:#B45309}'   /* [v787] 재통화 */
     + '.cmg-kpi-row.cmg-kpi-6{grid-template-columns:repeat(6,1fr)}@media(max-width:900px){.cmg-kpi-row.cmg-kpi-6{grid-template-columns:repeat(2,1fr)}}'
     + '.ll-box{background:#FFFBF5;border-bottom:1px solid #E5E7EB;padding:10px 14px}'
     + '.ll-hd{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;font-size:11.5px}'
