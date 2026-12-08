@@ -5836,7 +5836,7 @@ function downloadDlqExcel() {
       return arr.length?arr.join(', '):'-';
     } catch(_) { return '-'; }
   };
-  const data = filtered.map(r => { const K = _kcbOf(r.cno); return ({   /* [v758] 사람별 KCB · 공동계약자 */
+  const data = filtered.map(r => { const K = _kcbOf(r.cno), X = _dlqPartyExtra(r.cno); return ({   /* [v783] X = 생년월일·성별 · 공동계약자 연락처 */   /* [v758] 사람별 KCB · 공동계약자 */
     '계약번호':r.cno,
     '대응등급':_dlqGradeLetter(r), '대응등급(지금)':_dlqGradeNowLetter(r),   /* [v769] 배정(하루 고정) · 지금 = 오늘 기록 반영 시 등급(다를 때만) */   /* [v741] 구 '대응패턴'(계약관리 등급 S~F 표기) → 대응등급 A~D · [v754] A·B·C·D·F */
     '연체외주':_outsourceStr(r.cno),
@@ -5848,8 +5848,11 @@ function downloadDlqExcel() {
     '공실상태':r.vacancyStatus||'-',
     '임(전)차인':r.nm||'-',
     '생년월일':_dlqBirth(r.cno),   /* [v757] 계약관리 AW열 주민번호 → YYYY.MM.DD (확실하지 않으면 빈칸) — 법무진척 엑셀과 같은 규칙 */
+    '생년월일·성별':X.t7,   /* [v783] 주민번호 앞 7자리 000000-0 (확실하지 않으면 빈칸) */
     '공동계약자':K.coRaw, '생년월일(공동계약자)':K.coBirth,   /* [v758] 계약관리 BA열 · BC열 */
+    '생년월일·성별(공동계약자)':X.c7,   /* [v783] 계약관리 BC열 앞 7자리 */
     '연락처':r.tel||'-',
+    '연락처(공동계약자)':X.cTel,   /* [v783] 계약관리 BB열 — 공동계약자가 있을 때만 */
     '연체금액':r.amt||0,
     '위약금':_dlqPenalty(r.cno)||0,
     '대응일':r.actionDateStr||'-',
@@ -5861,7 +5864,7 @@ function downloadDlqExcel() {
     '연체현황':_dlqStatusTxt(r)   /* [v781] 최근 대응 내용 → 연체현황: [매월 납부패턴] · [현재 상황] · [납부 예정일] */
   }); });
   const ws = XLSX.utils.json_to_sheet(data);
-  ws['!cols'] = [{wch:10},{wch:8},{wch:12},{wch:9},{wch:8},{wch:16},{wch:8},{wch:8},{wch:12},{wch:12},{wch:12},{wch:11},{wch:12},{wch:18},{wch:13},{wch:12},{wch:12},{wch:11},{wch:26},{wch:11},{wch:6},{wch:15},{wch:14},{wch:18},{wch:14},{wch:110}];   /* [v758] 25열 */   /* [v781] 마지막 열 연체현황 — 폭 확대 */   /* [v648] 종료/퇴실일 열 추가 · [v649] 3개월 구분 표기만큼 폭 확대 · [v757] 생년월일·KCB ID (21열) */
+  ws['!cols'] = [{wch:10},{wch:8},{wch:12},{wch:9},{wch:8},{wch:16},{wch:8},{wch:8},{wch:12},{wch:12},{wch:12},{wch:11},{wch:13},{wch:12},{wch:18},{wch:22},{wch:13},{wch:17},{wch:12},{wch:12},{wch:11},{wch:26},{wch:11},{wch:6},{wch:15},{wch:14},{wch:18},{wch:14},{wch:110}];   /* [v783] 생년월일·성별 2열 · 연락처(공동계약자) 1열 추가 → 29열 */   /* [v758] 25열 */   /* [v781] 마지막 열 연체현황 — 폭 확대 */   /* [v648] 종료/퇴실일 열 추가 · [v649] 3개월 구분 표기만큼 폭 확대 · [v757] 생년월일·KCB ID (21열) */
   const wb = XLSX.utils.book_new();
   const today = (()=>{const d=new Date();return d.getFullYear()+String(d.getMonth()+1).padStart(2,'0')+String(d.getDate()).padStart(2,'0');})();
   XLSX.utils.book_append_sheet(wb, ws, '연체자현황');
@@ -13760,6 +13763,38 @@ function _dlqBirth(cno){
     var vr=vacancyRawData.find(function(v){ return String(v.no||'').trim()===k; });
     return vr?_dlqBirthOf(vr.tenantRrn):'';
   }catch(_){ return ''; }
+}
+/* [v783] 주민번호 → 생년월일·성별 'YYMMDD-G'(앞 7자리) — 생년월일은 _dlqBirthOf와 같은 판정 · 성별 숫자가 없거나 세기와 안 맞으면 빈칸 */
+function _dlqRrn7(raw){
+  try{
+    var s = String(raw == null ? '' : raw).trim().replace(/^[\s:：]+/, '');
+    if (!s) return '';
+    var b = _dlqBirthOf(s); if (!b) return '';
+    var ymd = b.slice(2, 4) + b.slice(5, 7) + b.slice(8, 10), y = +b.slice(0, 4);
+    var d = s.replace(/[\s\-–_]/g, ''), g = '';
+    if (d.indexOf(ymd) === 0) g = d.charAt(6);
+    else if (('0' + d).indexOf(ymd) === 0) g = d.charAt(5);   /* 숫자 서식으로 앞자리 0이 빠진 2000년대생 */
+    if (!/^[1-8]$/.test(g)) return '';
+    if (!((y < 2000) ? /[1256]/.test(g) : /[3478]/.test(g))) return '';
+    return ymd + '-' + g;
+  }catch(_){ return ''; }
+}
+/* [v783] 연체자현황 엑셀용 — 임(전)차인·공동계약자 생년월일·성별 + 공동계약자 연락처 (계약관리 AW·BC·BB열 · 공동계약자는 있을 때만) */
+function _dlqPartyExtra(cno){
+  var o = { t7: '', c7: '', cTel: '' };
+  try{
+    if (!Array.isArray(vacancyRawData)) return o;
+    var k = String(cno == null ? '' : cno).trim(); if (!k) return o;
+    var v = vacancyRawData.find(function(x){ return String((x && x.no) == null ? '' : x.no).trim() === k; });
+    if (!v) return o;
+    o.t7 = _dlqRrn7(v.tenantRrn);
+    if (_kcbNames(k).co) {
+      o.c7 = _dlqRrn7(v.coRrn);
+      var p = String(v.coPhone == null ? '' : v.coPhone).trim();
+      if (p && p !== '-') o.cTel = (typeof fmtPhone === 'function') ? (fmtPhone(p) || p) : p;
+    }
+  }catch(_){}
+  return o;
 }
 /* ── [v758] KCB 점수·KCB ID를 사람별로 읽기 — 임(전)차인 · 공동계약자 (관리자 지시 2026-12-02) ──
    · 📥 점수등록이 쓰는 형식: '홍길동 KCB점수 579, KCBID 118072561799, 김철수(공동계약자) KCB점수 612, KCBID 218072561799' → '(공동계약자)' 뒤쪽 = 공동계약자
