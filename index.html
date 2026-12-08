@@ -23487,6 +23487,7 @@ function cmgProgResetAll(){
   window._cmgProgRange = cmgProgDefaultRange();
   window._cmgProgUnchecked = 'all';
   window._cmgProgKpiFilter = 'all';
+  window._cmgProgLlFilter = 'all';   /* [v788] */
   window._cmgProgSort = 'cno';
   window._cmgProgSortDir = '';  // [v535] 정렬 방향도 디폴트로
   renderContractMgmtView();
@@ -25150,6 +25151,14 @@ function cmgBuildProgress(){
       });
     }
   }
+  /* [v788] 임대인 구분 필터 — 버튼 옆 건수는 이 필터 적용 전 기준 */
+  try {
+    var _llc = { all: rows.length, '신규': 0, '새물건': 0, '확인': 0, '기존': 0, '첫계약': 0 };
+    rows.forEach(function(r){ var k = _llRowCls(r); if (_llc[k] != null) _llc[k]++; });
+    window._cmgLlCounts = _llc;
+    var _llf = window._cmgProgLlFilter || 'all';
+    if (_llf !== 'all') rows = rows.filter(function(r){ return _llRowCls(r) === _llf; });
+  } catch(_llfE){}
   // [v89] KPI 카드 필터 적용
   var kpiF = window._cmgProgKpiFilter || 'all';
   if (kpiF !== 'all') {
@@ -25300,6 +25309,7 @@ function renderContractMgmtView(){
     // [v92] 어떤 필터가 활성화돼있는지 안내 + 초기화 버튼
     var activeFilters = [];
     if (window._cmgProgKpiFilter && window._cmgProgKpiFilter !== 'all') activeFilters.push('KPI: ' + window._cmgProgKpiFilter);
+    if (window._cmgProgLlFilter && window._cmgProgLlFilter !== 'all') activeFilters.push('임대인: ' + (window._cmgProgLlFilter === '첫계약' ? '첫 계약' : window._cmgProgLlFilter === '새물건' ? '새 물건' : window._cmgProgLlFilter));   /* [v788] */
     if (window._cmgProgUnchecked && window._cmgProgUnchecked !== 'all') activeFilters.push('미완 항목: ' + window._cmgProgUnchecked);
     var pr2 = window._cmgProgRange || {};
     if (pr2.start || pr2.end) activeFilters.push('기간: ' + (pr2.start||'?') + ' ~ ' + (pr2.end||'?'));
@@ -25380,6 +25390,7 @@ function renderContractMgmtView(){
       + ufBtn('nas', 'NAS')
       + (ufArr.length > 0 ? '<span style="font-size:10.5px;color:#6B7280;margin-left:6px">(선택 항목 중 하나라도 미완료인 계약)</span>' : '')
       + '</div>'
+      + _llFilterRow()   /* [v788] 임대인 구분 필터 */
       + '<div class="cmg-period-row" style="background:#F5F3FF;flex-wrap:wrap;align-items:center">'
       + '<span style="font-size:12px;color:#6D28D9;font-weight:700;margin-right:4px">정렬 기준:</span>'
       + sfBtn('cno', '계약번호')
@@ -29979,6 +29990,16 @@ function _llRoomCmp(a, b){
   var na = parseInt(String(a).replace(/[^0-9]/g, ''), 10) || 0, nb = parseInt(String(b).replace(/[^0-9]/g, ''), 10) || 0;
   return (na - nb) || String(a).localeCompare(String(b), 'ko');
 }
+/* [v788] 주소 키 — '구·군(없으면 시) | 도로명 건물번호' (도로명이 없으면 지번) · 괄호 안(동·지번 참고)은 뺌 · 못 읽으면 '' */
+function _llAddrKey(s){
+  s = String(s == null ? '' : s).replace(/\([^)]*\)/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!s) return '';
+  var d = (s.match(/([가-힣]+(?:구|군))(?=\s)/) || s.match(/([가-힣]+시)(?=\s)/) || [])[1] || '';
+  var m = s.replace(/(로|길)\s+(\d+)\s*번길/g, '$1$2번길').match(/([가-힣A-Za-z0-9]+(?:로|길))\s*(\d+(?:-\d+)?)/);
+  if (m) return d + '|' + m[1] + ' ' + m[2];
+  m = s.match(/([가-힣0-9]+(?:동|리|가))\s*(?:산\s*)?(\d+(?:-\d+)?)/);
+  return m ? (d + '|' + m[1] + ' ' + m[2]) : '';
+}
 function _llRecent(v){
   if (/종료|철회|삭제/.test(String(v && v.contractKind || ''))) return false;
   var t = _llTs(v.signDate) || _llTs(v.startDate); if (!t) return false;
@@ -29991,12 +30012,13 @@ function _llIdx(){
   var D = (typeof daeungRawData !== 'undefined' && Array.isArray(daeungRawData)) ? daeungRawData : [];
   var C = window._llIdxC;
   if (C && C.V === V && C.D === D && C.vn === V.length && C.dn === D.length) return C;
-  var X = { V: V, D: D, vn: V.length, dn: D.length, ready: D.length > 0, cno2b: {}, cno2v: {}, judge: {}, bInfo: {}, bRooms: {}, recs: {}, welB: {}, welC: {}, tryB: {}, tryC: {} };
+  var X = { V: V, D: D, vn: V.length, dn: D.length, ready: D.length > 0, cno2b: {}, cno2v: {}, cno2a: {}, judge: {}, bInfo: {}, bRooms: {}, recs: {}, welB: {}, welC: {}, tryB: {}, tryC: {}, welT: {}, tryT: {}, welN: {}, tryN: {} };   /* [v788] cno2a 주소 키 · welT/welN 임대인 기준 */
   var L = [];
   V.forEach(function(v){
     var no = String(v && v.no || '').trim(); if (!no) return;
     var b = String(v.propBuilding || '').trim();
     X.cno2b[no] = b; X.cno2v[no] = v; L.push(v);
+    X.cno2a[no] = _llAddrKey(v.propAddr);   /* [v788] */
     if (!b) return;
     var bi = X.bInfo[b] || (X.bInfo[b] = { names: [], latest: '', latestN: -1, act: '', actN: -1 });
     var nm = String(v.landlordName || '').trim();
@@ -30009,19 +30031,21 @@ function _llIdx(){
   });
   Object.keys(X.bRooms).forEach(function(b){ X.bRooms[b].sort(_llRoomCmp); });
   L.sort(function(a, b){ return _llNo(a.no) - _llNo(b.no); });
-  var sT = {}, sNB = {}, sN = {}, sB = {};
+  var sT = {}, sNB = {}, sN = {}, sB = {}, sA = {}, sNA = {};   /* [v788] sA·sNA = 주소 키 */
   L.forEach(function(v){
     var no = String(v.no).trim(), tels = _llTels(v.landlordPhone), nm = _llNm(v.landlordName), b = String(v.propBuilding || '').trim(), c, why;
-    if (tels.some(function(t){ return sT[t]; })) { c = sB[b] ? '기존' : '새물건'; why = '먼저 등록된 계약에 같은 임대인 전화번호' + (sB[b] ? '' : ' · 이 건물은 처음'); }
-    else if (nm && b && sNB[nm + '|' + b]) { c = '기존'; why = '먼저 등록된 계약에 같은 임대인 이름 + 건물명'; }
-    else if (nm && sN[nm]) { c = '확인'; why = '임대인 이름만 같은 계약이 있음 (전화번호·건물명 다름) — 같은 분인지 확인'; }
-    else if (b && sB[b]) { c = '확인'; why = '건물명만 같은 계약이 있음 (임대인 이름·전화번호 다름) — 소유자 변경 여부 확인'; }
-    else { c = '신규'; why = '먼저 등록된 계약에 같은 임대인이 없음' + (tels.length ? '' : ' (연락처 없음 — 이름·건물명으로만 비교)'); }
+    var ak = X.cno2a[no] || '', bSeen = !!(b && sB[b]), aSeen = !!(ak && sA[ak]);   /* [v788] 건물명 또는 주소가 같으면 같은 건물 */
+    if (tels.some(function(t){ return sT[t]; })) { c = (bSeen || aSeen) ? '기존' : '새물건'; why = '먼저 등록된 계약에 같은 임대인 전화번호' + (bSeen ? '' : (aSeen ? ' · 주소가 같은 건물 (건물명만 다르게 적힘)' : ' · 이 건물은 처음')); }
+    else if (nm && ((b && sNB[nm + '|' + b]) || (ak && sNA[nm + '|' + ak]))) { c = '기존'; why = '먼저 등록된 계약에 같은 임대인 이름 + 같은 건물(건물명 또는 주소)'; }
+    else if (nm && sN[nm]) { c = '확인'; why = '임대인 이름만 같은 계약이 있음 (전화번호·건물 다름) — 같은 분인지 확인'; }
+    else if (bSeen || aSeen) { c = '확인'; why = (bSeen ? '건물명' : '주소') + '만 같은 계약이 있음 (임대인 이름·전화번호 다름) — 소유자 변경 여부 확인'; }
+    else { c = '신규'; why = '먼저 등록된 계약에 같은 임대인이 없음' + (tels.length ? '' : ' (연락처 없음 — 이름·건물로만 비교)'); }
     X.judge[no] = { c: c, why: why, recent: _llRecent(v) };
     if (/철회/.test(String(v.contractKind || ''))) return;   /* 철회 계약은 비교 대상에서 뺌 */
     tels.forEach(function(t){ sT[t] = 1; });
-    if (nm) { sN[nm] = 1; if (b) sNB[nm + '|' + b] = 1; }
+    if (nm) { sN[nm] = 1; if (b) sNB[nm + '|' + b] = 1; if (ak) sNA[nm + '|' + ak] = 1; }
     if (b) sB[b] = 1;
+    if (ak) sA[ak] = 1;
   });
   D.forEach(function(r){
     if (!r) return;
@@ -30037,6 +30061,10 @@ function _llIdx(){
       var wk = LL_WEL_TRY[String(r.progress || '').trim()] ? 'try' : 'wel', mB = X[wk + 'B'], mC = X[wk + 'C'];
       if (!mB[b] || x.ts >= mB[b].ts) mB[b] = x;
       if (!mC[no] || x.ts >= mC[no].ts) mC[no] = x;
+      /* [v788] 같은 임대인 기준 — 전화번호마다 · 전화번호가 없을 때를 위해 이름+건물(건물명·주소) */
+      var v2 = X.cno2v[no] || {}, nm2 = _llNm(v2.landlordName), ak2 = X.cno2a[no] || '', mT = X[wk + 'T'], mN = X[wk + 'N'];
+      _llTels(v2.landlordPhone).forEach(function(t){ if (!mT[t] || x.ts >= mT[t].ts) mT[t] = x; });
+      if (nm2) [nm2 + '|' + b, ak2 ? (nm2 + '|' + ak2) : ''].forEach(function(k){ if (k && (!mN[k] || x.ts >= mN[k].ts)) mN[k] = x; });
     }
   });
   Object.keys(X.recs).forEach(function(b){ X.recs[b].sort(function(a, c){ return (c.ts - a.ts) || ((c.r._idx || 0) - (a.r._idx || 0)); }); });
@@ -30062,7 +30090,14 @@ function _llRowInfo(cno){
   try {
     var X = _llIdx(), no = String(cno == null ? '' : cno).trim(), j = X.judge[no];
     if (!j) return null;
-    var b = X.cno2b[no], w = X.welC[no] || (b ? X.welB[b] : null), t = X.tryC[no] || (b ? X.tryB[b] : null);
+    var b = X.cno2b[no], a = X.cno2a[no] || '', v = X.cno2v[no] || {}, tl = _llTels(v.landlordPhone), nm = _llNm(v.landlordName);
+    var pick = function(k){   /* [v788] 같은 계약 · 같은 임대인 전화번호 · (이름 + 같은 건물명/주소) 기록 중 가장 최근 */
+      var best = X[k + 'C'][no] || null;
+      tl.forEach(function(t1){ var y = X[k + 'T'][t1]; if (y && (!best || y.ts > best.ts)) best = y; });
+      if (nm) [nm + '|' + b, a ? (nm + '|' + a) : ''].forEach(function(kk){ var y = kk ? X[k + 'N'][kk] : null; if (y && (!best || y.ts > best.ts)) best = y; });
+      return best;
+    };
+    var w = pick('wel'), t = pick('try');
     return { c: j.c, why: j.why, recent: !!j.recent, wel: w ? w.ts : 0, tried: (!w && t) ? t.ts : 0, ready: X.ready };   /* [v787] tried = 통화 시도만 */
   } catch(_){ return null; }
 }
@@ -30097,6 +30132,25 @@ function _llCellHtml(r){
     var cn = String(r.cno == null ? '' : r.cno).replace(/[^0-9A-Za-z_-]/g, '');
     return '<td class="ll-td" onclick="_llMemo(\'' + cn + '\',\'' + c2 + '\',\'contractMgmt\',event)" title="' + _llEsc(tip) + '">' + bd + w + '</td>';
   } catch(_){ return '<td>—</td>'; }
+}
+/* [v788] 임대인 구분 필터 — 신규(최근 90일 진행 계약) · 새 물건 · 확인 · 기존 · 첫 계약(90일 지난 신규) */
+function _llRowCls(r){ var j = r && r.ll; if (!j) return ''; if (j.c === '신규') return j.recent ? '신규' : '첫계약'; return j.c; }
+function cmgSetProgLl(v){ window._cmgProgLlFilter = v || 'all'; renderContractMgmtView(); }
+function _llFilterRow(){
+  try {
+    var f = window._cmgProgLlFilter || 'all', cn = window._cmgLlCounts || {};
+    var opts = [['all', '전체'], ['신규', '🆕 신규'], ['새물건', '🏢 새 물건'], ['확인', '⚠ 확인'], ['기존', '기존'], ['첫계약', '첫 계약']];
+    return '<div class="cmg-period-row" style="background:#FFF7ED;flex-wrap:wrap;align-items:center">'
+      + '<span style="font-size:12px;color:#C2410C;font-weight:700;margin-right:4px">임대인:</span>'
+      + opts.map(function(o){
+          var on = (f === o[0]), n = (o[0] === 'all') ? cn.all : cn[o[0]];
+          return '<label style="display:inline-flex;align-items:center;gap:3px;font-size:11.5px;cursor:pointer;font-weight:' + (on ? '700' : '500') + ';color:' + (on ? '#C2410C' : '#374151') + '">'
+            + '<input type="radio" name="cmgProgLl" ' + (on ? 'checked' : '') + ' onchange="cmgSetProgLl(\'' + o[0] + '\')"> ' + o[1]
+            + (n != null ? ' <span style="color:#94A3B8;font-weight:600">' + n + '</span>' : '') + '</label>';
+        }).join('')
+      + '<span style="font-size:10.5px;color:#6B7280;margin-left:6px">신규 = 최근 90일 진행 계약의 처음 거래 임대인 · 첫 계약 = 90일 지난 신규</span>'
+      + '</div>';
+  } catch(_){ return ''; }
 }
 function _llKpiCard(rows, kpiCard){
   try {
@@ -30256,7 +30310,8 @@ function _llAdd(btn, ev){
     var box = btn.closest('.ll-box'), b = box ? (box.getAttribute('data-llb') || '') : '';
     var X = _llIdx(), bi = X.bInfo[b] || {}, cno = bi.act || bi.latest;
     if (!cno) { btn.textContent = '이 건물 계약을 찾지 못함'; return; }
-    _llMemo(cno, X.welB[b] ? '서비스 안내·정기 연락' : '웰컴 전화', 'property', null);   /* 웰컴 전화 기록이 이미 있으면 정기 연락으로 */
+    var inf = _llRowInfo(cno);   /* [v788] 같은 임대인 기준 */
+    _llMemo(cno, (inf && inf.wel) ? '서비스 안내·정기 연락' : '웰컴 전화', 'property', null);   /* 웰컴 전화 기록이 이미 있으면 정기 연락으로 */
   } catch(e){ console.warn('[v786] 임대인 기록:', e); }
 }
 function _llInjectCss(){
