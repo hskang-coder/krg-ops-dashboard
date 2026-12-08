@@ -3323,7 +3323,7 @@ function dre_norm(f, v){
   return dre_s(v);
 }
 function dre_hash(s){ s = dre_s(s); var h = 0x811c9dc5; for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(36) + '.' + s.length; }
-function dre_payLabel(jt){ jt = String(jt || '').trim(); return (jt === '중도퇴실관리' || jt === '퇴실관리') ? '실퇴실일' : ((jt === '갱신관리' || jt === '계약(입주)관리') ? '재연락일정' : '입금예정일'); }
+function dre_payLabel(jt){ jt = String(jt || '').trim(); return (jt === '중도퇴실관리' || jt === '퇴실관리') ? '실퇴실일' : ((jt === '갱신관리' || jt === '계약(입주)관리' || jt === '물건(임대인)관리') ? '재연락일정' : '입금예정일'); }
 function dre_opts(list, cur, blank){
   var a = list.slice(); cur = String(cur == null ? '' : cur).trim();
   if (cur && a.indexOf(cur) < 0) a.unshift(cur);
@@ -3588,12 +3588,12 @@ function buildResponseTableHTML(responses) {
   // [v225] 컬럼 헤더 — jobFilter에 따라 입금예정일 / 재연락일정 동적 변경
   const dateColLabel = (jobFilter === '수납관리' || jobFilter === '연체관리' || jobFilter === '법무관리') ? '입금예정일'
                      : (jobFilter === '중도퇴실관리' || jobFilter === '퇴실관리') ? '실퇴실일'   // [v547] D열 = 실퇴실일
-                     : (jobFilter === '갱신관리' || jobFilter === '계약(입주)관리') ? '재연락일정'
+                     : (jobFilter === '갱신관리' || jobFilter === '계약(입주)관리' || jobFilter === '물건(임대인)관리') ? '재연락일정'
                      : '입금예정일/대응일';  // [v480] 라벨 변경
   // [v427 crx] 타임라인 렌더 — 필터·데이터 로직은 기존 그대로, 표시만 변경
   const payLabel = (jobFilter === '수납관리' || jobFilter === '연체관리' || jobFilter === '법무관리') ? '입금예정'
                  : (jobFilter === '중도퇴실관리' || jobFilter === '퇴실관리') ? '실퇴실'   // [v547]
-                 : (jobFilter === '갱신관리' || jobFilter === '계약(입주)관리') ? '재연락'
+                 : (jobFilter === '갱신관리' || jobFilter === '계약(입주)관리' || jobFilter === '물건(임대인)관리') ? '재연락'
                  : '예정일';
   // [v499] 목업 반영 — 최근 8건만 기본 표시, "전체 N건 보기 ↓ / 접기 ↑" 토글
   const SHOW_N = 8;
@@ -3604,8 +3604,8 @@ function buildResponseTableHTML(responses) {
   return `<div style="padding:2px 8px 6px">
     <div class="crx-rtl">${visible.map((r,i) => {
       const jt = String(r.jobType||'').trim();
-      const jtColor = jt==='연체관리' ? '#DC2626' : jt==='중도퇴실관리' ? '#4F46E5' : jt==='퇴실관리' ? '#0E7490' : jt==='수납관리' ? '#0284C7' : jt==='갱신관리' ? '#0F766E' : jt==='계약(입주)관리' ? '#166534' : '#6B7280';   /* [v547] 퇴실관리 */
-      const jtBg    = jt==='연체관리' ? '#FEE2E2' : jt==='중도퇴실관리' ? '#EDE9FE' : jt==='퇴실관리' ? '#CFFAFE' : jt==='수납관리' ? '#E0F2FE' : jt==='갱신관리' ? '#CCFBF1' : jt==='계약(입주)관리' ? '#DCFCE7' : '#F3F4F6';
+      const jtColor = jt==='연체관리' ? '#DC2626' : jt==='중도퇴실관리' ? '#4F46E5' : jt==='퇴실관리' ? '#0E7490' : jt==='수납관리' ? '#0284C7' : jt==='갱신관리' ? '#0F766E' : jt==='계약(입주)관리' ? '#166534' : jt==='물건(임대인)관리' ? '#C2410C' : '#6B7280';   /* [v786] */   /* [v547] 퇴실관리 */
+      const jtBg    = jt==='연체관리' ? '#FEE2E2' : jt==='중도퇴실관리' ? '#EDE9FE' : jt==='퇴실관리' ? '#CFFAFE' : jt==='수납관리' ? '#E0F2FE' : jt==='갱신관리' ? '#CCFBF1' : jt==='계약(입주)관리' ? '#DCFCE7' : jt==='물건(임대인)관리' ? '#FFEDD5' : '#F3F4F6';
       return `<div class="crx-rtl-item">
         <span class="crx-rtl-dot" style="background:${jtColor}"></span>
         <div class="crx-rtl-head">
@@ -3743,7 +3743,7 @@ function _respIsLegal(r){
 function buildJobFilterBar(responses) {
   const sel = window._respJobFilter || '전체';
   // [v66] 계약(입주)관리 추가
-  const counts = { '전체': responses.length, '연체관리': 0, '중도퇴실관리': 0, '퇴실관리': 0, '수납관리': 0, '갱신관리': 0, '계약(입주)관리': 0, '법무관리': 0 };   /* [v547] */
+  const counts = { '전체': responses.length, '연체관리': 0, '중도퇴실관리': 0, '퇴실관리': 0, '수납관리': 0, '갱신관리': 0, '계약(입주)관리': 0, '물건(임대인)관리': 0, '법무관리': 0 };   /* [v786] */   /* [v547] */
   responses.forEach(r => { const jt = String(r.jobType||'').trim(); if (counts[jt] !== undefined) counts[jt]++; if (_respIsLegal(r)) counts['법무관리']++; });
   function pill(val) {
     const active = (val === sel);
@@ -3757,11 +3757,12 @@ function buildJobFilterBar(responses) {
     else if (val === '퇴실관리') { bg = active ? '#0E7490' : '#CFFAFE'; fg = active ? '#fff' : '#0E7490'; }  /* [v547] */
     else if (val === '계약(입주)관리') { bg = active ? '#16A34A' : '#DCFCE7'; fg = active ? '#fff' : '#166534'; }  /* [v66] */
     else if (val === '법무관리') { bg = active ? '#854F0B' : '#FAEEDA'; fg = active ? '#fff' : '#854F0B'; }  /* [v388] */
+    else if (val === '물건(임대인)관리') { bg = active ? '#EA580C' : '#FFEDD5'; fg = active ? '#fff' : '#C2410C'; }  /* [v786] */
     else { bg = active ? '#4F46E5' : '#F3F4F6'; fg = active ? '#fff' : '#374151'; }
     return `<button onclick="setRespJobFilter('${val}')" style="background:${bg};color:${fg};border:none;padding:4px 12px;border-radius:14px;font-size:11.5px;font-weight:700;cursor:pointer;margin-right:6px">${val} <span style="opacity:.7;font-weight:600">(${counts[val]})</span></button>`;
   }
   // [v66/v70] 순서: 전체 → 수납관리 → 연체관리 → 갱신관리 → 중도퇴실관리 → 계약(입주)관리 (담당자 필터는 v69 별도 컬럼으로 대체)
-  return `<div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;padding:0 4px 8px">${pill('전체')}${pill('수납관리')}${pill('연체관리')}${pill('갱신관리')}${pill('중도퇴실관리')}${pill('퇴실관리')}${pill('계약(입주)관리')}${pill('법무관리')}</div>`;
+  return `<div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;padding:0 4px 8px">${pill('전체')}${pill('수납관리')}${pill('연체관리')}${pill('갱신관리')}${pill('중도퇴실관리')}${pill('퇴실관리')}${pill('계약(입주)관리')}${pill('물건(임대인)관리')}${pill('법무관리')}</div>`;
 }
 
 // [v503] 갱신심사 카드 지연 재판정 — 입금데이터 로딩 완료 후 승인/조건부/거절 갱신
@@ -25132,6 +25133,7 @@ function cmgBuildProgress(){
       checks: checks,
       trueCnt: trueCnt,
       pct: pct,
+      ll: _llRowInfo(cno),   /* [v786] 임대인 구분(신규·새 물건·확인·기존) · 웰컴 전화 */
       rentReport: v.imdaeShingo || ''                                                // [v535.1] CQ열 KRG임대차 상태값 (완료/접수완료/신고제외/-)
     });
   });
@@ -25153,6 +25155,7 @@ function cmgBuildProgress(){
   if (kpiF !== 'all') {
     var todayMid = new Date(); todayMid.setHours(0,0,0,0);
     rows = rows.filter(function(r){
+      if (kpiF === 'newLandlord') return !!(r.ll && r.ll.c === '신규' && r.ll.recent);   /* [v786] 최근 진행 계약의 신규 임대인 */
       if (kpiF === 'completed') return r.pct === 100;
       if (kpiF === 'pending')   return r.pct < 100;
       if (kpiF === 'overdue') {
@@ -25182,6 +25185,7 @@ function cmgBuildProgress(){
     else if (sortKey === 'startDate') res = _cmp(a.startDate ? a.startDate.getTime() : -Infinity, b.startDate ? b.startDate.getTime() : -Infinity);
     else if (sortKey === 'pct')       res = _cmp(a.pct, b.pct);
     else if (sortKey === 'miss')      res = _cmp(a.trueCnt, b.trueCnt);
+    else if (sortKey === 'llType')    res = _cmp(_llRank(a), _llRank(b));   /* [v786] 신규 → 확인 → 새 물건 → 기존 */
     else if (_chkK[sortKey] !== undefined) res = _cmp(a.checks[_chkK[sortKey]] ? 1 : 0, b.checks[_chkK[sortKey]] ? 1 : 0);
     else if (_strK[sortKey]) {
       var av = String(a[sortKey] == null ? '' : a[sortKey]).trim(), bv = String(b[sortKey] == null ? '' : b[sortKey]).trim();
@@ -25234,6 +25238,7 @@ function renderContractMgmtView(){
   }
   var rows = cmgBuildProgress();
   var period = window._cmgPeriod || 'all';
+  _llDrEnsure(function(){ if (document.querySelector('#contractMgmtView.active')) renderContractMgmtView(); });   /* [v786] 웰컴 전화 기록 확인용 — Daily Report가 없으면 한 번 받아 와서 다시 그림 */
   // KPI
   var kpi = { total: rows.length, completed: 0, pending: 0, overdue: 0, avgPct: 0 };
   var sumPct = 0;
@@ -25281,11 +25286,12 @@ function renderContractMgmtView(){
       + '<div class="cmg-kpi-sub">' + sub + '</div>'
       + '</div>';
   };
-  var kpiHtml = '<div class="cmg-kpi-row">'
+  var kpiHtml = '<div class="cmg-kpi-row cmg-kpi-6">'   /* [v786] 6칸 */
     + kpiCard('all',       '전체 계약자',  kpi.total,     null,      '선택 기간 기준')
     + kpiCard('completed', '진척 완료',    kpi.completed, '#16A34A', '5개 모두 체크')
     + kpiCard('pending',   '진행 중',      kpi.pending,   '#F59E0B', '미완 항목 있음')
     + kpiCard('overdue',   '긴급 대응',    kpi.overdue,   '#DC2626', 'D-7 + 진척 &lt; 80%')
+    + _llKpiCard(rows, kpiCard)   /* [v786] 🆕 신규 임대인 · 웰컴 전화 미등록 */
     + kpiCard(null,        '평균 진척률',  kpi.avgPct + '%', null,   '전체 평균')
     + '</div>';
 
@@ -25391,7 +25397,7 @@ function renderContractMgmtView(){
       + '<thead><tr>'
       + '<th style="cursor:default" onclick="event.stopPropagation()">No</th>'
       + _th('cno', '계약번호') + _th('name', '계약자') + _th('tel', '연락처')
-      + _th('contractInfo', '계약정보') + _th('startDate', '시작일') + _th('signDate', '계약체결일')   /* [v780] */
+      + _th('contractInfo', '계약정보') + _th('llType', '임대인') + _th('startDate', '시작일') + _th('signDate', '계약체결일')   /* [v780] */
       + _th('partnerName', '부동산') + _th('partnerPerson', '계약담당자')
       + _th('contractStatus', '계약상태')
       + _th('chk0', '홈버튼', 1) + _th('chk1', '전자계약', 1)
@@ -25410,6 +25416,7 @@ function renderContractMgmtView(){
             + '<td><b>' + (r.name||'—') + '</b></td>'
             + '<td style="font-size:11px;color:#6B7280">' + (r.tel||'—') + '</td>'
             + '<td style="font-size:11px;color:#6B7280">' + (r.contractInfo||'—') + '</td>'
+            + _llCellHtml(r)   /* [v786] 임대인 구분 · 웰컴 전화 */
             + '<td style="font-size:11px;color:#6B7280">' + cmgFmtDate(r.startDate) + (dDay !== null && dDay <= 7 && r.pct < 80 ? ' <span style="color:#DC2626;font-size:10px;font-weight:700">D' + (dDay >= 0 ? '-'+dDay : '+'+Math.abs(dDay)) + '</span>' : '') + '</td>'
             + '<td style="font-size:11px;color:#6B7280">' + (r.signDate||'—') + '</td>'   /* [v780] 계약체결일 */
             + '<td style="font-size:11px;color:#374151">' + (r.partnerName||'—') + '</td>'
@@ -29920,6 +29927,380 @@ function okpi_jumpToCk(person, period){
 }
 
 // ─────────────────────────────────────────────────────────────────
+/* ══════════════════════════════════════════════════════════════════════
+   [v786] 물건(임대인)관리 — 임대인 연락·관리 기록 (관리자 지시 2026-12-08)
+   · 등록: 빠른 메모 1차 '물건(임대인)관리' · 2차 · 진척 · 관리 항목 칩 → 지금 빠른 메모 저장 경로(kpi_log) 그대로
+       관리 항목은 메모 앞에 '[관리: 청소, 방역·소독]'으로 붙여 저장 (새 열 없음)
+   · 계약관리 진척표 '임대인' 열: 먼저 등록된 계약(계약번호가 더 작은 계약)과 비교 — 화면 계산만, 저장 없음
+       전화번호 일치 → 기존(그 건물이 처음이면 새 물건) · 이름+건물명 일치 → 기존 · 이름만/건물명만 → 확인 · 없음 → 신규
+       '계약 철회' 계약은 비교 대상에서 뺌 · 임대인 전화번호는 판정에만 쓰고 화면에 보여주지 않음
+   · 물건관리 건물 카드 '🏠 임대인 관리': 관리 항목 체크(기록이 있으면 자동 ✓) + 대응 내역 (건물명 기준)
+       이전 기록(계약(입주)관리 > 전화응대(임대인) · 퇴실관리 > 임대인대응)도 '이전'으로 함께 — 시트는 그대로, 읽기만
+   ══════════════════════════════════════════════════════════════════════ */
+var LL_CAT = '물건(임대인)관리';
+var LL_ITEMS = [
+  { k:'청소', i:'🧹' }, { k:'방역·소독', i:'🐜' }, { k:'누수·배관', i:'💧' }, { k:'쓰레기·분리수거', i:'🗑️' },
+  { k:'시설 보수', i:'🔧', t:'전등·도어락·CCTV 등' }, { k:'소방·안전 점검', i:'🧯' }, { k:'정화조·물탱크', i:'🚰' }, { k:'기타', i:'📌' }
+];
+var LL_ITEM_SUBS = { '관리 요청(청소·방역 등)':2, '관리 결과 보고':2, '수리·하자':1, '민원 대응':1 };   /* 2 = 관리 항목 1개 이상 필수 · 1 = 선택 */
+var LL_PREV = { '계약(입주)관리|전화응대(임대인)':1, '퇴실관리|임대인대응':1 };   /* 이전 기록 — 읽기만 */
+var LL_DONE = { '처리완료':1, '종료':1 };
+var LL_RECENT_DAYS = 90;   /* 웰컴 전화 대상 = 계약체결일(없으면 시작일)이 최근 90일 안이거나 앞으로인 진행 계약 (종료·철회·삭제 제외) */
+function _llEsc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]; }); }
+function _llTels(p){
+  var out = [];
+  String(p == null ? '' : p).split(/[\/,;|]|\s{2,}|\r?\n/).forEach(function(part){
+    var d = String(part).replace(/[^0-9]/g, '');
+    if (/^1\d{9}$/.test(d)) d = '0' + d;   /* 숫자 서식으로 빠진 앞자리 0 */
+    if (/^0\d{8,10}$/.test(d) && out.indexOf(d) < 0) out.push(d);
+  });
+  return out;
+}
+function _llNm(s){ return String(s == null ? '' : s).replace(/주식회사|\(주\)|㈜/g, '').replace(/[\s()（）·.,]/g, ''); }
+function _llNo(c){ var n = parseInt(String(c == null ? '' : c).replace(/[^0-9]/g, ''), 10); return isNaN(n) ? 0 : n; }
+function _llSame(a, b){ try { if (typeof _normCno === 'function') return _normCno(a) === _normCno(b); } catch(_){} return String(a == null ? '' : a).trim() === String(b == null ? '' : b).trim(); }
+function _llTs(raw){ try { var d = _parseAnyDateCell(raw); return d ? new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() : 0; } catch(_){ return 0; } }
+function _llMd(ts){ if (!ts) return ''; var d = new Date(ts); return String(d.getMonth() + 1).padStart(2, '0') + '.' + String(d.getDate()).padStart(2, '0'); }
+/* 메모 앞 표시 읽기 — '[관리: 청소, 방역·소독] [호실: 301호] 본문' (순서 무관 · 관리 항목은 정해진 이름만 인식) */
+function _llParse(t){
+  var s = String(t == null ? '' : t), items = [], room = '', m, re = /^\s*\[(관리|호실):\s*([^\]]*)\]/;
+  while ((m = re.exec(s))) {
+    var v = m[2];
+    if (m[1] === '관리') items = LL_ITEMS.map(function(x){ return x.k; }).filter(function(k){ return v.indexOf(k) >= 0; });
+    else room = v.trim();
+    s = s.slice(m[0].length);
+  }
+  return { items: items, room: room, body: s.replace(/^\s+/, '') };
+}
+function _llTagsOf(t){ return _llParse(t).items; }
+function _llBody(t){ return _llParse(t).body; }
+function _llRoomCmp(a, b){
+  var na = parseInt(String(a).replace(/[^0-9]/g, ''), 10) || 0, nb = parseInt(String(b).replace(/[^0-9]/g, ''), 10) || 0;
+  return (na - nb) || String(a).localeCompare(String(b), 'ko');
+}
+function _llRecent(v){
+  if (/종료|철회|삭제/.test(String(v && v.contractKind || ''))) return false;
+  var t = _llTs(v.signDate) || _llTs(v.startDate); if (!t) return false;
+  var T = new Date(); T.setHours(0, 0, 0, 0);
+  return t >= T.getTime() - LL_RECENT_DAYS * 86400000;
+}
+/* 색인 — 데이터(배열)가 바뀔 때만 한 번 만들고 재사용 (행마다 전체 검색 없음) */
+function _llIdx(){
+  var V = (typeof vacancyRawData !== 'undefined' && Array.isArray(vacancyRawData)) ? vacancyRawData : [];
+  var D = (typeof daeungRawData !== 'undefined' && Array.isArray(daeungRawData)) ? daeungRawData : [];
+  var C = window._llIdxC;
+  if (C && C.V === V && C.D === D && C.vn === V.length && C.dn === D.length) return C;
+  var X = { V: V, D: D, vn: V.length, dn: D.length, ready: D.length > 0, cno2b: {}, cno2v: {}, judge: {}, bInfo: {}, bRooms: {}, recs: {}, welB: {}, welC: {} };
+  var L = [];
+  V.forEach(function(v){
+    var no = String(v && v.no || '').trim(); if (!no) return;
+    var b = String(v.propBuilding || '').trim();
+    X.cno2b[no] = b; X.cno2v[no] = v; L.push(v);
+    if (!b) return;
+    var bi = X.bInfo[b] || (X.bInfo[b] = { names: [], latest: '', latestN: -1, act: '', actN: -1 });
+    var nm = String(v.landlordName || '').trim();
+    if (nm && bi.names.indexOf(nm) < 0) bi.names.push(nm);
+    var rm = String(v.propRoom || '').trim();
+    if (rm) { var rs = X.bRooms[b] || (X.bRooms[b] = []); if (rs.indexOf(rm) < 0) rs.push(rm); }
+    var n = _llNo(no), ck = String(v.contractKind || '');
+    if (n > bi.latestN) { bi.latestN = n; bi.latest = no; }
+    if (!/종료|철회|삭제/.test(ck) && n > bi.actN) { bi.actN = n; bi.act = no; }
+  });
+  Object.keys(X.bRooms).forEach(function(b){ X.bRooms[b].sort(_llRoomCmp); });
+  L.sort(function(a, b){ return _llNo(a.no) - _llNo(b.no); });
+  var sT = {}, sNB = {}, sN = {}, sB = {};
+  L.forEach(function(v){
+    var no = String(v.no).trim(), tels = _llTels(v.landlordPhone), nm = _llNm(v.landlordName), b = String(v.propBuilding || '').trim(), c, why;
+    if (tels.some(function(t){ return sT[t]; })) { c = sB[b] ? '기존' : '새물건'; why = '먼저 등록된 계약에 같은 임대인 전화번호' + (sB[b] ? '' : ' · 이 건물은 처음'); }
+    else if (nm && b && sNB[nm + '|' + b]) { c = '기존'; why = '먼저 등록된 계약에 같은 임대인 이름 + 건물명'; }
+    else if (nm && sN[nm]) { c = '확인'; why = '임대인 이름만 같은 계약이 있음 (전화번호·건물명 다름) — 같은 분인지 확인'; }
+    else if (b && sB[b]) { c = '확인'; why = '건물명만 같은 계약이 있음 (임대인 이름·전화번호 다름) — 소유자 변경 여부 확인'; }
+    else { c = '신규'; why = '먼저 등록된 계약에 같은 임대인이 없음' + (tels.length ? '' : ' (연락처 없음 — 이름·건물명으로만 비교)'); }
+    X.judge[no] = { c: c, why: why, recent: _llRecent(v) };
+    if (/철회/.test(String(v.contractKind || ''))) return;   /* 철회 계약은 비교 대상에서 뺌 */
+    tels.forEach(function(t){ sT[t] = 1; });
+    if (nm) { sN[nm] = 1; if (b) sNB[nm + '|' + b] = 1; }
+    if (b) sB[b] = 1;
+  });
+  D.forEach(function(r){
+    if (!r) return;
+    var jt = String(r.jobType || '').trim(), js = String(r.jobSub || '').trim(), no = String(r.no || '').trim();
+    var mine = (jt === LL_CAT), prev = !mine && !!LL_PREV[jt + '|' + js];
+    if (!mine && !prev) return;
+    var b = X.cno2b[no]; if (!b) return;
+    var P = mine ? _llParse(r.content) : null;
+    var x = { r: r, prev: prev, ts: _llTs(r.date), tags: P ? P.items : [], body: P ? P.body : String(r.content || ''),
+              room: P ? P.room : String((X.cno2v[no] || {}).propRoom || '').trim() };   /* 호실: 기록할 때 고른 호실 · 이전 기록은 그 계약의 호실 */
+    (X.recs[b] = X.recs[b] || []).push(x);
+    if (mine && js === '웰컴 전화') {
+      if (!X.welB[b] || x.ts >= X.welB[b].ts) X.welB[b] = x;
+      if (!X.welC[no] || x.ts >= X.welC[no].ts) X.welC[no] = x;
+    }
+  });
+  Object.keys(X.recs).forEach(function(b){ X.recs[b].sort(function(a, c){ return (c.ts - a.ts) || ((c.r._idx || 0) - (a.r._idx || 0)); }); });
+  window._llIdxC = X;
+  return X;
+}
+/* Daily Report가 아직 없으면 한 번만 받아 오고 다시 그림 (실패해도 화면은 그대로) */
+function _llDrEnsure(after){
+  try {
+    if (typeof daeungRawData !== 'undefined' && Array.isArray(daeungRawData) && daeungRawData.length) return true;
+    if (window._llDrLoading || typeof fetchSheetByGid !== 'function') return false;
+    window._llDrLoading = 1;
+    fetchSheetByGid(DAILY_RPT_GID).then(function(r){
+      window._llDrLoading = 0;
+      var nd = parseDailyReport(r);
+      if (Array.isArray(nd) && nd.length) { daeungRawData = _keepBig(daeungRawData, nd); if (after) after(); }
+    }).catch(function(){ window._llDrLoading = 0; });
+  } catch(_){ window._llDrLoading = 0; }
+  return false;
+}
+/* ── 계약관리 진척표 ── */
+function _llRowInfo(cno){
+  try {
+    var X = _llIdx(), no = String(cno == null ? '' : cno).trim(), j = X.judge[no];
+    if (!j) return null;
+    var b = X.cno2b[no], w = X.welC[no] || (b ? X.welB[b] : null);
+    return { c: j.c, why: j.why, recent: !!j.recent, wel: w ? w.ts : 0, ready: X.ready };
+  } catch(_){ return null; }
+}
+function _llRank(r){   /* 최근 계약: 신규 → 확인 → 새 물건 → 기존 · 그다음 지난 계약 */
+  if (!r || !r.ll) return 9;
+  var c = r.ll.c, k = c === '신규' ? 0 : c === '확인' ? 1 : c === '새물건' ? 2 : 3;
+  return r.ll.recent ? k : 4 + k;
+}
+function _llCellHtml(r){
+  try {
+    _llInjectCss();
+    var j = r && r.ll;
+    if (!j) return '<td style="color:#CBD5E1;text-align:center">—</td>';
+    var L = ({ '신규': ['ll-new', '🆕 신규', '첫 계약'], '새물건': ['ll-nb', '🏢 새 물건', '새 물건'], '확인': ['ll-chk', '⚠ 확인', '확인'], '기존': ['ll-old', '기존', '기존'] })[j.c] || ['ll-old', j.c, j.c];
+    var bd, w = '', tip = j.why;
+    if (j.c === '기존') {
+      bd = '<span class="ll-b ll-old">기존</span>';
+    } else if (!j.recent) {   /* 지난 계약 — 판정만 흐리게, 웰컴 전화 표시 없음 */
+      bd = '<span class="ll-b ll-dim">' + L[2] + '</span>';
+      tip += ' · 최근 ' + LL_RECENT_DAYS + '일 안의 진행 계약이 아니어서 웰컴 전화 대상에서 뺌';
+    } else {
+      bd = '<span class="ll-b ' + L[0] + '">' + L[1] + '</span>';
+      if (j.c === '신규' || j.c === '확인') {
+        if (j.wel) { w = '<span class="ll-w ll-ok">✅ ' + _llMd(j.wel) + '</span>'; tip += ' · 웰컴 전화 ' + _llMd(j.wel) + ' 기록됨'; }
+        else if (!j.ready) w = '<span class="ll-w ll-wait">확인 중…</span>';
+        else w = '<span class="ll-w ll-no">📞 미등록</span>';
+      }
+    }
+    var c2 = (j.c === '기존' || j.c === '새물건') ? '서비스 안내·정기 연락' : '웰컴 전화';
+    tip += ' — 누르면 이 계약의 빠른 메모(물건(임대인)관리 · ' + c2 + ')로 이동';
+    var cn = String(r.cno == null ? '' : r.cno).replace(/[^0-9A-Za-z_-]/g, '');
+    return '<td class="ll-td" onclick="_llMemo(\'' + cn + '\',\'' + c2 + '\',\'contractMgmt\',event)" title="' + _llEsc(tip) + '">' + bd + w + '</td>';
+  } catch(_){ return '<td>—</td>'; }
+}
+function _llKpiCard(rows, kpiCard){
+  try {
+    _llInjectCss();
+    var n = 0, m = 0, ready = true;
+    (rows || []).forEach(function(r){ if (r.ll) { ready = r.ll.ready; if (r.ll.c === '신규' && r.ll.recent) { n++; if (!r.ll.wel) m++; } } });
+    return kpiCard('newLandlord', '🆕 신규 임대인', n, '#15803D', ready ? ('웰컴 전화 미등록 ' + m) : '웰컴 전화 기록 확인 중…');
+  } catch(_){ return ''; }
+}
+/* ── 빠른 메모 — 관리 항목 칩 ── */
+function _llChipsSync(){
+  try {
+    var c1El = document.getElementById('okpiF_cat1'); if (!c1El) return;
+    var wrap = c1El.closest('.okpi-form-wrap'); if (!wrap) return;
+    var c1 = c1El.value || '', c2 = (document.getElementById('okpiF_cat2') || {}).value || '';
+    var box = wrap.querySelector('.okpi-ll-box');
+    if (c1 !== LL_CAT) { if (box) box.style.display = 'none'; return; }
+    _llInjectCss();
+    if (!box) {
+      window._llSel = {}; window._llRoom = '';   /* 새 폼 — 이전 선택 비움 */
+      box = document.createElement('div'); box.className = 'okpi-ll-box'; box.id = 'okpiF_llBox';
+      var row = c1El.closest('.okpi-form-row');
+      if (row && row.parentNode === wrap) row.insertAdjacentElement('afterend', box); else wrap.insertBefore(box, wrap.firstChild);
+    }
+    box.classList.remove('req');
+    var need = LL_ITEM_SUBS[c2] || 0, sel = window._llSel || (window._llSel = {});
+    /* 호실 (선택) — 특정 호실 일일 때만 고름 · 기본 '건물 전체' */
+    var X = _llIdx(), cno = String((document.getElementById('okpiF_h_contractNo') || {}).value || '').trim();
+    var rooms = X.bRooms[X.cno2b[cno] || ''] || [], myRoom = String((X.cno2v[cno] || {}).propRoom || '').trim();
+    if (window._llRoom && rooms.indexOf(window._llRoom) < 0) window._llRoom = '';
+    var roomSel = rooms.length ? ('<label class="okpi-ll-room" title="특정 호실 일이면 고르세요 — 물건관리 대응 내역에 호실이 함께 표시됩니다">🚪 호실 '
+      + '<select id="okpiF_llRoom" onchange="window._llRoom=this.value"><option value="">건물 전체</option>'
+      + rooms.map(function(rm){ return '<option value="' + _llEsc(rm) + '"' + (window._llRoom === rm ? ' selected' : '') + '>' + _llEsc(rm) + (rm === myRoom ? ' (이 계약)' : '') + '</option>'; }).join('')
+      + '</select></label>') : '';
+    box.innerHTML = '<span class="okpi-ll-lb">관리 항목' + (need === 2 ? '<span class="okpi-tag-req">*</span>' : '') + '</span>'
+      + (need ? LL_ITEMS.map(function(x){
+            var on = !!sel[x.k];
+            return '<button type="button" class="okpi-ll-chip' + (on ? ' on' : '') + '" aria-pressed="' + on + '" data-k="' + _llEsc(x.k) + '" onclick="_llChipToggle(this)"' + (x.t ? ' title="' + _llEsc(x.t) + '"' : '') + '>' + x.i + ' ' + _llEsc(x.k) + '</button>';
+          }).join('') + (need === 1 ? '<span class="okpi-ll-opt">(선택)</span>' : '')
+              : '<span class="okpi-ll-hint">2차에서 관리 요청 · 수리·하자 · 민원 대응 · 관리 결과 보고를 고르면 항목을 체크할 수 있어요</span>')
+      + roomSel
+      + '<span class="okpi-ll-note">ℹ️ 특정 전차인 계약의 퇴실 정산·갱신은 퇴실관리·갱신관리에 기록</span>';
+    box.style.display = '';
+  } catch(e){ console.warn('[v786] 관리 항목 칩:', e); }
+}
+function _llChipToggle(btn){
+  try {
+    var k = btn.getAttribute('data-k'), sel = window._llSel || (window._llSel = {});
+    if (sel[k]) delete sel[k]; else sel[k] = 1;
+    btn.classList.toggle('on', !!sel[k]); btn.setAttribute('aria-pressed', String(!!sel[k]));
+    var bx = btn.closest('.okpi-ll-box'); if (bx) bx.classList.remove('req');
+  } catch(_){}
+}
+function _llMemoTag(c1, c2, memo, cno){
+  if (c1 !== LL_CAT) return { memo: memo };
+  var need = LL_ITEM_SUBS[c2] || 0, sel = window._llSel || {};
+  var picked = need ? LL_ITEMS.map(function(x){ return x.k; }).filter(function(k){ return sel[k]; }) : [];
+  if (need === 2 && !picked.length) return { err: '관리 항목을 1개 이상 골라 주세요 (청소·방역 등)' };
+  var body = String(memo == null ? '' : memo).trim();
+  if (!body) return { memo: memo };   /* 메모 필수 검사는 기존 그대로 */
+  if (/^\[(관리|호실):/.test(body)) return { memo: body };   /* 직접 적은 표시는 그대로 */
+  var room = String(window._llRoom || '').trim();
+  if (room) { var X = _llIdx(); if ((X.bRooms[X.cno2b[String(cno == null ? '' : cno).trim()] || ''] || []).indexOf(room) < 0) room = ''; }   /* 이 계약 건물의 호실만 */
+  var tags = [];
+  if (picked.length) tags.push('[관리: ' + picked.join(', ') + ']');
+  if (room) tags.push('[호실: ' + room + ']');
+  return { memo: tags.length ? (tags.join(' ') + ' ' + body) : body };
+}
+/* 계약 조회로 이동 + 빠른 메모 1차·2차 미리 선택 (기존 dpay_memo는 그대로) */
+function _llMemo(cno, cat2, fromView, ev){
+  try { if (ev && ev.stopPropagation) ev.stopPropagation(); } catch(_){}
+  cno = String(cno == null ? '' : cno).trim(); if (!cno) return;
+  try { crNavFromView(cno, fromView || 'contractMgmt'); } catch(e){ console.warn('[v786] 이동:', e); return; }
+  var n = 0;
+  (function setP(){
+    var host = document.getElementById('crQuickFormHost'), c1 = host && host.querySelector('#okpiF_cat1');
+    if (!c1 || !_llSame(host.dataset.cno, cno)) { if (++n < 30) setTimeout(setP, 120); return; }
+    c1.value = LL_CAT; okpi_form_onCat1Change();
+    var c2 = host.querySelector('#okpiF_cat2');
+    if (c2 && cat2 && Array.prototype.some.call(c2.options, function(o){ return o.value === cat2; })) { c2.value = cat2; okpi_form_onCat2Change(); }
+    var m = host.querySelector('#okpiF_memo');
+    if (m) { try { m.focus({ preventScroll: true }); } catch(_){ m.focus(); } }
+  })();
+}
+/* ── 물건관리 건물 카드 — 🏠 임대인 관리 ── */
+function _llBoxHtml(b){
+  try {
+    _llInjectCss();
+    var ready = _llDrEnsure(function(){ if (document.querySelector('#propertyView.active') && typeof renderPropertyView === 'function') renderPropertyView(); });
+    var X = _llIdx(), bi = X.bInfo[b] || { names: [] }, recs = X.recs[b] || [];
+    var mine = recs.filter(function(x){ return !x.prev; });
+    var T = new Date(); T.setHours(0, 0, 0, 0); T = T.getTime();
+    var items = LL_ITEMS.map(function(it){
+      var hit = null;
+      for (var i = 0; i < mine.length; i++) if (mine[i].tags.indexOf(it.k) >= 0) { hit = mine[i]; break; }
+      var tip = it.k + (it.t ? ' (' + it.t + ')' : '');
+      if (!hit) return '<div class="ll-it" title="' + _llEsc(tip + ' — 기록 없음') + '"><span>' + it.i + '</span><b>' + _llEsc(it.k) + '</b><span class="ll-st none">—</span></div>';
+      var pg = String(hit.r.progress || '').trim(), cls = LL_DONE[pg] ? 'done' : (pg === '보류' ? 'hold' : 'doing');
+      return '<div class="ll-it on" title="' + _llEsc(tip + ' — 최근 ' + _llMd(hit.ts) + ' ' + (hit.r.jobSub || '') + (pg ? ' · ' + pg : '') + (hit.room ? ' · ' + hit.room : '')) + '"><span>' + it.i + '</span><b>' + _llEsc(it.k) + '</b><span class="ll-st ' + cls + '">✓ ' + _llMd(hit.ts) + (pg ? ' ' + _llEsc(pg) : '') + '</span></div>';
+    }).join('');
+    var seen = {}, late = 0, next = 0;   /* 2차별 최신 기록 기준 — 끝나지 않은 재연락 */
+    mine.forEach(function(x){
+      var k = String(x.r.jobSub || ''); if (seen[k]) return; seen[k] = 1;
+      var pg = String(x.r.progress || '').trim(); if (LL_DONE[pg]) return;
+      var due = _llTs(x.r.payDate); if (!due) return;
+      if (due < T) late++; else if (!next || due < next) next = due;
+    });
+    var open = !!(window._llOpen && window._llOpen[b]);
+    var list = open ? recs : recs.slice(0, 3);
+    var lines = list.map(function(x){
+      var r = x.r, pg = String(r.progress || '').trim(), due = _llTs(r.payDate), dd = '';
+      if (due && !x.prev && !LL_DONE[pg]) {
+        var n = Math.round((due - T) / 86400000);
+        dd = '<span class="ll-dd' + (n < 0 ? ' late' : (n === 0 ? ' today' : '')) + '">재연락 ' + _llMd(due) + ' ' + (n === 0 ? 'D-day' : (n < 0 ? 'D+' + (-n) : 'D-' + n)) + '</span>';
+      }
+      var v = X.cno2v[String(r.no || '').trim()] || {};
+      var who = (bi.names.length > 1 && v.landlordName) ? '<span class="ll-who2">' + _llEsc(v.landlordName) + '</span>' : '';
+      var body = x.body;
+      var rmc = x.room ? '<span class="ll-room' + (x.prev ? ' prev' : '') + '" title="' + (x.prev ? '이 기록을 남긴 계약의 호실' : '기록할 때 고른 호실') + '">🚪 ' + _llEsc(x.room) + '</span>' : '';
+      return '<div class="ll-rec' + (x.prev ? ' prev' : '') + '">'
+        + '<span class="ll-d">' + _llMd(x.ts) + '</span>'
+        + (typeof _dlqPersonChip === 'function' ? _dlqPersonChip(r.person) : _llEsc(r.person))
+        + (x.prev ? '<span class="ll-prev" title="기존 1차(' + _llEsc(r.jobType) + ')로 남긴 기록 — 읽기만">이전</span>' : '')
+        + '<span class="ll-s2">' + _llEsc(r.jobSub || '—') + '</span>'
+        + (pg ? '<span class="ll-pg ' + (LL_DONE[pg] ? 'done' : (pg === '보류' ? '' : 'doing')) + '">' + _llEsc(pg) + '</span>' : '')
+        + rmc + who
+        + '<span class="ll-m" title="' + _llEsc(body) + '">' + (x.tags.length ? '<span class="ll-tg">' + x.tags.map(_llEsc).join('·') + '</span> ' : '') + _llEsc(body.length > 90 ? body.slice(0, 90) + '…' : body) + '</span>'
+        + dd + '</div>';
+    }).join('');
+    var names = bi.names.length ? (bi.names.slice(0, 2).map(_llEsc).join(', ') + (bi.names.length > 2 ? ' 외 ' + (bi.names.length - 2) + '명' : '')) : '—';
+    return '<div class="ll-box" data-llb="' + _llEsc(b) + '">'
+      + '<div class="ll-hd"><span class="ll-tt">🏠 임대인 관리</span><span class="ll-nm">임대인 ' + names + '</span>'
+      +   '<span class="ll-last">' + (mine.length ? '최근 연락 ' + _llMd(mine[0].ts) : '임대인 연락 기록 없음') + (next ? ' · 다음 재연락 ' + _llMd(next) : '') + '</span>'
+      +   (late ? '<span class="ll-late">재연락 지남 ' + late + '건</span>' : '')
+      +   '<button type="button" class="ll-add" onclick="_llAdd(this,event)" title="이 건물의 최근 계약으로 이동해 빠른 메모(물건(임대인)관리)로 기록">✍️ + 임대인 기록</button></div>'
+      + '<div class="ll-body">'
+      +   '<div><div class="ll-sub">관리 항목 체크<small>기록이 있으면 자동 ✓</small></div><div class="ll-items">' + items + '</div></div>'
+      +   '<div><div class="ll-sub">대응 내역<small>' + mine.length + '건' + (recs.length > mine.length ? ' · 이전 기록 ' + (recs.length - mine.length) + '건' : '') + '</small></div>'
+      +     (recs.length ? lines : '<div class="ll-empty">' + (ready ? '아직 임대인 기록이 없습니다 — [+ 임대인 기록]으로 첫 연락을 남겨 주세요' : '대응 내역 불러오는 중…') + '</div>')
+      +     (recs.length > 3 ? '<button type="button" class="ll-more" onclick="_llToggle(this,event)">' + (open ? '접기 ▲' : '전체 ' + recs.length + '건 보기 ▼') + '</button>' : '')
+      +   '</div>'
+      + '</div></div>';
+  } catch(e){ console.warn('[v786] 임대인 관리 칸:', e); return ''; }
+}
+function _llToggle(btn, ev){
+  try {
+    if (ev && ev.stopPropagation) ev.stopPropagation();
+    var box = btn.closest('.ll-box'); if (!box) return;
+    var b = box.getAttribute('data-llb') || '';
+    window._llOpen = window._llOpen || {}; window._llOpen[b] = !window._llOpen[b];
+    box.outerHTML = _llBoxHtml(b);
+  } catch(e){ console.warn('[v786] 펼치기:', e); }
+}
+function _llAdd(btn, ev){
+  try {
+    if (ev && ev.stopPropagation) ev.stopPropagation();
+    var box = btn.closest('.ll-box'), b = box ? (box.getAttribute('data-llb') || '') : '';
+    var X = _llIdx(), bi = X.bInfo[b] || {}, cno = bi.act || bi.latest;
+    if (!cno) { btn.textContent = '이 건물 계약을 찾지 못함'; return; }
+    _llMemo(cno, X.welB[b] ? '서비스 안내·정기 연락' : '웰컴 전화', 'property', null);   /* 웰컴 전화 기록이 이미 있으면 정기 연락으로 */
+  } catch(e){ console.warn('[v786] 임대인 기록:', e); }
+}
+function _llInjectCss(){
+  if (document.getElementById('llCss786')) return;
+  var st = document.createElement('style'); st.id = 'llCss786';
+  st.textContent = ''
+    + '.okpi-ll-box{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:8px 0 2px;padding:7px 10px;background:#FFF7ED;border:1px dashed #FDBA74;border-radius:8px;font-size:11.5px}'
+    + '.okpi-ll-box.req{border:1.5px solid #DC2626;background:#FEF2F2}'
+    + '.okpi-ll-lb{font-weight:800;color:#C2410C;margin-right:2px;white-space:nowrap}'
+    + '.okpi-ll-chip{border:1px solid #FED7AA;background:#fff;color:#9A3412;border-radius:14px;padding:3px 10px;font-size:11.5px;font-weight:700;cursor:pointer;line-height:1.5}'
+    + '.okpi-ll-chip:hover{border-color:#FB923C}.okpi-ll-chip.on{background:#EA580C;border-color:#EA580C;color:#fff}'
+    + '.okpi-ll-opt,.okpi-ll-hint{color:#9A3412;opacity:.75;font-size:11px}'
+    + '.okpi-ll-note{margin-left:auto;color:#9A3412;opacity:.8;font-size:10.5px}'
+    + '.ll-td{cursor:pointer;white-space:nowrap}.ll-td:hover .ll-b{text-decoration:underline}'
+    + '.ll-b{display:inline-block;border-radius:10px;padding:1px 8px;font-size:10.5px;font-weight:800;white-space:nowrap}'
+    + '.ll-new{background:#DCFCE7;color:#166534}.ll-nb{background:#DBEAFE;color:#1D4ED8}.ll-chk{background:#FEF3C7;color:#92400E}.ll-old{color:#94A3B8;font-weight:600;padding-left:0}'
+    + '.ll-dim{background:#F1F5F9;color:#94A3B8;font-weight:700}'
+    + '.ll-w{display:inline-block;margin-left:5px;font-size:10.5px;font-weight:800;white-space:nowrap}.ll-ok{color:#15803D}.ll-no{color:#DC2626}.ll-wait{color:#94A3B8}'
+    + '.cmg-kpi-row.cmg-kpi-6{grid-template-columns:repeat(6,1fr)}@media(max-width:900px){.cmg-kpi-row.cmg-kpi-6{grid-template-columns:repeat(2,1fr)}}'
+    + '.ll-box{background:#FFFBF5;border-bottom:1px solid #E5E7EB;padding:10px 14px}'
+    + '.ll-hd{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;font-size:11.5px}'
+    + '.ll-tt{font-weight:800;color:#C2410C;font-size:12px}.ll-nm{color:#0F172A;font-weight:700}.ll-last{color:#64748B}'
+    + '.ll-late{background:#DC2626;color:#fff;border-radius:9px;padding:1px 8px;font-size:10px;font-weight:800}'
+    + '.ll-add{margin-left:auto;background:#EA580C;color:#fff;border:none;border-radius:6px;padding:5px 11px;font-size:11.5px;font-weight:700;cursor:pointer}'
+    + '.ll-body{display:grid;grid-template-columns:minmax(260px,1fr) 2fr;gap:12px}@media(max-width:900px){.ll-body{grid-template-columns:1fr}}'
+    + '.ll-sub{font-size:10.5px;font-weight:800;color:#4F46E5;margin-bottom:5px}.ll-sub small{color:#94A3B8;font-weight:600;margin-left:6px}'
+    + '.ll-items{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}'
+    + '.ll-it{display:flex;align-items:center;gap:5px;background:#fff;border:1px solid #E5E7EB;border-radius:7px;padding:4px 7px;font-size:11px;min-width:0}'
+    + '.ll-it b{font-weight:700;color:#334155;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ll-it.on{border-color:#FDBA74;background:#FFF7ED}'
+    + '.ll-st{margin-left:auto;font-size:10px;font-weight:800;white-space:nowrap}.ll-st.none{color:#CBD5E1}.ll-st.done{color:#15803D}.ll-st.doing{color:#B45309}.ll-st.hold{color:#64748B}'
+    + '.ll-rec{display:flex;align-items:baseline;flex-wrap:wrap;gap:5px;padding:4px 0;border-bottom:1px dashed #E5E7EB;font-size:11.5px}'
+    + '.ll-rec.prev{opacity:.72}'
+    + '.ll-d{color:#64748B;font-weight:700;min-width:36px}'
+    + '.ll-prev{background:#E2E8F0;color:#475569;border-radius:6px;padding:0 6px;font-size:10px;font-weight:800}'
+    + '.ll-s2{background:#FFEDD5;color:#C2410C;border-radius:8px;padding:0 7px;font-size:10.5px;font-weight:800;white-space:nowrap}.ll-rec.prev .ll-s2{background:#F1F5F9;color:#475569}'
+    + '.ll-pg{border:1px solid #E2E8F0;color:#475569;border-radius:8px;padding:0 6px;font-size:10.5px;font-weight:700;white-space:nowrap}.ll-pg.done{color:#15803D;border-color:#BBF7D0}.ll-pg.doing{color:#B45309;border-color:#FDE68A}'
+    + '.ll-who2{color:#334155;font-weight:700;font-size:10.5px}'
+    + '.ll-room{background:#EEF2FF;color:#3730A3;border-radius:8px;padding:0 7px;font-size:10.5px;font-weight:800;white-space:nowrap}.ll-room.prev{background:#F1F5F9;color:#475569}'
+    + '.okpi-ll-room{display:inline-flex;align-items:center;gap:5px;font-weight:800;color:#9A3412;margin-left:8px;white-space:nowrap}'
+    + '.okpi-ll-room select{border:1px solid #FDBA74;border-radius:6px;padding:2px 6px;font-size:11.5px;background:#fff;color:#7C2D12;font-weight:700}'
+    + '.ll-m{color:#0F172A;flex:1 1 220px;min-width:0}.ll-tg{color:#C2410C;font-weight:800}'
+    + '.ll-dd{font-size:10.5px;font-weight:800;color:#1D4ED8;white-space:nowrap}.ll-dd.late{color:#DC2626}.ll-dd.today{color:#EA580C}'
+    + '.ll-more{margin-top:4px;background:none;border:none;color:#4F46E5;font-size:11px;font-weight:700;cursor:pointer;padding:2px 0}'
+    + '.ll-empty{color:#94A3B8;font-size:11.5px;padding:6px 0}';
+  document.head.appendChild(st);
+}
+
 // [Phase 2b] 빠른 입력 폼 — gid=554798125 신규 행 추가
 // ─────────────────────────────────────────────────────────────────
 
@@ -29960,7 +30341,9 @@ window._okpiCat = {
     {v:'중도퇴실(자진)-양도양수',           t:'중도퇴실(자진) — 양도양수'}   /* [v656] 계약 양도양수에 따른 자진 퇴실 */
   ],
   // [v547] 퇴실관리 (만기퇴실) — 임대인 정산·대응 중심. 중도퇴실관리(자진·강제)와 구분
-  '퇴실관리':['만기퇴실 안내','퇴실일정 협의','계약자대응','임대인대응','임대인 퇴실정산','원상복구·청소 확인','실제퇴실','기타']
+  '퇴실관리':['만기퇴실 안내','퇴실일정 협의','계약자대응','임대인대응','임대인 퇴실정산','원상복구·청소 확인','실제퇴실','기타'],
+  /* [v786] 물건(임대인)관리 — 건물·임대인 단위 연락·관리 (특정 전차인 계약의 퇴실 정산·갱신은 기존 1차에) */
+  '물건(임대인)관리':['웰컴 전화','서비스 안내·정기 연락','관리 요청(청소·방역 등)','수리·하자','민원 대응','관리 결과 보고','임대 조건 협의','기타']
 };
 
 function okpi_form_cat2Options(cat1){
@@ -29986,7 +30369,8 @@ window._okpiProgress = {
   '연체관리':       ['', '재통화예정', '미수신', '분납', '완납', '강제퇴실확정', '종료'],   /* [v623] */
   '갱신관리':       ['', '갱신희망', '묵시적갱신', '만기퇴실예정', '갱신거절', '조건부승인'],
   '중도퇴실관리':   ['', '실제퇴실완료(개문포함)', '임대인합의전(청소,보증금확인)', '임대인합의완료(계약해지)', '부동산컨설팅확정', '부동산컨설팅제외(만기퇴실)', '후임세입자입주확정', '종료'],   /* [v609] 종료 추가 */   /* [v550.4] · [v553.1] 합의완료 추가 · [v566] 후임세입자입주확정 — 퇴실관리에선 컨설팅제외 그룹 소속 */
-  '퇴실관리':       ['', '대응중', '종료', '협의중']   // [v547]
+  '퇴실관리':       ['', '대응중', '종료', '협의중'],   // [v547]
+  '물건(임대인)관리': ['', '대응중', '재통화예정', '미수신', '요청접수', '처리중', '처리완료', '보류', '종료']   /* [v786] */
 };
 /* [v558] 2차 선택값별 추가 진척 카테고리 (확장 훅) — [v558.1] 자진 퇴실 사유는 2차 상태확정 옵션으로 이동, 여기서는 제거 */
 window._okpiProgressBy2 = {};
@@ -30007,6 +30391,7 @@ function okpi_form_onCat2Change(){
     var selP = document.getElementById('okpiF_progress');
     if (selP) { var cur = selP.value; selP.innerHTML = okpi_form_progressOptions(c1, c2);
       if (cur && Array.prototype.some.call(selP.options, function(op){ return op.value === cur; })) selP.value = cur; }
+    _llChipsSync();   /* [v786] */
   } catch(e){ console.warn('[okpi] cat2 change:', e); }
 }
 
@@ -30063,6 +30448,7 @@ function okpi_form_memoPlaceholder(cat1){
   if (cat1 === '연체관리')      return '예: 분납 / 완납 / 미수신, 다음 액션 내용';
   if (cat1 === '중도퇴실관리')  return '예: 신고 / 진행중 / 청소중 / 완료, 다음 액션 사항';
   if (cat1 === '퇴실관리')      return '예: 만기 안내 / 정산 협의 / 퇴실 완료, 다음 액션 사항';   // [v547]
+  if (cat1 === '물건(임대인)관리') return '예: 웰컴 전화 — 서비스 안내 완료, 청소 월 2회 희망 / 다음 연락 1월';   /* [v786] */
   return '대응 상세내용';
 }
 
@@ -30079,6 +30465,7 @@ function okpi_form_onCat1Change(){
     // [v221] 진척사항 옵션 동적 갱신 · [v558] 2차 값 반영
     var selP = document.getElementById('okpiF_progress');
     if (selP) selP.innerHTML = okpi_form_progressOptions(c1, (sel2 && sel2.value) || '');
+    _llChipsSync();   /* [v786] 물건(임대인)관리 — 관리 항목 칩 */
   } catch(e){ console.warn('[okpi] cat1 change:', e); }
 }
 
@@ -30214,6 +30601,7 @@ function okpi_form_reset(keepContext){
     document.getElementById('okpiF_dueDate').value = '';
     try { var _tt = document.getElementById('okpiF_dueTime'); if (_tt) _tt.value = ''; } catch(_t576){}   /* [v576] */
     document.getElementById('okpiF_memo').value = '';
+    try { window._llSel = {}; window._llRoom = ''; _llChipsSync(); } catch(_ll){}   /* [v786] 관리 항목·호실 선택도 비움 */
     var info = document.getElementById('okpiF_info');
     if (info) { info.style.display = 'none'; info.innerHTML = ''; }
     var box = document.getElementById('okpiF_acBox');
@@ -30249,6 +30637,12 @@ function okpi_form_submit(){
     } catch(_t576s){}
     var memo = document.getElementById('okpiF_memo').value;
     var dateInput = document.getElementById('okpiF_date').value;
+    /* [v786] 물건(임대인)관리 — 관리 항목·호실을 메모 앞에 '[관리: …] [호실: …]'로 붙임 · 관리 요청·관리 결과 보고는 항목 1개 이상 필수 (다른 1차는 그대로) */
+    try {
+      var _llT = _llMemoTag(cat1, cat2, memo, contractNo);
+      if (_llT.err) { okpi_form_toast(_llT.err, 'error'); var _llB = document.getElementById('okpiF_llBox'); if (_llB) _llB.classList.add('req'); return; }
+      memo = _llT.memo;
+    } catch(_llE){}
 
     /* [v599→v623] 진척 미선택 안전망 — 입금예정일만 있으면 '납부약속' 기록.
        납부일 확정/일정 변경 구분은 시트에 적지 않고 대시보드가 집계 시 이력으로 자동 판정한다. */
@@ -33571,6 +33965,7 @@ function renderExitMgmtView(){
         +     '<div class="prp-mg"><span class="l">💰 변동관리비</span><span class="v" style="color:#9CA3AF">Phase 2 — 시트 컬럼 연동 예정</span></div>'
         +     '<div class="prp-mg"><span class="l">📝 건물 메모</span><span class="v" style="color:#9CA3AF">Phase 2 — 시트 컬럼 연동 예정</span></div>'
         +   '</div>'
+        +   _llBoxHtml(b)   /* [v786] 🏠 임대인 관리 — 관리 항목 체크 + 대응 내역 */
         +   '<table class="prp-tbl"><thead><tr>'
         +     '<th>호실</th><th>현재 임차인</th><th>계약 부동산</th><th>담당자</th><th style="text-align:right">월세</th><th style="text-align:right">부가세</th><th style="text-align:right">고정관리비</th>'
         +     '<th>평균 거주</th><th>중도퇴실</th><th>갱신</th><th>매력도</th><th>상태</th>'
@@ -33716,6 +34111,7 @@ function renderExitMgmtView(){
         +     '<div class="prp-mg"><span class="l">💰 변동관리비</span><span class="v" style="color:#9CA3AF">Phase 2 — 시트 컬럼 연동 예정</span></div>'
         +     '<div class="prp-mg"><span class="l">📝 건물 메모</span><span class="v" style="color:#9CA3AF">Phase 2 — 시트 컬럼 연동 예정</span></div>'
         +   '</div>'
+        +   _llBoxHtml(b)   /* [v786] 🏠 임대인 관리 — 관리 항목 체크 + 대응 내역 */
         +   '<table class="prp-tbl"><thead><tr>'
         +     '<th>호실</th><th>현재 임차인</th><th>계약 부동산</th><th>담당자</th><th style="text-align:right">월세</th><th style="text-align:right">부가세</th><th style="text-align:right">고정관리비</th>'
         +     '<th>평균 거주</th><th>중도퇴실</th><th>갱신</th><th>매력도</th><th>상태</th>'
