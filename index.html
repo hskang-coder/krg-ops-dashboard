@@ -811,7 +811,7 @@ body { font-family: 'Apple SD Gothic Neo','Noto Sans KR',sans-serif; background:
 /* ═══════════════════════════════════════════
    연체관리 뷰 v3
    ═══════════════════════════════════════════ */
-.dlq-wrap { padding: 20px 16px 48px; max-width: 1500px; margin: 0 auto; }
+.dlq-wrap { padding: 20px 16px 48px; max-width: 1880px; margin: 0 auto; }   /* [v791] 1500 → 1880px — 지시사항 열이 들어가도 넓은 화면에서 좌우 스크롤 없게 (관리자 요청 2026-12-09) */
 
 /* ── 연체율 섹션 ── */
 /* [v576] 오늘 입금예정 타임라인 + 빠른 메모 시간 입력 */
@@ -10941,7 +10941,7 @@ function _dlqCourtCell(ct){
   var ds = String((ct && ct.dateStr) || ''), m = ds.match(/^(\d{4})\.(\d{2})\.(\d{2})(.*)$/), sh = m ? (m[2] + '.' + m[3] + m[4]) : ds, dd = '';
   if (m) { var t0 = new Date(+m[1], +m[2] - 1, +m[3]), td = new Date(); td.setHours(0, 0, 0, 0); var df = Math.round((t0 - td) / 86400000); dd = df > 0 ? 'D-' + df : (df === 0 ? '오늘' : '지난 기일'); }
   var tip = '입금예정일 칸에 법원 기일·집행일(' + ((ct && ct.kind) || '') + ' ' + ds + ')이 적혀 있습니다 — 입금 약속으로 보지 않습니다(약속일 미등록과 같이 계산 · 지남 감점 없음). 납부 약속을 받으면 그 날짜를 입금예정일로 새로 기록';
-  return '<span class="dlq-court-badge" title="' + E(tip) + '">⚖ ' + E((ct && ct.kind) || '법원 기일') + ' ' + E(sh) + (dd ? ' · ' + dd : '') + '</span><div class="dlq-court-sub">입금 약속 없음</div>';
+  return '<span class="dlq-court-badge" title="' + E(tip) + '">⚖ ' + E((ct && ct.kind) || '법원 기일') + '<br>' + E(sh) + (dd ? ' · ' + dd : '') + '</span><div class="dlq-court-sub">입금 약속 없음</div>';   /* [v791] 기일 종류와 날짜를 두 줄로 — 칸 폭 줄임 (관리자 요청 2026-12-09) */
 }
 function parseDailyForPayDate(resp, delinqRows) {
   // delinqRows: gid=1953907648에서 k=정상, bp=연체인 계약 목록
@@ -12494,6 +12494,638 @@ function _dlqStatusBox(r){
     + line('매월 납부패턴', patHtml, true) + line('현재 상황', nowHtml) + line('납부 예정일', dueHtml) + '</div>';
 }
 function _dlqStatusBoxSafe(r){ try { return _dlqStatusBox(r); } catch(e){ try { console.warn('[v782] 연체현황 박스', e); } catch(_){} return ''; } }
+/* ═══════════ [v791] 연체관리 '지시사항' 열(B안) — 대표 지시 기준표 v2로 오늘 지시를 매일 자동 생성 (관리자 승인 2026-12-08 · 12/9 확인) ═══════════
+   목적: 오전 회의가 없어도 쌓인 데이터만으로 김준영 대표와 같은 지시를 — 지난 지시를 옮겨 적는 것이 아니라, 대표 지시에서 뽑은 기준으로 '오늘' 지시를 새로 만든다
+   · 오늘 지시 = 기준표(48개 · 12/8 v2 — 연체회의 녹취 9개·회의 비교로 만든 규칙)를 오늘 데이터에 적용해 우선순위가 가장 높은 지시
+                대시보드를 열 때마다(자동 갱신 포함) 오늘 날짜·오늘 기록으로 다시 계산 · 추가 지시 = 같은 계약에 해당하는 다른 기준 지시
+   · 미완료 회의 지시 = To-do 시트(11/26 회의분부터)에서 그 계약의 안 끝난 지시 — 참고로 오늘 지시 아래에 표시(완료 체크·기한은 시트 그대로, 1주 넘고 기한이 지난 것은 숨김)
+   · 입력: 대시보드가 이미 계산한 값만 — 연체일수·대응등급·약속(_drPromise)·미수신(_drMissedCount)·법적진행(_drLegal)·연체율(_dlqRateOf)·
+           납부패턴(_dlqPayPattern)·심사(_dlqRevXInfo)·공동계약·긴급연락처·만기(_dlqEndExit)·입금예정일 칸 법원 기일(v790)·최근 기록 10건
+   · 기준표 계산은 파이썬 엔진(rules.py v2)과 같은 규칙 — 같은 입력으로 결과를 대조해 옮김(12/8 스냅샷 371건·12/9 실데이터 373건 모두 차이 0)
+   · 안전: DLQ_INS_ON = false 또는 표 위 [예전 화면으로]면 예전 '최근 대응 내용' 칸 그대로 · 계산 오류가 난 칸도 예전 내용 그대로 · 시트는 읽기만
+   · 법적 절차·문 개방·가족 연락 문구는 내부 기준(자문 변호사 확인 대상 표시) — 법률 판단이 아님 */
+var DLQ_INS_ON = true;
+var DLQ_INS_VER = '기준표 v2 (12/8)';
+var DLQ_INS_P = { LAW: '박억대 팀장', A: '이원표 과장', B: '김영철 과장', OPS: '운영(강휘수 이사)', CEO: '김준영 대표' };   /* 담당 이름 — 바뀌면 여기만 */
+var DLQ_INS_FAM = '(모친|부친|엄마|아빠|어머니|아버지|누나|언니|오빠|형|동생|배우자|남편|아내|와이프|조모|조부|할머니|할아버지|이모|고모|삼촌|비상|긴급|가족)';
+var DLQ_INS_PAYWORD = '입금|납부|완납|분납|수납|낸다|내겠|드리|하겠|시간 ?주';
+var DLQ_INS_KW = {
+  '방문': /방문|부착|현장/, '내용증명': /내용 ?증명/, '지급명령': /지급 ?명령/, '긴급연락처·공동계약자 연락': new RegExp(DLQ_INS_FAM + '|공동|단톡|단체방'),
+  '계약해지 통보': /해지/, '합의퇴실(퇴실확약서)': /퇴실|방 ?빼|인계/, '명도·가처분': /명도|가처분|집행|변론/, '개문': /개문|개방|문 ?열/,
+  '임대인 통보': /임대인/, '분납약정': /분납/, '형사 고소 검토': /고소|고발|형사/, '전화·문자': /./
+};
+var DLQ_INS_SHORT = { A01: '명도 진행', A02: '퇴실 후 정리', A03: '중도퇴실', A04: '2기 해지', A05: '압류', A06: '도달 추적', A07: '법원 기일',
+  B01: '첫 월세·심사 예외', B02: '첫 월세', C01: '오늘 약속', C02: '약속 대기', C03: '긴 약속', C04: '약속 불이행', C05: '분납 확정', C06: '분납액 재설정',
+  D01: '연락 두절·방문', D02: '연락 두절', D03: '날짜 확정', D04: '1~3일차', D05: '2~3일 무응답', D06: '10일 전 방문',
+  E01: '상습 연체', E02: '이력 양호', E03: '법조치 누락', E04: '납부 패턴 대기', F01: '공동계약', F02: '만기 임박', F03: '상업용', F04: '고액·대표 직접',
+  F05: '외국인', F06: '관리비', F07: '2기 임박', G01: '퇴실 의사', G02: '위약금 카드', G03: '부착물 확인', G04: '긴급연락처', G05: '개문 근거', G06: '문구',
+  H01: '담당 배정', H02: '이관', H03: '기록', H04: '일일 보고', H05: '0일 정리', H06: '소액 잔액', H07: '내용증명 방식', T01: '종료 3개월 이내', T02: '종료 약속', T03: '장기 종료 채권' };
+
+/* ── 공통 ── */
+function _dlqInsD(v){   /* → 그날 00:00 Date 또는 null */
+  if (v == null || v === '') return null;
+  if (v instanceof Date) { var d0 = new Date(v.getTime()); d0.setHours(0, 0, 0, 0); return isNaN(d0.getTime()) ? null : d0; }
+  var s = String(v), g = s.match(/^Date\((\d{4}),(\d{1,2}),(\d{1,2})/);
+  if (g) return new Date(+g[1], +g[2], +g[3]);
+  var m = s.match(/(\d{4})[.\/-]\s*(\d{1,2})[.\/-]\s*(\d{1,2})/);
+  if (m) { var d = new Date(+m[1], +m[2] - 1, +m[3]); return isNaN(d.getTime()) ? null : d; }
+  try { var t = (typeof _parseAnyDateCell === 'function') ? _parseAnyDateCell(s) : null; if (t && !isNaN(t)) { t = new Date(t.getTime()); t.setHours(0, 0, 0, 0); return t; } } catch(_){}
+  return null;
+}
+function _dlqInsYmd(d){ return d ? (d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2)) : ''; }
+function _dlqInsMd(d){ return d ? ((d.getMonth() + 1) + '/' + d.getDate()) : ''; }
+function _dlqInsDiff(a, b){ return Math.round((a.getTime() - b.getTime()) / 86400000); }   /* (a − b) 일수 */
+function _dlqInsAdd(d, n){ var x = new Date(d.getTime()); x.setDate(x.getDate() + n); return x; }
+function _dlqInsPyRound(x){ var f = Math.floor(x), r = x - f; if (r > 0.5) return f + 1; if (r < 0.5) return f; return (f % 2 === 0) ? f : f + 1; }   /* 파이썬 round(짝수 맞춤) */
+function _dlqInsComma(n){ return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
+function _dlqInsSan(s){   /* 연락처·주민번호·비밀번호·신용점수·계좌·건강·형사 상세 가림 (파이썬 san과 같은 규칙) */
+  s = String(s == null ? '' : s);
+  s = s.replace(/0\d{1,2}[-\s.]?\d{3,4}[-\s.]?\d{4}/g, '[연락처]');
+  s = s.replace(/\d{6}-?[1-4]\d{6}/g, '[*]');
+  s = s.replace(/(비밀번호|비번|현관번호|공동현관|도어락)\s*[:：]?\s*[#*]?\d[\d#*]{1,10}\*?/g, '$1 [*]');
+  s = s.replace(/(K?CB|KCB\s*ID|시비|신용점수)\s*[:：]?\s*\d{3,}\s*점?/gi, '$1 ○○○');
+  s = s.replace(/(KCB|신용)\s*점수\s*[:：]?\s*\d{2,4}/gi, '$1점수 ○○○');
+  s = s.replace(/\d{3}\s*점?\s*(K?CB)/gi, '○○○ $1');
+  s = s.replace(/\d{3}점/g, '○○○점');
+  s = s.replace(/(^|\D)(\d{2,6}-\d{2,6}-\d{2,8}(?:-\d{1,4})?)(?!\d)/g, function(m0, pre, num){ return /^(?:19|20)\d{2}-\d{1,2}-\d{1,2}$/.test(num) ? m0 : pre + '[번호]'; });
+  s = s.replace(/\d{9,}/g, '[번호]');
+  s = s.replace(/입원\s*중|입원|시술|뇌졸중|임신|수감|교도소|구치소|회생|파산/g, '(상세 생략)');
+  s = s.replace(/오진선 차장님|오진선 차장|오진선/g, '전 담당 차장');
+  s = s.replace(/(\(상세 생략\)\s*){2,}/g, '(상세 생략) ');
+  return s.replace(/\s+/g, ' ').trim();
+}
+
+/* ── 계약 1건의 입력 — 대시보드 값 (파이썬 엔진 data/dlq.json 행과 같은 모양) ── */
+function _dlqInsSrc(r, C){
+  var k = String(r.cno == null ? '' : r.cno).trim();
+  var v = (C && C.vac && C.vac[k]) || null;
+  var x = null; try { x = _dlqGradeOf(r); } catch(_){}
+  var lg = {}; try { lg = _drLegal(k) || {}; } catch(_){}
+  var pr = { state: 'none', dn: null, dateStr: '' }; try { pr = _drPromise(r) || pr; } catch(_){}
+  var nc = 0; try { nc = _drMissedCount(r) || 0; } catch(_){}
+  var ev = false; try { ev = !!_drEvictConfirmed(r); } catch(_){}
+  var ee = null; try { ee = _dlqEndExit(k, r.contractStatus); } catch(_){}
+  var rate = null; try { rate = _dlqRateOf(k); } catch(_){}
+  var rx = null; try { rx = v ? _dlqRevXInfo(v.reviewResult) : null; } catch(_){}
+  var pat = ''; try { pat = _dlqPayPattern(k); } catch(_){}
+  var ut = ''; try { ut = _drUseType(k); } catch(_){}
+  var nm = ''; try { nm = (typeof _kcbNames === 'function') ? (_kcbNames(k).main || '') : ''; } catch(_){}
+  if (!nm) nm = String(r.nm == null ? '' : r.nm).split(/[,(]/)[0].trim();
+  var all = ((C && C.byNo && C.byNo[k]) || []).map(function(d){ return { d: _dlqInsD(d.date), x: d }; });
+  all.sort(function(a, b){ var ta = a.d ? a.d.getTime() : 0, tb = b.d ? b.d.getTime() : 0; if (ta !== tb) return tb - ta; return (b.x._idx || 0) - (a.x._idx || 0); });
+  var recs = all.slice(0, 10).map(function(z){ var d = z.x; return { date: _dlqInsYmd(z.d), jt: String(d.jobType == null ? '' : d.jobType), js: String(d.jobSub == null ? '' : d.jobSub),
+    pg: String(d.progress == null ? '' : d.progress).trim(), pd: _dlqInsYmd(_dlqInsD(d.payDate)), c: String(d.content == null ? '' : d.content) }; });
+  var nz = function(s){ s = String(s == null ? '' : s).trim(); return !!s && s !== '-'; };
+  return {
+    cno: k, nm: nm, group: String(r.group == null ? '' : r.group), info: String(r.info == null ? '' : r.info), cs: String(r.contractStatus || '계약중'),
+    vac: String(r.vacancyStatus || '') || '-', days: Number(r.days) || 0, altDays: Number(r.altDays) || 0, altType: String(r.altType || ''),
+    gb: String(r.연체구분 == null ? '' : r.연체구분), amt: Number(r.amt) || 0, payDate: String(r.dateStr == null ? '' : r.dateStr),
+    g: x ? x.g : '-', forceF: x ? String(x.forceF || '') : '',
+    legal: { nae: !!lg.nae, ji: !!lg.ji, dodal: !!lg.dodal, hwak: !!lg.hwak, etc: !!lg.etc, bo: !!lg.bo, haeji: !!lg.haeji, myeongdo: !!lg.myeongdo },
+    pr: { state: pr.state || 'none', dn: pr.dn == null ? null : pr.dn, dateStr: pr.dateStr || '' },
+    nc: nc, evict: ev, useType: ut, natType: v ? String(v.natType == null ? '' : v.natType).trim() : '',
+    hasEmerg: !!(v && String(v.emergPhone == null ? '' : v.emergPhone).replace(/\D/g, '').length >= 8), hasCo: !!(v && nz(v.coName)),
+    ee: ee ? { kind: ee.kind, str: ee.str, dday: ee.dday, recent: !!ee.recent } : {}, rate: rate ? { rate: rate.rate, bill: rate.bill, late: rate.late } : null,
+    revx: rx ? String(rx.txt || '') : '', content: String(r.content == null ? '' : r.content), actDate: String(r.actionDateStr == null ? '' : r.actionDateStr),
+    court: (r.court && r.court.kind) ? { kind: r.court.kind, dateStr: r.court.dateStr } : null,
+    pat: { p: String(pat || ''), rent: v ? String(v.rent == null ? '' : v.rent) : '' }, recs: recs
+  };
+}
+
+/* ── 계약 특징 (파이썬 feat) ── */
+function _dlqInsFeat(s, T){
+  var f = {};
+  f.active = s.cs === '계약중';
+  f.days = parseInt(s.days, 10) || 0; f.alt = parseInt(s.altDays, 10) || 0; f.altType = s.altType || '';
+  f.altOnly = f.days === 0 && f.alt > 0;
+  f.com = (s.group || '').indexOf('상업') >= 0 || (s.useType || '').indexOf('상업') >= 0;
+  f.g = s.g || '-';
+  var rt = s.rate || {};
+  f.rate = (rt.rate == null) ? null : rt.rate; f.bill = rt.bill || 0; f.late = rt.late || 0;
+  f.first = f.active && f.bill > 0 && f.bill <= 2 && f.days > 0;
+  f.exc = s.revx === '분할' || s.revx === '일시납';
+  var pr = s.pr || {};
+  f.pst = pr.state || 'none'; f.pdate = _dlqInsD(pr.dateStr);
+  f.pgap = f.pdate ? _dlqInsDiff(f.pdate, T) : null;
+  f.urgent = s.payDate === '긴급대응필요';
+  f.nc = parseInt(s.nc, 10) || 0;
+  var lg = s.legal || {};
+  ['nae', 'ji', 'dodal', 'hwak', 'etc', 'bo', 'haeji', 'myeongdo'].forEach(function(k){ f[k] = !!lg[k]; });
+  f.vac = s.vac || '';
+  f.evict = !!s.evict || f.vac.indexOf('강제퇴실') === 0;
+  f.mid = f.vac.indexOf('중도퇴실') === 0;
+  f.md = f.myeongdo || String(s.forceF || '').indexOf('명도') >= 0;
+  f.co = s.info === '공동전차인' || s.info === '연대보증인' || !!s.hasCo;
+  f.emerg = !!s.hasEmerg;
+  f.foreign = s.natType === '외국인';
+  var ee = s.ee || {};
+  f.eekind = ee.kind || null; f.dday = (ee.dday == null) ? null : ee.dday; f.recent = !!ee.recent; f.eestr = ee.str || '';
+  f.bunnap = s.gb === '분납중';
+  var L = []; String((s.pat && s.pat.p) || '').replace(/늦게\(\+(\d+)일\)/g, function(_m, n){ L.push(parseInt(n, 10)); return _m; });
+  f.lates = L;
+  f.typ = (L.length >= 3) ? Math.round((L[L.length - 3] + L[L.length - 2] + L[L.length - 1]) / 3) : null;
+  var cyc = _dlqInsAdd(T, -(Math.max(f.days, f.alt, 1) + 1));
+  var rc3 = (s.recs || []).map(function(x){ return { d: _dlqInsD(x.date), t: (x.js || '') + ' ' + (x.c || ''), js: x.js || '', c: x.c || '', pg: x.pg || '', pd: _dlqInsD(x.pd) }; }).filter(function(z){ return !!z.d; });
+  var isCourt = function(z){ return (typeof _dlqCourtKind === 'function') && !!_dlqCourtKind(z.c, z.js); };   /* v790 법원 기일 판정과 같은 규칙 */
+  f.rc = rc3.map(function(z){ return { d: z.d, t: z.t }; });
+  var txt = rc3.filter(function(z){ return z.d.getTime() >= cyc.getTime(); }).map(function(z){ return z.t; }).join(' ');
+  f.famOff = new RegExp(DLQ_INS_FAM + '.{0,25}(부재|꺼져|꺼짐|안 ?받|결번|정지|불통|미수신|없는 번호|연락 ?안 ?된|연락이 ?안 ?된|연락 ?두절)').test(txt);
+  f.famTried = new RegExp(DLQ_INS_FAM).test(txt);
+  f.exit = /자진 ?퇴실|퇴실 ?확약|(퇴실|방 ?빼|방뺀|나가겠|나간다|이사).{0,10}(예정|한다고|하겠|의사|통보|약속|동의|한대|함)/.test(txt);
+  f.visited = /방문|부착/.test(txt);
+  f.today = rc3.some(function(z){ return z.d.getTime() === T.getTime(); });
+  f.amt = parseInt(s.amt, 10) || 0;
+  var rtx = String((s.pat && s.pat.rent) || '').replace(/[^\d.]/g, '');
+  f.rent = rtx ? (Math.trunc(parseFloat(rtx)) || 0) : 0;
+  f.vacated = f.vac.indexOf('강제퇴실') === 0;
+  var two = _dlqInsAdd(T, -2);
+  f.reached = rc3.some(function(z){ return z.d.getTime() >= two.getTime() && /내전|문자 ?옴|카톡 ?옴|연락 ?옴|문의 ?옴|답문|바로 받|받아서|통화 ?(함|완료|됨)|본인.{0,4}통화/.test(z.t); });
+  f.small = f.active && f.days > 0 && f.amt > 0 && f.amt <= Math.max(50000, 0.1 * f.rent);
+  var paid60 = rc3.some(function(z){ return z.pg === '완납' && _dlqInsDiff(T, z.d) <= 60; });
+  var leg30 = rc3.some(function(z){ return _dlqInsDiff(T, z.d) <= 30 && /지급 ?명령 ?(신청|접수|진행)|압류 ?(신청|진행|접수)|정본/.test(z.t); });
+  f.legalOld = (f.ji || f.hwak) && paid60 && !leg30;
+  /* 입금예정일 칸의 성격: 납부 약속 / 법원 기일·집행일(v790 — 대시보드가 이미 구분) / 2기 연체일 표시 */
+  f.pkind = f.pdate ? 'pay' : ''; f.legalDate = null; f.markDate = null;
+  var court = s.court && s.court.kind ? _dlqInsD(s.court.dateStr) : null;
+  if (court) { f.pkind = 'legal'; f.legalDate = court; }
+  else if (f.pdate) {
+    var pt = null; for (var i = 0; i < rc3.length; i++) { if (rc3[i].pd && rc3[i].pd.getTime() === f.pdate.getTime()) { pt = rc3[i]; break; } }
+    var ptxt = pt ? pt.t : '';
+    if (pt && isCourt(pt)) { f.pkind = 'legal'; f.legalDate = f.pdate; }
+    else if (/2기 ?연체|명도 ?진행/.test(ptxt) && !new RegExp(DLQ_INS_PAYWORD).test(ptxt) && !/2기 ?(연체)? ?전(에|까지)/.test(txt)) { f.pkind = 'mark'; f.markDate = f.pdate; }
+  }
+  if (f.pkind === 'legal' || f.pkind === 'mark') {
+    /* 이번 연체 기간에 지난 납부 약속이 있었으면 '약속 불이행' */
+    var past = rc3.filter(function(z){ return z.pd && z.pd.getTime() < T.getTime() && z.d.getTime() >= cyc.getTime() && z.pg !== '완납'
+      && !isCourt(z) && new RegExp(DLQ_INS_PAYWORD + '|가능').test(z.t); }).map(function(z){ return z.pd; });
+    var mx = past.length ? new Date(Math.max.apply(null, past.map(function(d){ return d.getTime(); }))) : null;
+    var paidAfter = !!mx && rc3.some(function(z){ return z.pg === '완납' && z.d.getTime() >= mx.getTime(); });
+    if (mx && !paidAfter) { f.pst = 'broken'; f.pdate = mx; } else { f.pst = 'none'; f.pdate = null; }
+    f.pgap = null;
+  }
+  return f;
+}
+
+/* ── 담당 (파이썬 owner_of · v790 _dlqOwnerOf와 같은 기준) ── */
+function _dlqInsOwner(f){
+  if (!f.active) return f.recent ? DLQ_INS_P.A : DLQ_INS_P.B;
+  var d = Math.max(f.days, 0);
+  if (d > 15 || f.g === 'C' || f.g === 'D' || f.g === 'F') return DLQ_INS_P.B;
+  return DLQ_INS_P.A;
+}
+
+/* ── 기준표 적용 (파이썬 apply) — 반환 [[우선순위, 기준번호, 지시, 담당, 기한, 유형]] ── */
+function _dlqInsApply(s, f, T){
+  var out = [], own = _dlqInsOwner(f), LAW = DLQ_INS_P.LAW, KIM = DLQ_INS_P.B, LEE = DLQ_INS_P.A, OPS = DLQ_INS_P.OPS, CEO = DLQ_INS_P.CEO;
+  var RD = (typeof DLQ_INS_RULES !== 'undefined') ? DLQ_INS_RULES : {};
+  var add = function(p, rid, txt, who, due, ty){ out.push([p, rid, txt, who, due, ty || ((RD[rid] && RD[rid].ty) || [])]); };
+  var fmt = _dlqInsMd, d = f.days;
+  if (!f.active) {
+    if (f.legalDate) add(1, 'A07', '법원 기일·집행일(' + fmt(f.legalDate) + ') — 현장 참석·사건 경과 정리(고문 변호사 문의) · 입금 약속으로 보지 않음', LAW, fmt(f.legalDate), ['명도·가처분']);
+    if (f.md) add(1, 'A01', '명도·가처분 진행 건 — 단계를 계약번호 기준으로 확인해 보고(지급명령 확정과 명도 확정 구분)', LAW, '이번 주', ['명도·가처분']);
+    if (f.pst === 'today' || f.pst === 'wait') add(1, 'T02', '약속일(' + fmt(f.pdate) + ') 입금 확인 — 미이행이면 위약벌 포함 지급명령 요청', own, fmt(f.pdate));
+    if (f.hwak) add((f.pst === 'none' || f.pst === 'broken') ? 2 : 5, 'A05', '지급명령 확정 건 — 확정 금액이 이미 납부됐는지 확인 후 압류 진행·집행 관리', LAW, '이번 주');
+    else if (f.ji) add(3, 'A06', '지급명령 도달·확정 추적(주소 보정·특별송달 확인)', LAW, '주 1회');
+    if (f.pst === 'broken') add(2, 'C04', '종료 건 약속 불이행 — 재연락해 일부라도 즉시 입금 요구, 안 되면 ' + (f.hwak ? '압류' : '지급명령'), own, '오늘', ['전화·문자', '지급명령']);
+    if (f.recent) {
+      if (!f.ji) add(3, 'T01', '종료 3개월 이내 — 오늘 우선 대응: 금액 확정 통보, 위약금 면제 조건으로 수납 · 불응·무응답이면 위약벌 포함 지급명령 접수(신용이 곧 나빠질 것 같은 건부터)', own, '오늘');
+      else add(6, 'T01', '종료 3개월 이내 — 매일 우선 확인(법조치와 별개로 연락 유지)', own, '매일', ['전화·문자']);
+    } else {
+      if (!f.ji && (f.pst === 'none' || f.pst === 'broken')) add(4, 'T03', '장기 종료 채권 — 소송 전환 여부를 정해 캘린더에 날짜 기록 · 전화 상담이 되면 법조치, 현장 방문은 금액이 큰 건만(지방은 지역별로 묶어서)', own, '이번 달');
+    }
+    if (f.co) add(8, 'F01', '공동계약자에게도 청구(서류는 실제 주소로 — 명의만 빌려준 사람은 신분증·KCB 주소)', own, '');
+    return out;
+  }
+  /* ----- 계약중 ----- */
+  if (f.days === 0 && f.alt === 0) { add(3, 'H05', '연체일수 0일 — 완납·입금 반영 여부를 확인하고 목록 정리(미확인 입금·임대인 직접 수납 포함)', own, '오늘'); return out; }
+  var paying = f.bunnap || f.pst === 'wait' || f.pst === 'today';
+  if (f.legalDate) add(1, 'A07', '법원 기일(' + fmt(f.legalDate) + ') — 사건 경과를 정리하고 궁금한 점은 고문 변호사에게 문의 · 명도는 유지', LAW, fmt(f.legalDate), ['명도·가처분']);
+  if (f.mid) add(1, 'A03', (RD.A03 && RD.A03.ins) || '중도퇴실 확인', own + ' · ' + OPS, '오늘');
+  if (f.md && f.vacated) add(5, 'A01', '명도·가처분 기록이 있는 건 — 퇴실이 확인됐으니 사건 처리 방향을 팀장이 확인', LAW, '이번 주', ['명도·가처분']);
+  else if (f.md) {
+    if (d >= 60) add(2, 'A01', '명도 진행 중(연체 ' + d + '일) — 법원 진행이 멈춰 있으면 담당 재판부에 독촉 전화 · 단계는 계약번호 기준으로 확인(지급명령 확정과 명도 확정 구분) · 납부 중이어도 명도는 유지', LAW + ' · ' + KIM, '이번 주', ['명도·가처분']);
+    else if (paying) add(2, 'A01', '명도 진행 중이나 납부·약속 이행 중 — 명도는 취하하지 않고 유지하되 계속 대응하며 대기 · 단계는 계약번호 기준으로 확인', own + ' · ' + LAW, '매일', ['전화·문자', '명도·가처분']);
+    else add(2, 'A01', (RD.A01 && RD.A01.ins) || '명도 진행', LAW + ' · ' + KIM, '집행일 · 매일');
+  }
+  if (f.vacated) {
+    var tv = '방을 뺀 건 — 청소·임대인 협의 인계 확인 · ' + (f.ji ? '이미 접수된 지급명령에 확정 금액 4가지(밀린 월세·위약벌 4개월분·퇴실정산·남은 서비스 수수료)가 다 들어갔는지 확인'
+      : '확정 금액 4가지(밀린 월세·위약벌 4개월분·퇴실정산·남은 서비스 수수료)로 지급명령 접수') + ' · 관리팀에 후속 세입자 요청(임대인 보장분은 그 뒤 확정) · 수납은 위약벌 감액을 카드로';
+    add(1, 'A02', tv, OPS + ' · ' + LAW, '이번 주', ['임대인 통보', '지급명령']);
+  }
+  var two = f.com ? 62 : 32;
+  if (d >= two && !f.md && !f.evict && !f.vacated && !f.mid) {
+    var t4 = (f.com ? '3기' : '2기') + ' 연체 도달(연체 ' + d + '일) — 계약해지 통보(불법 점유 고지) · 명도 착수 · 방문해 거주 확인';
+    if (paying) t4 += ' (분납·약속 이행 중이면 해지 보류 여부는 대표 판단)';
+    add(1, 'A04', t4, KIM + ' · ' + LAW, '오늘');
+  }
+  if (f.hwak && (f.pst === 'none' || f.pst === 'broken') && !f.vacated)
+    add(2, 'A05', '지급명령 확정 — ' + (f.legalOld ? '확정 금액이 이미 납부된 건 아닌지 먼저 확인(납부됐으면 이번 미납분으로 새로 진행) → ' : '') + '압류 진행(계약번호별 확정 여부 확인)', LAW, '이번 주');
+  else if (f.ji && !f.hwak) add(7, 'A06', '지급명령 도달·확정 추적', LAW, '주 1회');
+  if (f.altOnly) {
+    add(3, 'F06', (f.altType || '관리비') + '만 연체(' + f.alt + '일) — 문자·통화로 납부 요청(주 1회보다 자주)', LEE, '이번 주');
+    if (f.co) add(8, 'F01', '공동계약자 포함 단톡방으로 함께 요청', own, '');
+    return out;
+  }
+  var simple = !(f.md || f.evict || f.vacated || f.mid);
+  var nearExp = f.eekind === '만기' && f.dday != null && f.dday >= 0 && f.dday <= 30;
+  if (nearExp) {
+    if (d >= 16 || f.g === 'D' || f.g === 'F' || (f.nc >= 2 && f.pst === 'none'))
+      add(1, 'F02', '만기 D-' + f.dday + '(' + f.eestr + ') — 돈보다 "만기일에 퇴실"을 반복 고지, 만기 전 퇴실 최우선 · 갱신 거절 통보 여부 확인', own + ' · ' + OPS, f.eestr);
+    else add(5, 'F02', '만기 D-' + f.dday + '(' + f.eestr + ') — 만기 퇴실인지 연장인지 확인, 갱신 거절 통보 여부 확인', own + ' · ' + OPS, f.eestr);
+  }
+  if (f.rent && paying && f.amt >= 2 * f.rent) {
+    var ratio = f.amt / f.rent;
+    add((f.pst === 'today' || f.pst === 'wait') && ratio >= 3 ? 1 : 4, 'C06',
+      '분납·약속 중인데 밀린 금액이 월세의 ' + ratio.toFixed(1) + '배 — 분납액이 월세보다 작으면 빚이 계속 늘어남: 월 ' + _dlqInsPyRound(f.rent * 1.5 / 10000) + '만 원 이상(월세 + 밀린 금액 일부)으로 다시 잡고 명확히 고지',
+      own, '오늘', ['분납약정', '전화·문자']);
+    if (f.pst === 'today' && !simple) add(3, 'C01', '오늘 약속 — 입금 확인, 미입금이면 당일 재연락·내용증명 이미지, 그래도 안 되면 지급명령 요청', own, '오늘', ['전화·문자']);
+  }
+  if (f.first && simple) {
+    var strong = f.pst === 'none' || f.pst === 'broken';
+    if (f.exc) {
+      if (strong) add(2, 'B01', '첫 월세 연체 + 심사 예외 승인 — 긴급연락처·공동계약자까지 연락해 강하게 압박, "방을 빼라, 현장팀 방문" 통보, 부착물·방문' + (f.ji ? '' : ' · 내용증명·지급명령 바로 접수') + ' · 한 번도 안 냈으면 형사 고소 검토', KIM + ' · ' + LAW, '오늘',
+        ['긴급연락처·공동계약자 연락', '합의퇴실(퇴실확약서)', '방문', '전화·문자'].concat(f.ji ? [] : ['내용증명', '지급명령']));
+      else add(2, 'B01', '첫 월세 연체 + 심사 예외 승인 — 약속(' + fmt(f.pdate) + ') 입금을 확인하며 계속 대응 · 넘기거나 길어질 조짐이면 바로 압박 담당 이관, 내용증명·지급명령, 퇴실 요구', own + ' → ' + KIM + ' · ' + LAW, fmt(f.pdate), ['전화·문자']);
+    } else {
+      if (strong) add(2, 'B02', '첫 월세 연체 — 오늘 납부 시각 확정 · 넘기면 내용증명 이미지 먼저 보내고 내용증명·지급명령 · "다음 달에 함께"는 불가, 안 되면 퇴실 요구와 방문', KIM + ' · ' + LAW, '오늘');
+      else add(2, 'B02', '첫 월세 연체 — 약속(' + fmt(f.pdate) + ') 입금 확인 · 미입금이면 그날 바로 내용증명 이미지와 내용증명·지급명령', KIM + ' · ' + LAW, fmt(f.pdate), ['전화·문자']);
+    }
+  }
+  if (simple) {
+    var sangseup = (f.rate || 0) >= 60 && f.late >= 2;
+    var good = f.rate != null && f.rate <= 30 && f.bill >= 3;
+    var silent = f.nc >= 2 && !f.reached;
+    var patwait = (f.typ != null && f.typ <= 10 && d >= 1 && d <= f.typ + 2 && !f.first && f.pst === 'none' && !silent && (f.rate || 0) < 60);
+    if (f.small && (f.pst === 'none' || f.pst === 'broken')) add(2, 'H06', '소액 잔액(' + _dlqInsComma(f.amt) + '원) — 법조치·압박 없이 남은 금액만 입금 안내(정확한 금액·입금 계좌) · 연락이 닿으면 날짜만 확정', own, '오늘~내일');
+    else if (f.pst === 'today') add(3, 'C01', '오늘 약속 — 입금 확인, 미입금이면 당일 재연락·내용증명 이미지, 그래도 안 되면 지급명령 요청', own, '오늘', ['전화·문자'].concat(f.bunnap ? ['분납약정'] : []));
+    else if (f.pst === 'wait') {
+      if (!f.com && f.pgap != null && d < 32 && d + f.pgap >= 31) add(3, 'F07', '약속일(' + fmt(f.pdate) + ')이 2기 연체 도달 시점 — 그날까지 미납이면 그날 바로 해지 문자 · 그 전에 일부라도 받기', KIM, fmt(f.pdate), ['계약해지 통보', '전화·문자']);
+      else if (f.pgap != null && f.pgap > 7) add(3, 'C03', '약속일(' + fmt(f.pdate) + ')이 멂 — 일부라도 먼저 납부하게 하고 날짜를 당김', own, '오늘');
+      else add(4, 'C02', '약속일(' + fmt(f.pdate) + ')에 입금 확인 — 잘 받기', own, fmt(f.pdate), ['전화·문자'].concat(f.bunnap ? ['분납약정'] : []));
+    } else if (f.pst === 'broken') {
+      add(3, 'C04', '약속 불이행(' + fmt(f.pdate) + ') — 일부(1만 원이라도) 즉시 입금 요구, 안 되면 지급명령 요청 · 반복이면 날짜를 못 박아 퇴실·현장팀 방문 통보' + (d >= 10 ? ' · 방문' : ''), KIM + ' · ' + LAW, '오늘',
+        ['전화·문자', '지급명령'].concat(d >= 10 ? ['방문'] : []));
+    } else if (d >= 1) {
+      var pre = patwait ? '평소 납부 시점을 넘기면: ' : '', pp = patwait ? 5 : 3;
+      if (patwait) add(3, 'E04', '평소 연체 ' + f.typ + '일 전후에 납부해 온 패턴(현재 ' + d + '일) — 연락이 닿는 건이라 그 시점까지는 연락을 유지하며 대기 · 늦는 이유(급여일 등)를 파악해 납부일 조정 검토', own, '평소 납부 시점');
+      else if (good && d < 10 && !f.first && !(d <= 3 && silent)) {
+        if (silent) add(3, 'E02', '그동안 잘 낸 계약자(연체율 ' + f.rate + '%)인데 연락이 안 됨 — 다시 통화, 안 되면 부착물 확인 요청 · 법조치는 보류하고 조금 기다림', own, '오늘', ['전화·문자', '방문']);
+        else add(3, 'E02', '그동안 잘 낸 계약자(연체율 ' + f.rate + '%) — 연락이 닿으면 법조치는 보류하고 사정을 물어 납부 날짜만 확정 · 방문 제외', own, '오늘');
+        pp = 6; pre = '10일을 넘기면: ';
+      }
+      if (d <= 3) {
+        if (f.foreign && f.nc >= 2) add(!pre ? 4 : 6, 'F05', pre + '외국인·연락 무응답 — 내용증명 일괄 발송에서 빼고 본국 긴급연락처·가족으로 연락, 실거주자가 계약자 본인인지 확인', own, '오늘');
+        else if (silent && d >= 2) add(!pre ? 3 : 6, 'D05', pre + '연체 ' + d + '일 · 전날 연락에 무응답 — 오전에 내용증명 이미지 바로 발송 후 타이트하게, 오늘까지 안 내면 팀장에게 지급명령 요청' + (sangseup ? ' (상습 — 바로 요청)' : '') + (f.emerg ? ' · 그래도 답이 없으면 긴급연락처에 안부 확인 방식으로' : ''),
+          own + ' · ' + LAW, '오늘 오전', ['내용증명', '지급명령', '전화·문자']);
+        else add(!pre ? 4 : 6, 'D04', pre + '연체 ' + d + '일차 — 전화·문자로 납부 날짜 확정' + (sangseup ? ' (상습 연체 — 내용증명 이미지 먼저)' : ''), own, '오늘', ['전화·문자'].concat(sangseup ? ['내용증명'] : []));
+      } else if (f.nc >= 2) {
+        if (d >= 10) add(pp, 'D01', pre + '연락 두절(미수신 ' + f.nc + '회, 연체 ' + d + '일) — 방문(못 만나면 부착물)' + (f.ji ? '' : ' + 지급명령 접수') + ' · 다른 번호·긴급연락처·공동계약자 연락 병행', KIM + (f.ji ? '' : ' · ' + LAW), '이번 주',
+          ['방문', '긴급연락처·공동계약자 연락', '전화·문자'].concat(f.ji ? [] : ['지급명령']));
+        else if (f.exc || f.famOff) {
+          var why = f.exc ? '심사 예외 승인 건' : '가족·긴급연락처도 연락 안 됨';
+          add(pp, 'D06', pre + '연락 두절(미수신 ' + f.nc + '회, ' + why + ') — 10일 전이라도 방문(못 만나면 부착물)' + (f.ji ? '' : ' + 지급명령 접수') + ' · 가족과 일정이 맞으면 함께', KIM + (f.ji ? '' : ' · ' + LAW), '이번 주',
+            ['방문', '긴급연락처·공동계약자 연락'].concat(f.ji ? [] : ['지급명령']));
+        } else {
+          var tail = !f.ji ? '오늘 넘기면 지급명령 요청' : (f.legalOld ? '기존 지급명령은 지난 연체분일 수 있음 — 이번 미납분으로 새로 진행할지 확인' : '지급명령 진행 확인');
+          add(pp, 'D02', pre + '연락 두절(미수신 ' + f.nc + '회) — 다른 번호·긴급연락처·공동계약자 연락 → ' + (!f.nae ? '내용증명 이미지 → ' : '') + tail, own + ' · ' + LAW, '오늘',
+            ['전화·문자', '긴급연락처·공동계약자 연락', '지급명령'].concat(f.nae ? [] : ['내용증명']));
+        }
+      } else {
+        if (f.bunnap) add(pp, 'C05', pre + '분납 중인데 다음 입금일이 없음 — 날짜·금액 확정(50% 선납 원칙, 안 되면 1만 원이라도) · 원천(급여일·영업) 확인', own, '오늘');
+        else {
+          var need = d >= 10 && !f.ji;
+          add(pp, 'D03', pre + '납부 날짜 없음(연체 ' + d + '일) — 오늘 통화해 날짜 확정, 불명확하면 압박 담당 이관·내용증명 이미지' + (need ? ' · 10일 이상이라 지급명령 요청' : ''), own + (need ? ' · ' + LAW : ''), '오늘',
+            ['전화·문자', '내용증명'].concat(need ? ['지급명령'] : []));
+        }
+      }
+      if (f.bunnap && f.nc >= 2) add(6, 'C05', '연락이 닿으면 분납 입금일·금액을 날짜로 확정(1만 원이라도 먼저)', own, '');
+      if (sangseup && !f.ji && d >= 4 && ((f.typ || 0) > 10 || f.exc)) add(3, 'E01', '상습 연체(연체율 ' + f.rate + '%) — 내용증명·지급명령 접수', LAW, '오늘~내일');
+    }
+    if (d >= 16 && !f.nae && !f.ji) {
+      if (f.pst === 'wait' || f.pst === 'today') add(6, 'E03', '연체 ' + d + '일인데 내용증명·지급명령 없음 — 약속 이행 중이라 보류, 약속을 넘기면 바로 접수', LAW, fmt(f.pdate));
+      else add(2, 'E03', '연체 ' + d + '일인데 내용증명·지급명령이 없음 — 누락 확인 후 바로 접수(접수했으면 대시보드에 반영)', LAW, '오늘');
+    }
+    if (!f.com && d >= 21 && d <= 31 && (f.pst === 'none' || f.pst === 'broken')) {
+      var dt = _dlqInsAdd(T, 32 - d);
+      add(3, 'F07', '2기 연체 임박 — ' + fmt(dt) + '(D+32)까지 미납이면 해지됨을 예고 · 30일 전에 방을 빼는 쪽으로 협의(넘기면 위약금 면제·분납)', KIM, fmt(dt));
+    }
+    if (f.exit) add(4, 'G01', '기록에 퇴실 의사 있음 — 위약벌 얘기 없이 빨리 빼게 하고 방 인계·정리 동의 확보(담당자 확인)', own, '오늘');
+    if (f.foreign && f.nc >= 2 && d > 3) add(5, 'F05', '외국인·연락 두절 — 본국 긴급연락처 연락, 방문 요청', own, '오늘');
+    else if (f.emerg && f.nc >= 2 && !f.co && !f.famTried && f.pst === 'none') add(6, 'G04', '긴급연락처에 안부 확인 방식으로 연락("연락이 안 돼 걱정된다, 연락 부탁") — 연체 사실은 말하지 않음 · 연락 시도 기록 없음', own, '오늘');
+  }
+  if (f.com) {
+    if (f.amt >= 10000000) add(2, 'F04', '상업용 고액(약 ' + _dlqInsPyRound(f.amt / 10000) + '만) — 대표 직접 대응, 담당자는 납부일 확인·기록', CEO, '오늘');
+    add(7, 'F03', '상업용 — "빨리 납부" 기조 · 분납이면 영업 여부 확인 · 상습 지연은 내용증명(법인 주소)·지급명령(법인·개인 각각)', own, '');
+  }
+  if (f.co && !f.altOnly) add(8, 'F01', '공동계약 — 단톡방 개설(카톡 안 쓰면 단체 문자)·공동계약자에게도 직접 청구, 관계·실거주 파악 · 지급명령은 도달 가능성 높은 1명부터, 명의만 빌려준 사람은 신분증·KCB 주소로', own, '');
+  if (f.eekind === '만기' && f.dday != null && f.dday > 30 && f.dday < 90) add(8, 'F02', '만기 D-' + f.dday + '(' + f.eestr + ') — 연장 의사 확인, 위험하면 갱신 거절·임대인 3개월 전 통보 확인', own + ' · ' + OPS, '');
+  return out;
+}
+/* 우선순위 순 정렬 — 같은 순위는 넣은 순서 (파이썬 sorted 안정 정렬과 같음) */
+function _dlqInsSort(acts){ return acts.map(function(a, i){ return [a, i]; }).sort(function(x, y){ return (x[0][0] - y[0][0]) || (x[1] - y[1]); }).map(function(z){ return z[0]; }); }
+
+/* ── 이행 여부 (파이썬 done_rule · done_ind) ── */
+function _dlqInsDoneRule(rid, tys, f, T){
+  var d = Math.max(f.days, f.alt, 1), cyc = _dlqInsAdd(T, -(d + 1));
+  var inc = f.rc.filter(function(z){ return z.d.getTime() >= cyc.getTime(); }).map(function(z){ return z.t; });
+  var tod = f.rc.filter(function(z){ return z.d.getTime() === T.getTime(); }).map(function(z){ return z.t; });
+  if (rid === 'A05') return f.etc ? '이행' : '미이행';
+  if (['A06', 'A01', 'H01', 'F03', 'F01', 'F02', 'T03', 'G01', 'A02', 'A03'].indexOf(rid) >= 0) {
+    if (rid === 'F01') return inc.some(function(tx){ return /단톡|단체방|공동/.test(tx); }) ? '이행(기록 확인)' : '확인 불가';
+    return '확인 불가';
+  }
+  if (rid === 'E01' || rid === 'E03') return (f.nae || f.ji) ? '이행' : '미이행';
+  if (rid === 'A04') return (f.haeji || inc.some(function(tx){ return /해지/.test(tx); })) ? '이행(기록 확인)' : '미이행';
+  if (rid === 'D01') {
+    var v = inc.some(function(tx){ return /방문|부착/.test(tx); });
+    return (v && (f.ji || tys.indexOf('지급명령') < 0)) ? '이행(기록 확인)' : (v ? '일부 이행(방문 기록 있음)' : '미이행');
+  }
+  if (rid === 'D02' || rid === 'B01' || rid === 'B02') return (f.nae && f.ji) ? '이행(기록 확인)' : ((f.nae || f.ji || tod.length) ? '일부 이행' : '미이행');
+  return tod.length ? '이행(오늘 기록 있음)' : '미이행(오늘 기록 없음)';
+}
+/* ── 회의 To-do → 계약별 지시 (파이썬 todo_cnos · IND) ── */
+var DLQ_INS_STOP = { '상업':1, '종료':1, '주거':1, '공동':1, '만기':1, '분납':1, '확인':1, '이름':1, '녹취':1, '명도':1, '월세':1, '연락':1 };
+function _dlqInsTodoRows(){   /* To-do 시트 행 — To-do 탭이 읽은 것이 있으면 그것, 없으면 여기서 한 번 읽음(10분마다 새로) */
+  var a = (window._ytd && window._ytd.rows) ? { rows: window._ytd.rows, at: window._ytd.at || 0 } : null;
+  var b = (window.__dlqInsTodo && window.__dlqInsTodo.rows) ? window.__dlqInsTodo : null;
+  var best = (a && (!b || a.at >= b.at)) ? a : b;
+  var old = !best || (Date.now() - (best.at || 0) > 10 * 60000);
+  if (old && !window.__dlqInsTodoBusy && typeof ytd_fetch === 'function' && typeof ytd_parse === 'function'
+      && !(window.__dlqInsTodoFail && Date.now() - window.__dlqInsTodoFail < 5 * 60000)) {
+    window.__dlqInsTodoBusy = true;
+    Promise.resolve().then(function(){ return ytd_fetch(false); }).then(function(resp){
+      window.__dlqInsTodo = { rows: ytd_parse(resp), at: Date.now() };
+      window.__dlqInsTodoBusy = false; window.__dlqInsMemo = null;
+      try { if (DLQ_INS_ON && _dlqInsView() === 'b' && document.getElementById('dlqTableContainer') && window._dlqTableRows) dlqRenderTableRows(); } catch(_){}
+    }).catch(function(e){ window.__dlqInsTodoBusy = false; window.__dlqInsTodoFail = Date.now(); console.warn('[v791] 지시사항 — To-do 시트 읽기 실패(기준표 지시만 표시):', e); });
+  }
+  return best ? best.rows : null;
+}
+function _dlqInsTodoIndex(rows, names){   /* cno → [To-do 행] · names = { 이름: [계약번호] } (연체 목록 계약) */
+  var Y = _dlqInsTodoRows(); if (!Y) return null;
+  var ALL = {}; rows.forEach(function(r){ ALL[String(r.cno).trim()] = 1; });
+  var N2C = {};
+  Y.forEach(function(t){
+    String(t.tgt || '').replace(/((?:\d{5}[·\/, ]*)+)(?:등\s*)?([가-힣]{2,4})/g, function(_m, ns, nm){
+      (ns.match(/\d{5}/g) || []).forEach(function(n){ (N2C[nm] = N2C[nm] || []); if (N2C[nm].indexOf(n) < 0) N2C[nm].push(n); });
+      return _m;
+    });
+  });
+  var num5 = function(s){ var o = []; String(s || '').replace(/(^|\D)(\d{5})(?!\d)/g, function(_m, _p, n){ if (o.indexOf(n) < 0) o.push(n); return _m; }); return o; };
+  var cnosOf = function(tgt){
+    var ns = num5(tgt); if (ns.length) return ns;
+    var hit = [];
+    Object.keys(names).forEach(function(nm){ if (nm.length >= 2 && tgt.indexOf(nm) >= 0) names[nm].forEach(function(c){ if (hit.indexOf(c) < 0) hit.push(c); }); });
+    Object.keys(N2C).forEach(function(nm){ if (!DLQ_INS_STOP[nm] && tgt.indexOf(nm) >= 0) N2C[nm].forEach(function(c){ if (hit.indexOf(c) < 0) hit.push(c); }); });
+    return (hit.length > 0 && hit.length <= 8) ? hit : [];
+  };
+  var idx = {};
+  Y.forEach(function(t){
+    if (!t || !t.no || !t.task) return;
+    var cs = cnosOf(String(t.tgt || ''));
+    if (!cs.length) cs = num5(t.task);
+    cs.forEach(function(c){ if (ALL[c]) (idx[c] = idx[c] || []).push(t); });
+  });
+  return idx;
+}
+
+/* ── 계약 1건의 지시 — 맨 위 '오늘 지시'는 기준표 자동 생성, 안 끝난 회의 To-do는 그 아래 참고 ── */
+function _dlqInsOne(r, C, T, TI){
+  var s = _dlqInsSrc(r, C), f = _dlqInsFeat(s, T);
+  var acts = _dlqInsSort(_dlqInsApply(s, f, T));
+  var fmt = _dlqInsMd, notes = [], row = { cno: s.cno, acts: acts, f: f, s: s };
+  var ind = ((TI && TI[s.cno]) || []).slice().sort(function(a, b){
+    var ta = a.meet ? a.meet.getTime() : 0, tb = b.meet ? b.meet.getTime() : 0;
+    if (ta !== tb) return tb - ta; return (parseInt(String(b.no).replace(/\D/g, ''), 10) || 0) - (parseInt(String(a.no).replace(/\D/g, ''), 10) || 0);
+  });
+  var wk = _dlqInsAdd(T, -7);
+  var stale = function(t){ return !!(t.meet && t.meet.getTime() <= wk.getTime() && t.dueD && t.dueD.getTime() < T.getTime()); };
+  var oi = ind.filter(function(t){ return !t.done && !stale(t); }), si = ind.filter(function(t){ return !t.done && stale(t); });
+  var stOf = function(t){ return t.done ? '완료' : (t.st === 'late' ? '기한 지남' : (t.st === 'today' ? '오늘 기한' : '진행 중')); };
+  row.todos = oi.map(function(t){ return { no: String(t.no), mt: fmt(t.meet), who: _dlqInsSan(t.who), task: _dlqInsSan(t.task), due: t.dueD ? fmt(t.dueD) : String(t.due || ''), st: stOf(t) }; });
+  if (acts.length) {
+    var a0 = acts[0];
+    row.today = a0[2]; row.src = '기준'; row.rid = a0[1]; row.basis = '기준 ' + a0[1]; row.due = a0[4]; row.owner = a0[3]; row.done = _dlqInsDoneRule(a0[1], a0[5], f, T);
+    row.extra = acts.slice(1, 5).map(function(a){ return '[' + a[1] + '] ' + a[2]; });
+  } else if (row.todos.length) {   /* 기준표가 아무 지시도 내지 않는 드문 경우만 회의 지시를 맨 위에 */
+    var x = row.todos.shift();
+    row.today = x.task; row.src = '개별'; row.mt = x.mt; row.no = x.no; row.basis = '회의 지시 ' + x.mt + ' · To-do #' + x.no; row.due = x.due; row.owner = x.who; row.done = ''; row.extra = [];
+  } else {
+    row.today = '기준 없음 — 회의 상정'; row.src = '없음'; row.basis = '—'; row.due = ''; row.owner = _dlqInsOwner(f); row.done = '확인 불가'; row.extra = [];
+  }
+  if (/^테스트/.test(s.nm) || /^테스트/.test(String(r.nm || ''))) { row.today = '테스트 계약 — 지시 대상 아님'; row.src = '제외'; row.basis = '—'; row.due = ''; row.owner = ''; row.done = '확인 불가'; row.extra = []; row.todos = []; notes = ['테스트 계약']; }
+  if (row.todos.length > 3) notes.push('미완료 회의 지시 ' + row.todos.length + '건 중 최근 3건 표시');
+  if (si.length) notes.push('1주 넘고 기한이 지난 회의 지시 ' + si.length + '건은 숨김(To-do 탭에서 확인)');
+  if (row.todos.slice(0, 3).some(function(t){ return DLQ_INS_KW['개문'].test(t.task); })) notes.push('문 개방은 합의·위임 동의 또는 법원 집행 근거가 있을 때만 — 자문 변호사 확인');
+  if (acts.some(function(a){ return a[1] === 'D01' || a[1] === 'G03'; })) notes.push('부착물이 그대로여도 문 개방은 근거(본인 동의·가족 위임·법원 집행)가 있을 때만');
+  if (acts.some(function(a){ return a[1] === 'G04' || a[1] === 'F05'; })) notes.push('가족에게 알리는 범위는 자문 변호사 확인');
+  if (acts.some(function(a){ return a[1] === 'B01'; })) notes.push('형사 고소는 한 번도 내지 않은 경우만 검토(자문 변호사 확인)');
+  if (ind.length) notes.push('회의 지시 이력 ' + ind.length + '건(최근 ' + fmt(ind[0].meet) + ')');
+  var seen = {}; row.note = notes.filter(function(n){ if (seen[n]) return false; seen[n] = 1; return true; }).join(' · ');
+  return row;
+}
+/* 표 전체 — 데이터·To-do가 바뀔 때만 다시 계산 */
+function _dlqInsAll(){
+  var rows = window._dlqTableRows || [];
+  var C = _dlqGradeCtx(), T = new Date(C.T);
+  var todo = _dlqInsTodoRows();
+  var key = C.key + '|' + rows.length + '|' + (todo ? (todo.length + ':' + ((window._ytd && window._ytd.at) || 0) + ':' + ((window.__dlqInsTodo && window.__dlqInsTodo.at) || 0)) : 'none');
+  var M = window.__dlqInsMemo;
+  if (M && M.key === key) return M;
+  var names = {};
+  rows.forEach(function(r){
+    var k = String(r.cno).trim(), nm = '';
+    try { nm = (typeof _kcbNames === 'function') ? (_kcbNames(k).main || '') : ''; } catch(_){}
+    if (!nm) nm = String(r.nm == null ? '' : r.nm).split(/[,(]/)[0].trim();
+    if (nm) (names[nm] = names[nm] || []).push(k);
+  });
+  var TI = null; try { TI = _dlqInsTodoIndex(rows, names); } catch(e){ console.warn('[v791] To-do 연결 오류:', e); TI = null; }
+  M = { key: key, map: {}, err: 0, todo: !!todo, at: Date.now() };
+  rows.forEach(function(r){
+    var k = String(r.cno).trim();
+    try { M.map[k] = _dlqInsOne(r, C, T, TI); } catch(e){ M.err++; if (M.err <= 3) console.warn('[v791] 지시 계산 오류 — 예전 칸으로 표시:', k, e); }
+  });
+  window.__dlqInsMemo = M;
+  return M;
+}
+/* 기준표 48개 — 상황·데이터 조건(칩에 마우스를 올리면 보임)·지시 유형 (rules.py v2에서 그대로) */
+var DLQ_INS_RULES = {
+  A01: {"sit": "명도·가처분 진행 중", "dc": "법적진행에 명도·가처분 기록(대응등급 F 사유 \"명도·가처분·강제집행 진행\")", "ty": ["명도·가처분", "방문", "합의퇴실(퇴실확약서)", "전화·문자"], "ins": "명도 단계를 계약번호 기준으로 확인(지급명령 확정과 명도 확정 구분) · 가처분·송달까지 끝났는데 법원 진행이 멈춰 있으면 담당 재판부에 독촉 전화 · 법원 집행으로 문을 여는 날 직접 가서 퇴실 설득(방을 넘기면 위약금 면제·분납) · 그때까지 매일 문자·카톡과 방문 일정 유지 · 납부 중이어도 명도는 유지"},
+  A02: {"sit": "방을 뺀 것이 확인됨(강제퇴실·이탈) — 계약은 아직 계약중", "dc": "공실상태 \"강제퇴실(공실)\"(실제로 방이 빈 건만 — 강제퇴실 \"확정\"만 된 건은 제외)", "ty": ["임대인 통보", "지급명령"], "ins": ""},
+  A03: {"sit": "중도퇴실 통보·표시(자진)", "dc": "공실상태 \"중도퇴실(자진)…\"", "ty": ["전화·문자", "임대인 통보", "지급명령"], "ins": "바로 연락해 실제로 방을 뺐는지 확인하고 방을 넘겨받음(임대인 마스터키 보유도 확인) · 후속 세입자·임대인 협의 진행 · 밀린 월세와 위약벌을 포함해 법조치"},
+  A04: {"sit": "2기 연체 도달(임대료 선납 기준 32일차)", "dc": "임대료 연체일수 ≥ 32 · 명도·강제퇴실 단계 아님 (상업용은 대시보드 SOP의 3기 62일을 적용)", "ty": ["계약해지 통보", "명도·가처분", "방문"], "ins": ""},
+  A05: {"sit": "지급명령 확정(정본 보유) + 연락 안 됨 또는 약속 불이행", "dc": "법적진행 \"확정\" 점등 · 약속 없음/불이행", "ty": ["기타"], "ins": ""},
+  A07: {"sit": "법원 기일·집행일이 잡힌 건", "dc": "입금예정일 칸의 날짜가 기록상 변론기일·집행일(증인·기일 문구) — 납부 약속으로 보지 않음", "ty": ["명도·가처분"], "ins": ""},
+  A06: {"sit": "지급명령 접수 후 도달·확정 전", "dc": "법적진행 \"지급\" 점등 · \"확정\" 미점등", "ty": ["지급명령"], "ins": ""},
+  B01: {"sit": "첫 월세부터 연체 + 심사 탈락 후 예외 승인 건", "dc": "청구 2회 이하(첫 월세) · 임대료 연체 중 · 계약심사 \"거절(분할/일시납)\" 표시", "ty": ["긴급연락처·공동계약자 연락", "합의퇴실(퇴실확약서)", "방문", "내용증명", "지급명령", "형사 고소 검토"], "ins": ""},
+  B02: {"sit": "첫 월세부터 연체(심사 정상 승인)", "dc": "청구 2회 이하(첫 월세) · 임대료 연체 중", "ty": ["전화·문자", "내용증명", "지급명령", "합의퇴실(퇴실확약서)"], "ins": ""},
+  C01: {"sit": "납부 약속일이 오늘", "dc": "입금예정일 = 오늘", "ty": ["전화·문자"], "ins": ""},
+  C02: {"sit": "납부 약속 있음(약속일까지 7일 이내)", "dc": "입금예정일이 오늘 이후 7일 이내", "ty": ["전화·문자"], "ins": ""},
+  C03: {"sit": "약속일이 너무 멂(다음 월세 도래 전 정리가 안 되는 약속)", "dc": "입금예정일이 오늘부터 7일 초과", "ty": ["전화·문자"], "ins": ""},
+  C04: {"sit": "약속 불이행", "dc": "입금예정일 경과(이번 연체 사이클)", "ty": ["전화·문자", "지급명령", "방문"], "ins": ""},
+  C05: {"sit": "분납 중·분납 요청", "dc": "납부구분 \"분납중\"", "ty": ["분납약정", "전화·문자"], "ins": ""},
+  C06: {"sit": "분납·약속 중인데 밀린 금액이 월세의 2배 이상", "dc": "납부구분 \"분납중\" 또는 약속 있음 · 연체금액 ≥ 월 임대료 × 2", "ty": ["분납약정", "전화·문자"], "ins": ""},
+  D01: {"sit": "본인 연락 두절(약속 없음) — 10일 이상", "dc": "입금예정일 \"긴급대응필요\" · 미수신 2회 이상 · 임대료 연체 ≥ 10일", "ty": ["방문", "지급명령", "긴급연락처·공동계약자 연락"], "ins": ""},
+  D02: {"sit": "본인 연락 두절(약속 없음) — 10일 미만", "dc": "입금예정일 \"긴급대응필요\" · 미수신 2회 이상 · 임대료 연체 4~9일", "ty": ["긴급연락처·공동계약자 연락", "내용증명", "지급명령"], "ins": ""},
+  D05: {"sit": "연체 2~3일 + 전날 연락에 무응답", "dc": "임대료 연체 2~3일 · 미수신 2회 이상 · 최근 2일 안에 본인과 연락이 닿은 기록 없음 · 외국인 제외", "ty": ["내용증명", "지급명령", "전화·문자"], "ins": ""},
+  D06: {"sit": "10일 전이지만 방문이 필요한 연락 두절", "dc": "미수신 2회 이상 · 임대료 연체 4~9일 · 심사 예외(분할·일시납) 승인 건이거나, 기록상 가족·긴급연락처도 연락이 안 됨", "ty": ["방문", "지급명령", "긴급연락처·공동계약자 연락"], "ins": ""},
+  D03: {"sit": "연락은 닿으나 납부 날짜가 없음(불명확한 답)", "dc": "입금예정일 \"긴급대응필요\" · 미수신 1회 이하 · 임대료 연체 ≥ 4일", "ty": ["전화·문자"], "ins": ""},
+  D04: {"sit": "연체 1~3일차", "dc": "임대료 연체 1~3일 · 약속 없음", "ty": ["전화·문자", "내용증명"], "ins": ""},
+  E01: {"sit": "거의 매달 연체(상습) + 길게 끄는 패턴 또는 심사 예외", "dc": "연체율 ≥ 60%(2회 이상) · 평소 납부가 연체 10일을 넘기거나 심사 예외 · 지급명령 미접수", "ty": ["내용증명", "지급명령"], "ins": ""},
+  E02: {"sit": "그동안 잘 내다가 연체(이력 양호)", "dc": "연체율 ≤ 30% · 임대료 연체 < 10일", "ty": ["전화·문자"], "ins": ""},
+  E03: {"sit": "16일 이상인데 법조치 단계가 하나도 없음", "dc": "임대료 연체 ≥ 16일 · 내용증명·지급명령 모두 미점등", "ty": ["내용증명", "지급명령"], "ins": ""},
+  E04: {"sit": "매번 비슷한 시점에 늦게 내는 패턴", "dc": "최근 3회 이상 \"늦게(+N일)\" · 현재 연체일수 ≤ 평소 N + 2일 · 평소 N ≤ 10일", "ty": ["전화·문자"], "ins": ""},
+  F01: {"sit": "공동계약(공동 전차인·연대보증)", "dc": "계약정보 \"공동전차인/연대보증인\"", "ty": ["긴급연락처·공동계약자 연락"], "ins": ""},
+  F02: {"sit": "만기 3개월 미만 연체자", "dc": "만기 D-90 이내", "ty": ["임대인 통보", "전화·문자"], "ins": ""},
+  F03: {"sit": "상업용", "dc": "그룹 \"상업용\"", "ty": ["전화·문자", "내용증명", "지급명령", "방문"], "ins": ""},
+  F04: {"sit": "상업용 고액(약 1,000만 이상)", "dc": "그룹 \"상업용\" · 연체금액 ≥ 1,000만", "ty": ["전화·문자"], "ins": ""},
+  F05: {"sit": "외국인 + 연락 두절", "dc": "국적 \"외국인\" · 미수신 2회 이상", "ty": ["긴급연락처·공동계약자 연락", "방문"], "ins": ""},
+  F06: {"sit": "관리비만 연체", "dc": "임대료 연체 0일 · 변동관리비/기타 항목 연체", "ty": ["전화·문자"], "ins": ""},
+  F07: {"sit": "2기 연체 임박 + 약속 없음/불이행", "dc": "주거용 임대료 연체 21~31일 · 약속 없음 또는 불이행", "ty": ["합의퇴실(퇴실확약서)", "계약해지 통보"], "ins": ""},
+  G01: {"sit": "본인이 퇴실 의사를 밝힘", "dc": "최근 대응 기록에 퇴실 의사·퇴실 약속", "ty": ["합의퇴실(퇴실확약서)", "전화·문자"], "ins": ""},
+  G02: {"sit": "퇴실(예정)자의 미납 수납 협상", "dc": "퇴실·종료 + 미납 + 위약금 대상", "ty": ["전화·문자"], "ins": ""},
+  G03: {"sit": "방문했으나 못 만남", "dc": "방문 기록 + 미접촉", "ty": ["방문"], "ins": ""},
+  G04: {"sit": "본인 연락 안 됨 + 긴급연락처(가족) 있음", "dc": "긴급연락처 등록 · 미수신 2회 이상", "ty": ["긴급연락처·공동계약자 연락"], "ins": ""},
+  G05: {"sit": "문을 열고 들어가 정리(개문)", "dc": "— (데이터 조건 없음 · 자동 적용 안 함)", "ty": ["개문"], "ins": ""},
+  G06: {"sit": "연락이 안 되는 건에 보내는 문구", "dc": "— (화법)", "ty": ["전화·문자"], "ins": ""},
+  H01: {"sit": "담당 배정", "dc": "임대료 연체 15일 초과 전부 + 15일 이하 C·D·F → 압박 담당 / 15일 이하 A·B → 서비스 담당", "ty": ["기타"], "ins": ""},
+  H02: {"sit": "서비스 담당 건이 길어질 조짐", "dc": "서비스 담당 건 · 약속 불이행 또는 불명확한 답 반복", "ty": ["기타"], "ins": ""},
+  H03: {"sit": "기록", "dc": "— (전 건)", "ty": ["기타"], "ins": ""},
+  H04: {"sit": "내용증명·지급명령 일일 보고", "dc": "— (팀장)", "ty": ["기타"], "ins": ""},
+  H06: {"sit": "소액 잔액만 남음", "dc": "계약중 · 연체금액 ≤ 5만 원 또는 월 임대료의 10% 이하", "ty": ["전화·문자"], "ins": ""},
+  H07: {"sit": "내용증명 발송 방식", "dc": "— (전 건)", "ty": ["내용증명"], "ins": ""},
+  H05: {"sit": "연체일수 0일인데 연체 목록에 있음", "dc": "계약중 · 임대료·관리비 연체일수 모두 0", "ty": ["기타"], "ins": ""},
+  T01: {"sit": "종료 3개월 이내 미납(잔여 수수료·공과금·청소비 포함)", "dc": "계약상태 종료 · 퇴실 3개월 이내", "ty": ["전화·문자", "지급명령"], "ins": ""},
+  T02: {"sit": "종료 건의 납부 약속", "dc": "계약상태 종료 · 입금예정일 있음", "ty": ["전화·문자"], "ins": ""},
+  T03: {"sit": "장기 종료 채권 — 연락 안 되고 당장 못 받는 건", "dc": "계약상태 종료 · 퇴실 3개월 초과 · 약속 없음", "ty": ["지급명령", "방문"], "ins": ""}
+};
+/* ── [v791] 화면 — 연체관리 표 마지막 열 (B안: 지시사항 + 최근 대응) · 표 위 막대에서 켜기/끄기(이 브라우저에 기억) ── */
+function _dlqInsView(){ try { return (localStorage.getItem('dlq_ins_view') === 'cur') ? 'cur' : 'b'; } catch(_){ return 'b'; } }
+function _dlqInsOn(){ return DLQ_INS_ON === true && _dlqInsView() === 'b'; }
+function dlqInsSetView(v){
+  try { localStorage.setItem('dlq_ins_view', v === 'cur' ? 'cur' : 'b'); } catch(_){}
+  try { dlqRenderTableRows(); } catch(e){ console.warn('[v791] 지시사항 보기 전환 후 다시 그리기 실패:', e); }
+}
+function _dlqInsEsc(s){ return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+function _dlqInsOshort(o){   /* '김영철 과장 · 박억대 팀장' → '김영철 · 박억대' */
+  var seen = {}, out = [];
+  String(o || '').split(/ · | → /).forEach(function(p){
+    p = p.trim(); if (!p) return;
+    var n = p.replace(/\s*(과장|팀장|이사|대표)$/, '').replace('운영(강휘수 이사)', '운영').replace('운영(강휘수', '운영');
+    if (n && !seen[n]) { seen[n] = 1; out.push(n); }
+  });
+  return out.join(' · ');
+}
+function _dlqInsCss(){
+  if (document.getElementById('dlqInsCss')) return;
+  var s = document.createElement('style'); s.id = 'dlqInsCss';
+  s.textContent = ''
+    + '.dlq-ins-bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:0 0 8px;padding:6px 10px;border:1px solid #C7D2FE;border-left:4px solid #1E3A8A;border-radius:8px;background:#F8FAFF;font-size:11.5px;color:#334155;line-height:1.5}'
+    + '.dlq-ins-bar.off{border-color:#E2E8F0;border-left-color:#94A3B8;background:#F8FAFC}'
+    + '.dlq-ins-bar b{color:#1E3A8A}.dlq-ins-bar .n{font-weight:800;color:#0F172A}.dlq-ins-bar .sub{color:#64748B}'
+    + '.dlq-ins-bar button{margin-left:auto;border:1px solid #CBD5E1;background:#fff;color:#334155;border-radius:999px;padding:3px 11px;font-size:11px;font-weight:800;cursor:pointer;font-family:inherit}'
+    + '.dlq-ins-bar button:hover{background:#EEF2FF;border-color:#1E3A8A;color:#1E3A8A}'
+    + '.dlq-tbl th.dlq-ins-th{background:#DBEAFE;color:#1E3A8A}'
+    + '.dlq-tbl td.dlq-ins-td{background:#FBFDFF;min-width:240px}'
+    + '.dlq-ins{display:flex;flex-direction:column;gap:2px;white-space:normal}'
+    + '.dlq-ins-meta{display:flex;flex-wrap:wrap;gap:3px;align-items:center}'
+    + '.dlq-ic{display:inline-block;font-size:9.5px;font-weight:800;padding:0 5px;border-radius:4px;line-height:1.6;white-space:nowrap}'
+    + '.dlq-ic-src{background:#1E3A8A;color:#fff}.dlq-ic-rule{background:#fff;color:#1E3A8A;border:1px solid #93A5CF;line-height:1.45;cursor:help}'
+    + '.dlq-ic-src2{background:#E2E8F0;color:#334155}.dlq-ic-who{background:#E0E7FF;color:#3730A3}.dlq-ic-due{background:#F1F5F9;color:#334155}'
+    + '.dlq-ic-st-open{background:#EEF2FF;color:#3730A3}.dlq-ic-st-late{background:#FEE2E2;color:#991B1B}.dlq-ic-st-done{background:#D1FAE5;color:#065F46}'
+    + '.dlq-ic-st-part{background:#FEF3C7;color:#92400E}.dlq-ic-st-unk{background:#F1F5F9;color:#64748B}'
+    + '.dlq-ic-more{background:#F8FAFC;color:#64748B;border:1px solid #E2E8F0;line-height:1.45;cursor:pointer}'
+    + '.dlq-ic-warn{background:#FFF7ED;color:#9A3412;border:1px solid #FDBA74;line-height:1.45;cursor:help}'
+    + '.dlq-ins-txt{font-size:11px;color:#111827;font-weight:600;line-height:1.4;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;cursor:pointer;word-break:keep-all;overflow-wrap:anywhere}'
+    + '.dlq-ins.open .dlq-ins-txt{-webkit-line-clamp:unset;display:block}'
+    + '.dlq-ins-rule .dlq-ins-txt{font-weight:600}.dlq-ins-off .dlq-ins-txt{color:#9CA3AF;font-weight:500}'
+    + '.dlq-ins-extra,.dlq-ins-note{display:none;font-size:10.5px;color:#334155;line-height:1.45;margin-top:3px;padding:4px 6px;background:#F8FAFC;border-radius:5px;white-space:normal;font-weight:500}'
+    + '.dlq-ins.open .dlq-ins-extra,.dlq-ins.open .dlq-ins-note{display:block}'
+    + '.dlq-ins-extra .exh{font-weight:800;color:#475569;font-size:10px;margin-bottom:2px}.dlq-ins-extra .ex{margin:2px 0}'
+    + '.dlq-ins-note{color:#7C2D12;background:#FFF7ED}'
+    + '.dlq-ins-todo{margin-top:3px;padding:3px 6px;border-left:3px solid #1E3A8A;background:#F1F5F9;border-radius:0 5px 5px 0;font-size:10.5px;color:#334155;line-height:1.4;cursor:pointer}'
+    + '.dlq-ins-todo .h{font-size:9.5px;font-weight:800;color:#1E3A8A;margin-right:3px}.dlq-ins-todo .t{display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden;margin-top:1px;word-break:keep-all;overflow-wrap:anywhere}'
+    + '.dlq-ins.open .dlq-ins-todo .t{-webkit-line-clamp:unset;display:block}.dlq-ins-todo.more{display:none}.dlq-ins.open .dlq-ins-todo.more{display:block}'
+    + '.dlq-ins-rec{font-size:10px;color:#6B7280;line-height:1.35;border-top:1px dashed #E5E7EB;margin-top:3px;padding-top:2px;display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden;white-space:normal}'
+    + '.dlq-ins-rec b{color:#4B5563;font-weight:700}';
+  document.head.appendChild(s);
+}
+function _dlqInsTh(){
+  if (!_dlqInsOn()) return '<th>최근 대응 내용</th>';
+  return '<th class="dlq-ins-th" title="지시사항(B안) — 오늘 지시: 대표 지시 기준표(' + _dlqInsEsc(DLQ_INS_VER) + ')를 오늘 데이터에 적용해 자동 생성(대시보드를 열 때마다 다시 계산) · 그 아래: 안 끝난 회의 지시(To-do, 참고) · 맨 아래: 최근 대응 내용 · 문구를 누르면 추가 지시">지시사항 · 최근 대응</th>';
+}
+function _dlqInsBar(rows){
+  if (DLQ_INS_ON !== true) return '';
+  try { _dlqInsCss(); } catch(_){}
+  if (!_dlqInsOn()) return '<div class="dlq-ins-bar off">📋 지시사항 열이 꺼져 있습니다 — 마지막 열은 예전처럼 최근 대응 내용만 보입니다<button onclick="event.stopPropagation();dlqInsSetView(\'b\')">지시사항 보기</button></div>';
+  var nR = 0, nT = 0, err = 0, M = null;
+  try {
+    M = _dlqInsAll(); err = M.err || 0;
+    (rows || []).forEach(function(r){ var x = M.map[String(r.cno).trim()]; if (!x) return; if (x.src === '기준' || x.src === '개별') nR++; if (x.todos && x.todos.length) nT++; });
+  } catch(e){ console.warn('[v791] 지시사항 집계 오류:', e); }
+  var todoTxt = (M && M.todo) ? '' : ' <span class="sub">· 회의 To-do 불러오는 중</span>';
+  return '<div class="dlq-ins-bar">📋 <b>지시사항(B안)</b> <span>오늘 지시 <span class="n">' + nR + '</span>건 · 미완료 회의 지시 있는 계약 <span class="n">' + nT + '</span>건</span>'
+    + '<span class="sub">— 대표 지시 ' + _dlqInsEsc(DLQ_INS_VER) + '를 오늘 데이터에 적용해 자동 생성(열 때마다 다시 계산) · 문구를 누르면 추가 지시</span>' + todoTxt
+    + (err ? ' <span class="sub">· 계산 못 한 ' + err + '건은 예전 내용</span>' : '')
+    + '<button onclick="event.stopPropagation();dlqInsSetView(\'cur\')" title="마지막 열을 예전처럼 최근 대응 내용만 보이게 (이 브라우저에만 적용 · 다시 켤 수 있음)">예전 화면으로</button></div>';
+}
+function _dlqInsTagged(s){
+  var m = String(s).match(/^\[([^\]]+)\]\s*([\s\S]*)$/), E = _dlqInsEsc;
+  if (!m) return '<div class="ex">' + E(s) + '</div>';
+  var tag = m[1], body = m[2], isRule = /^[A-Z]\d\d$/.test(tag);
+  var R = (isRule && typeof DLQ_INS_RULES !== 'undefined') ? (DLQ_INS_RULES[tag] || {}) : null;
+  return '<div class="ex"><span class="dlq-ic ' + (isRule ? 'dlq-ic-rule' : 'dlq-ic-src2') + '"' + (R ? ' title="' + E((R.sit || '') + ' — ' + (R.dc || '')) + '"' : '') + '>'
+    + E(isRule ? ('기준 ' + tag + (DLQ_INS_SHORT[tag] ? ' · ' + DLQ_INS_SHORT[tag] : '')) : tag) + '</span> ' + E(body) + '</div>';
+}
+function _dlqInsCellHtml(x, r){
+  var E = _dlqInsEsc, chips = [], st = null, done = String(x.done || '');
+  var tg = "event.stopPropagation();var p=this.closest('.dlq-ins');if(p)p.classList.toggle('open')";
+  if (x.src === '기준') {
+    var R = (typeof DLQ_INS_RULES !== 'undefined' && DLQ_INS_RULES[x.rid]) || {};
+    chips.push('<span class="dlq-ic dlq-ic-rule" title="' + E('대표 지시 기준 ' + x.rid + ' — ' + (R.sit || '') + ' / 데이터 조건: ' + (R.dc || '')) + '">오늘 · 기준 ' + E(x.rid) + (DLQ_INS_SHORT[x.rid] ? ' ' + E(DLQ_INS_SHORT[x.rid]) : '') + '</span>');
+    st = /^이행/.test(done) ? ['done', '오늘 대응함'] : /^일부/.test(done) ? ['part', '일부 대응'] : /^미이행/.test(done) ? ['open', '오늘 대응 전'] : null;
+  } else if (x.src === '개별') {
+    chips.push('<span class="dlq-ic dlq-ic-src" title="' + E(x.basis) + '">' + E(x.mt) + ' 회의 · #' + E(x.no) + '</span>');
+  }
+  if (x.owner) chips.push('<span class="dlq-ic dlq-ic-who" title="' + E(x.owner) + '">' + E(_dlqInsOshort(x.owner)) + '</span>');
+  if (x.due) chips.push('<span class="dlq-ic dlq-ic-due">' + E(/^\d/.test(x.due) ? ('기한 ' + x.due) : x.due) + '</span>');
+  if (st) chips.push('<span class="dlq-ic dlq-ic-st-' + st[0] + '" title="' + E(done) + '">' + E(st[1]) + '</span>');
+  var ex = x.extra || [];
+  if (ex.length) chips.push('<span class="dlq-ic dlq-ic-more" onclick="' + tg + '" title="같은 계약에 해당하는 다른 기준 지시 펼치기/접기">추가 ' + ex.length + '</span>');
+  if (/자문 변호사|문 개방/.test(x.note || '')) chips.push('<span class="dlq-ic dlq-ic-warn" title="' + E(x.note) + '">확인 필요</span>');
+  var todo = '';
+  (x.todos || []).slice(0, 3).forEach(function(t, i){
+    var sc = t.st === '기한 지남' ? 'late' : (t.st === '오늘 기한' ? 'part' : 'unk');
+    todo += '<div class="dlq-ins-todo' + (i ? ' more' : '') + '" onclick="' + tg + '" title="안 끝난 회의 지시(To-do 시트) — 참고 · 완료 체크는 To-do 탭에서">'
+      + '<span class="h">미완료 회의 지시</span><span class="dlq-ic dlq-ic-src">' + E(t.mt) + ' 회의 · #' + E(t.no) + '</span> '
+      + (t.who ? '<span class="dlq-ic dlq-ic-who">' + E(_dlqInsOshort(t.who)) + '</span> ' : '')
+      + (t.due ? '<span class="dlq-ic dlq-ic-due">' + E(/^\d/.test(t.due) ? ('기한 ' + t.due) : t.due) + '</span> ' : '')
+      + '<span class="dlq-ic dlq-ic-st-' + sc + '">' + E(t.st) + '</span>'
+      + (i === 0 && x.todos.length > 1 ? ' <span class="dlq-ic dlq-ic-more">+' + (Math.min(x.todos.length, 3) - 1) + '</span>' : '')
+      + '<div class="t">' + E(t.task) + '</div></div>';
+  });
+  var more = '';
+  if (ex.length) more += '<div class="dlq-ins-extra"><div class="exh">추가 지시 (같은 계약에 해당하는 다른 기준)</div>' + ex.map(_dlqInsTagged).join('') + '</div>';
+  if (x.note) more += '<div class="dlq-ins-note">비고 · ' + E(x.note) + '</div>';
+  var cls = 'dlq-ins' + (x.src === '기준' ? ' dlq-ins-rule' : '') + (x.src === '제외' ? ' dlq-ins-off' : '');
+  var ad = String(r.actionDateStr == null ? '' : r.actionDateStr).trim(), am = ad.match(/^\d{4}\.(\d{2})\.(\d{2})$/);
+  var cont = String(r.content == null ? '' : r.content).trim(); if (cont === '-') cont = '';
+  var who = String(r.contentPerson == null ? '' : r.contentPerson).trim();
+  var rec = (cont || who) ? ('<b>최근 대응' + (am ? ' ' + am[1] + '.' + am[2] : (ad && ad !== '-' ? ' ' + E(ad) : '')) + '</b> ' + (who ? E(who) + ' · ' : '') + E(cont))
+                          : '<b>최근 대응 없음</b>';
+  return '<div class="' + cls + '"><div class="dlq-ins-meta">' + chips.join('') + '</div><div class="dlq-ins-txt" onclick="' + tg + '" title="누르면 추가 지시·비고 펼치기">' + E(x.today) + '</div>' + todo + more + '</div>'
+    + '<div class="dlq-ins-rec" title="' + E(cont) + '">' + rec + '</div>';
+}
+function _dlqInsTd(r, shortContent){   /* 끄면 예전 칸 그대로 (같은 HTML) */
+  var orig = '<td class="dlq-tbl-content">' + _dlqPersonChip(r.contentPerson) + shortContent + '</td>';
+  if (!_dlqInsOn()) return orig;
+  try {
+    var M = _dlqInsAll(), x = M && M.map[String(r.cno).trim()];
+    if (!x) return orig;
+    return '<td class="dlq-tbl-content dlq-ins-td">' + _dlqInsCellHtml(x, r) + '</td>';
+  } catch(e){ console.warn('[v791] 지시사항 칸 오류 — 예전 칸으로 표시:', r && r.cno, e); return orig; }
+}
+/* ═══════════ [v791] 지시사항 열 끝 ═══════════ */
 function dlqRenderTableRows() {
   const container = document.getElementById('dlqTableContainer');
   if (!container || !window._dlqTableRows) return;
@@ -12582,16 +13214,16 @@ function dlqRenderTableRows() {
   const dayClass   = d => d<=3?'low':d<=15?'mid':d<=30?'high':'crit';
   const 구분색     = t => t==='분납중'?'#f59e0b':t==='연체중'?'#ef4444':t==='연체납부'?'#6b7280':'#9ca3af';
 
-  container.innerHTML = `
+  container.innerHTML = `${_dlqInsBar(rows)}
   <div style="overflow-x:auto">
-    <table class="dlq-tbl">
+    <table class="dlq-tbl">   ${''/* [v791] 지시사항(B안) 켜기/끄기 막대 */}
       <thead><tr>
         <th style="width:34px;text-align:center" title="표시 순번">No</th>
         <th style="width:32px"><input type="checkbox" class="dlq-cb" id="dlqChkAll" onchange="dlqSelectAll(this.checked)" title="전체 선택"></th>
         <th>계약번호</th><th>그룹</th><th>계약정보</th>
         <th>연체일수</th><th title="연체 SOP v1.4 1-2장 채점 기준(감점)으로 자동 계산한 참고 등급 — 담당: 연체 15일 이하 A·B 팀원A(서비스 담당) / C·D·F 또는 15일 초과 팀원B(압박 담당 — D 법적 대응 · F 강제퇴실·명도). 12월은 09:30 등급 회의에서 팀장이 확정하고, 확정 등급은 Daily Report 대응 상세내용 맨 앞 [A]~[F]로 기록 (배지를 누르면 기준별 감점 내역)">대응등급</th><th>납부구분</th><th>계약상태</th><th>공실상태</th><th>임(전)차인</th>
         <th title="입금내역(gid=131074722) 임대료 청구 중 연체(연체납부·연체중·분납중) 발생 비율">연체율</th>
-        <th>연체금액</th><th title="시작일 25.6.1 이후 계약자: 임대료 × 4개월 (gid=1953907648 W열 ≥ 2025-06-01, AK열 × 4)">위약금</th><th>대응일</th><th title="계약중 = 계약종료일(만기일, gid=1953907648 X열) · 종료 = 퇴실일(Z열 계약해지일자/퇴실일, 없으면 BP열 실제퇴실일) — 퇴실 3개월 이내는 주황 칩, 3개월 초과는 회색">종료/퇴실일</th><th title="최근 대응 행의 입금예정일 · ⚖ 보라 배지 = 그 칸에 적힌 법원 기일·집행일(변론·증인·집행 등) — 입금 약속으로 보지 않음 (v790)">입금예정일</th><th title="gid=554798125 F열='법적조치 검토' 행의 H열 점수 (숫자)">점수</th><th title="gid=554798125 F열 기재 유무 (내용증명/지급명령/기타집행) · ↺날짜 = 법조치 초기화(그 이전 법적 기록은 뺌) — 업무하위 '소송취하', 대응 상세내용 맨 앞 [법조치 초기화], 또는 완납 뒤 압류·추심·지급명령 포기·취하 기록 (v790)">법적진행</th><th>최근 대응 내용</th>
+        <th>연체금액</th><th title="시작일 25.6.1 이후 계약자: 임대료 × 4개월 (gid=1953907648 W열 ≥ 2025-06-01, AK열 × 4)">위약금</th><th>대응일</th><th title="계약중 = 계약종료일(만기일, gid=1953907648 X열) · 종료 = 퇴실일(Z열 계약해지일자/퇴실일, 없으면 BP열 실제퇴실일) — 퇴실 3개월 이내는 주황 칩, 3개월 초과는 회색">종료/퇴실일</th><th title="최근 대응 행의 입금예정일 · ⚖ 보라 배지 = 그 칸에 적힌 법원 기일·집행일(변론·증인·집행 등) — 입금 약속으로 보지 않음 (v790)">입금예정일</th><th title="gid=554798125 F열='법적조치 검토' 행의 H열 점수 (숫자)">점수</th><th title="gid=554798125 F열 기재 유무 (내용증명/지급명령/기타집행) · ↺날짜 = 법조치 초기화(그 이전 법적 기록은 뺌) — 업무하위 '소송취하', 대응 상세내용 맨 앞 [법조치 초기화], 또는 완납 뒤 압류·추심·지급명령 포기·취하 기록 (v790)">법적진행</th>${_dlqInsTh()}
       </tr></thead>
       <tbody>
         ${rows.map((r, _ri) => {
@@ -12706,7 +13338,7 @@ function dlqRenderTableRows() {
                 return pill('내용', hasContent) + pill('지급', hasPayment) + pill('도달', hasDodal, '#0284C7') + pill('확정', hasHwak, '#7C3AED') + pill('기타', hasEtc, '#D97706') + _dlqCutPill(cno);   /* [v790] ↺ 법조치 초기화 */   /* [v602] 절차 순 · [v603] 기타=주황 */
               } catch(_) { return '<span style="color:#D1D5DB">-</span>'; }
             })()}</td>
-            <td class="dlq-tbl-content">${_dlqPersonChip(r.contentPerson)}${shortContent}</td>
+            ${_dlqInsTd(r, shortContent)}   ${''/* [v791] 지시사항 + 최근 대응(B안) — 끄면 예전 칸 그대로 */}
           </tr>`;
         }).join('')}
       </tbody>
