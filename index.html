@@ -32769,6 +32769,20 @@ function okpi_parseResp(resp){
     return { date:g(0), cno:g(1), nm:g(2), payDate:g(3), task:g(4), sub:g(5), who:g(6), note:g(7), prog:g(8) };   /* [v699] 입금예정일 */
   }).filter(function(r){ return r.date; });
 }
+/* [v801] 담당자 KPI — 완납·분납·약속 칸을 실제 입금으로 · 입금내역 로드 전이면 진척 기재 그대로 · [칸, 칸, 아래 한 줄] */
+function okpi_payCells(p, range, pg9){
+  var nF=pg9(['완납']), nP=pg9(['분납']), nM=pg9(['납부약속']), R=null;
+  try { if(typeof window.odt_rspPerson==='function'&&range&&range.start instanceof Date&&range.end instanceof Date) R=window.odt_rspPerson(dpay_ymd(range.start), dpay_ymd(range.end)); } catch(_){ R=null; }
+  if(!R) return [['완납', nF+'건','#15803D','담당자가 적은 진척 기준 (입금내역 로드 전)'],['분납·약속', (nP+nM)+'건','#4F46E5','담당자가 적은 진척 기준 (입금내역 로드 전)'],''];
+  var o=R.by[p]||{n:0,full:[],part:[],prom:[]};
+  var cn=function(a){ return a.length? ' — '+a.slice(0,15).join(', ')+(a.length>15?' 외 '+(a.length-15)+'건':'') : ''; };
+  var hd='실제 입금 기준 · '+(R.A===R.B? R.B : R.A+' ~ '+R.B)+' · 이 담당자가 대응 기록을 남긴 계약 '+o.n+'건 중'+'&#10;';
+  var tF=hd+'완납 = 기간 안 입금 + 기준일 미납 0원 '+o.full.length+'건'+cn(o.full)+'&#10;(진척에 적은 완납 '+nF+'건)';
+  var tP=hd+'분납 = 기간 안 입금 + 미납 남음 '+o.part.length+'건'+cn(o.part)+'&#10;약속 = 입금 없이 기준일 이후 입금 약속 '+o.prom.length+'건'+cn(o.prom)+'&#10;(진척에 적은 분납 '+nP+'건 · 납부약속 '+nM+'건)';
+  return [['완납', o.full.length+'건','#15803D',tF],
+          ['분납·약속', o.part.length+'건<span style="font-size:10px;color:#64748B;font-weight:700"> · 약속 '+o.prom.length+'</span>','#4F46E5',tP],
+          '<div style="font-size:9.5px;color:#64748B;margin-top:6px;font-weight:700" title="대응 진척과 같은 입금 판정 — 연체추이 완납·일부 입금, 입금내역 연체납부·정상납부(납부일), 그날 회수 · 미납 '+(R.scope==='all'?'관리비 포함':'임대료만')+'">💳 완납·분납 = 실제 입금 기준 · 진척 기재: 완납 '+nF+' · 분납 '+nP+' · 약속 '+nM+'</div>'];
+}
 function okpi_respSection(all, range, period){
   var _f=function(d){ return (d instanceof Date && !isNaN(d)) ? (d.getFullYear()+'.'+String(d.getMonth()+1).padStart(2,'0')+'.'+String(d.getDate()).padStart(2,'0')) : ''; };
   var selDr = range ? (function(){ var s=_f(range.start), e=_f(range.end); return s? ((s===e)? s : (s+' ~ '+e)) : '-'; })() : '-';
@@ -32846,9 +32860,9 @@ function okpi_respSection(all, range, period){
     var cells, extra='';
     var lv9=s.n? '' : leaveAll(p);   /* [v702] */
     if(lv9) extra='<div style="font-size:10px;color:#6D28D9;margin-top:6px;font-weight:700">📅 '+lv9+' — 근태·일정 탭 기준 휴가 (기록 0건 정상)</div>';
-    if(p==='김영철'||p==='이원표'){ var ctc=s.n? Math.round((s.n-s.miss)/s.n*100):0;   /* [v739] 이원표(팀원A) = 김영철과 같은 회수 지표 · 현장방문 대신 약속일 확보 */
+    if(p==='김영철'||p==='이원표'){ var ctc=s.n? Math.round((s.n-s.miss)/s.n*100):0; var pay9=okpi_payCells(p, range, pg9); extra+=pay9[2];   /* [v801] 완납·분납·약속 = 실제 입금 */   /* [v739] 이원표(팀원A) = 김영철과 같은 회수 지표 · 현장방문 대신 약속일 확보 */
       cells=[['일평균',avg9,0],['접촉률', s.n?ctc+'%':'—', ctc>=80?'#15803D':ctc>=60?'#B45309':'#DC2626'],(p==='이원표' ? ['약속일 확보', arr.filter(function(r){ return String(r.payDate||'').trim(); }).length+'건','#2563EB'] : ['현장방문', sub9(['현장방문'])+'건','#7C3AED']),
-             ['완납', pg9(['완납'])+'건','#15803D'],['분납·약속', pg9(['분납','납부약속'])+'건','#4F46E5'],['미수신', s.miss+'건'+(s.n?' ('+Math.round(s.miss/s.n*100)+'%)':''), (s.n&&s.miss/s.n>=0.25)?'#DC2626':'#475569']];
+             pay9[0],pay9[1],['미수신', s.miss+'건'+(s.n?' ('+Math.round(s.miss/s.n*100)+'%)':''), (s.n&&s.miss/s.n>=0.25)?'#DC2626':'#475569']];
     } else if(p==='오진선'||p==='박억대'){ var l1=sub9(['법적 조치 검토']), l2=sub9(['내용증명']), l3=sub9(['지급명령']), l4=sub9(['보정명령']), l5=sub9(['기타집행']);
       cells=[['법적 검토', l1+'건','#7C3AED'],['내용증명', l2+'건','#B45309'],['명령·집행', (l3+l4+l5)+'건','#DC2626'],
              ['납부 전환', pg9(['완납','분납','납부약속'])+'건','#15803D'],['수납 처리', sub9(['임대료 수납 처리'])+'건',0],['대응 계약수', s.nc+'건',0]];
@@ -32864,7 +32878,7 @@ function okpi_respSection(all, range, period){
       cells=[['일평균',avg9,0],['대응 계약수',s.nc+'건',0],['성과율',doneR==null?'—':doneR+'%',0],
              ['미수신',(s.n?Math.round(s.miss/s.n*100):0)+'%',0],['기재율',fillR+'%',0],['활동일',s.nd+'일',0]];
     }
-    var m9=function(c){ return '<div style="flex:1;min-width:0"><div style="font-size:9.5px;color:#8A97A8;font-weight:700;white-space:nowrap">'+c[0]+'</div><div style="font-size:12.5px;font-weight:800;color:'+(c[2]||'#1E293B')+';white-space:nowrap">'+c[1]+'</div></div>'; };
+    var m9=function(c){ return '<div style="flex:1;min-width:0"'+(c[3]?' title="'+String(c[3]).replace(/"/g,'&quot;')+'"':'')+'><div style="font-size:9.5px;color:#8A97A8;font-weight:700;white-space:nowrap">'+c[0]+'</div><div style="font-size:12.5px;font-weight:800;color:'+(c[2]||'#1E293B')+';white-space:nowrap">'+c[1]+'</div></div>'; };
     /* [v699] 시간 환산 산출 — 건수가 아니라 유형별 표준 소요시간·성과 점수로 비교 (종합 성적과 같은 규칙) */
     var evl='';
     try {
@@ -37340,15 +37354,15 @@ function renderExitMgmtView(){
     } catch(e){ console.warn('[v683] odt seg', e); }
   };
 
-  /* ── [v795] 📊 대응 진척 — 계약상태별 대응·누락 + 대응 진척 그래프 (화면 계산만 · 시트·미러에 쓰지 않음) ──
+  /* ── [v795] 📊 대응 진척 — 계약상태별 대응·미대응 + 대응 진척 그래프 (화면 계산만 · 시트·미러에 쓰지 않음) ──
      · 대응 = 기간 안 그 계약의 연체관리·수납관리 기록 1건 이상 (KCB 점수 등록 · [법조치현황] 가져온 기록 · 슬랙대응 · 위임업무 제외)
-     · 컨택 = 전화응대·내용증명이미지발송·현장방문·계약 종료자 대응 · 연체자 전화 대응·전화응대(임(전)차인)·연락불가자 방문·납부일 확정 받음
+     · 전화대응 = 전화응대·내용증명이미지발송·현장방문·계약 종료자 대응 · 연체자 전화 대응·전화응대(임(전)차인)·연락불가자 방문·납부일 확정 받음
               + '기타'·'임대료 수납 처리'·빈칸 기록 중 진척 미수신·재통화예정 또는 내용에 통화·전화·문자·카톡·메시지·방문·부재·연락
-     · 수신 = 연결된 통화·방문(전화·방문 기록이 미수신이 아님) · 미수신 = 컨택했지만 연결 없음(진척 '미수신' 또는 부재·두절·전원 꺼짐 등)
+     · 수신 = 연결된 통화·방문(전화·방문 기록이 미수신이 아님) · 미수신 = 전화대응했지만 연결 없음(진척 '미수신' 또는 부재·두절·전원 꺼짐 등)
      · 납부 완료 = 기간 안 입금(연체 해소 흐름과 같은 계산) → 기준 시점 미납 0원 완납 · 남으면 분납 · 납부일 확정 = 입금 없이 기준일 이후 약속(연체관리 표와 같은 판정)
-     · [v798] 같은 계약자 = 계약 정보의 임(전)차인 이름(없으면 계약자1)과 연락처가 모두 같은 다른 계약 — 이 계약에 기간 안 기록이 없어도 그 계약 기록이 있으면 대응(컨택·수신은 그 기록으로 · 진척 대조는 이 계약 기록만)
+     · [v798] 같은 계약자 = 계약 정보의 임(전)차인 이름(없으면 계약자1)과 연락처가 모두 같은 다른 계약 — 이 계약에 기간 안 기록이 없어도 그 계약 기록이 있으면 대응(전화대응·수신은 그 기록으로 · 진척 대조는 이 계약 기록만)
      · [v799] 이름이 같고 입금내역 상호(괄호 표기 계약자명 '상호(대표자)')가 같은 계약도 같은 계약자(연락처가 다르게 적힌 계약) — 이어진 계약은 모두 한 묶음
-     · [v798] 누락 상태(하나만, 앞 순서 우선) = 강제퇴실 → 약속 대기(약속일 전) → 법조치 진행 → 최근 대응(일 보기 · 1~3일 전) → 종료 3개월 초과 → 확인 필요 */
+     · [v798] 미대응 상태(하나만, 앞 순서 우선) = 강제퇴실 → 약속 대기(약속일 전) → 법조치 진행 → 최근 대응(일 보기 · 1~3일 전) → 종료 3개월 초과 → 확인 필요 */
   var RSP_XSUB = { '슬랙대응': 1, '위임업무': 1 };
   var RSP_CALL = { '전화응대': 1, '현장방문': 1, '계약종료자대응': 1, '연체자전화대응': 1, '전화응대(임(전)차인)': 1, '연락불가자방문': 1, '납부일확정받음': 1 };
   var RSP_LOOSE = { '기타': 1, '임대료수납처리': 1, '': 1 };
@@ -37358,16 +37372,16 @@ function renderExitMgmtView(){
                  { k: 'end', lb: '종료 3개월 초과', col: SEG_META.end.col }, { k: 'all', lb: '전체', col: SEG_META.all.col }];
   var RSP_LB = { base: '08:20 연체자', act: '계약중', end3: '종료 3개월 이내', end: '종료 3개월 초과', all: '전체' };
   var RSP_COL = { n: '#0F172A', resp: '#2563EB', contact: '#0369A1', nores: '#B91C1C', nae: '#B91C1C', recv: '#0F766E', fix: '#B45309', pdone: '#047857', full: '#047857', part: '#5B21B6', etc: '#64748B', legal: '#7C2D12', other: '#A8A29E', miss: '#94A3B8', mis: '#B45309' };
-  var RSP_KEYS = [['n', '전체'], ['resp', '대응'], ['sib', '대응 · 같은 계약자 기록'], ['miss', '누락'], ['ms_forced', '누락 · 강제퇴실'], ['ms_promise', '누락 · 약속 대기'], ['ms_legal', '누락 · 법조치 진행'],
-                  ['ms_recent', '누락 · 최근 대응'], ['ms_old', '누락 · 종료 3개월 초과'], ['ms_none', '누락 · 확인 필요'],   /* [v798] */
-                  ['contact', '컨택'], ['nores', '미수신'], ['nae', '미수신 · 내용증명 이미지'], ['recv', '수신'], ['fix', '납부일 확정'], ['pdone', '납부 완료'],
+  var RSP_KEYS = [['n', '전체'], ['resp', '대응'], ['sib', '대응 · 같은 계약자 기록'], ['miss', '미대응'], ['ms_forced', '미대응 · 강제퇴실'], ['ms_promise', '미대응 · 약속 대기'], ['ms_legal', '미대응 · 법조치 진행'],
+                  ['ms_recent', '미대응 · 최근 대응'], ['ms_old', '미대응 · 종료 3개월 초과'], ['ms_none', '미대응 · 확인 필요'],   /* [v798] */
+                  ['contact', '전화대응'], ['nores', '미수신'], ['nae', '미수신 · 내용증명 이미지'], ['recv', '수신'], ['fix', '납부일 확정'], ['pdone', '납부 완료'],
                   ['full', '완납'], ['part', '분납'], ['etc', '그 외'], ['legal', '법조치만'], ['other', '기타 기록만'], ['mis', '진척과 실제 입금 다름']];
   var RSP_F = { n: function(f){ return true; }, resp: function(f){ return f.resp; }, miss: function(f){ return !f.resp; }, contact: function(f){ return f.contact; }, nores: function(f){ return f.nores; },
                 nae: function(f){ return f.nae; }, recv: function(f){ return f.recv; }, fix: function(f){ return f.fix; }, pdone: function(f){ return f.pdone; }, full: function(f){ return f.pdone && f.full; },
                 part: function(f){ return f.pdone && f.part; }, etc: function(f){ return f.etc; }, legal: function(f){ return f.legal; }, other: function(f){ return f.other; }, mis: function(f){ return f.mis; } };
   var rspIdxC = { ref: null, key: '', m: null }, rspC = { key: '', v: null, R: null, P: null }, rspCssDone = false;
-  /* [v798] 누락 상태 [키, 줄 이름, 색, 짧은 이름] · 같은 계약자 */
-  var RSP_MS = [['forced', '강제퇴실 (공실상태·퇴실구분·진척 강제퇴실확정)', '#9F1239', '강제퇴실'], ['promise', '약속 대기 (입금 약속일 전)', '#B45309', '약속 대기'],
+  /* [v798] 미대응 상태 [키, 줄 이름, 색, 짧은 이름] · 같은 계약자 */
+  var RSP_MS = [['forced', '강제퇴실 (공실상태·퇴실구분·진척 강제퇴실확정)', '#9F1239', '강제퇴실'], ['promise', '약속 대기 (입금 약속일 전 + 계약해지일 전)', '#B45309', '약속 대기'],
                 ['legal', '법조치 진행 (내용증명·지급명령 등)', '#7C2D12', '법조치 진행'], ['recent', '최근 대응 (1~3일 전 기록)', '#0369A1', '최근 대응'],
                 ['old', '종료 3개월 초과', '#64748B', '종료 3개월 초과'], ['none', '확인 필요 (위 사유 없음)', '#B91C1C', '확인 필요']];
   var RSP_MSO = {}, RSP_LG = /내용증명발송|지급명령|보정명령|기타집행|기타조치/, rspPerC = { ref: null, key: '', m: null };
@@ -37440,10 +37454,10 @@ function renderExitMgmtView(){
   function rspSibs(PR, c){ var pk = PR.of[c], g = pk ? PR.grp[pk] : null; return (g && g.length > 1) ? g.filter(function(x){ return x !== c; }) : []; }
   function rspCnoOf(x){ return x ? _normCno(x.r.no != null ? x.r.no : x.r.cno) : ''; }
   function rspDays(a, b){ var x = dateOf(a), y = dateOf(b); return (x && y) ? Math.round((y - x) / 864e5) : 0; }
-  /* [v798] 누락 상태 — 하나만(앞 순서 우선): 강제퇴실 → 약속 대기 → 법조치 진행 → 최근 대응(일 보기 · 1~3일 전) → 종료 3개월 초과 → 확인 필요 */
+  /* [v798] 미대응 상태 — 하나만(앞 순서 우선): 강제퇴실 → 약속 대기 → 법조치 진행 → 최근 대응(일 보기 · 1~3일 전) → 종료 3개월 초과 → 확인 필요 */
   function rspEv(x){ return x.pg === '강제퇴실확정' || String(x.r.content == null ? '' : x.r.content).indexOf('강제퇴실확정') >= 0; }
   function rspIsReset(x){ var ct = String(x.r.content == null ? '' : x.r.content), sub = String(x.sub || '').replace(/\s/g, ''); return (ct.indexOf('초기화') >= 0 || sub.indexOf('소송취하') >= 0 || /완납|완불|전액|변제/.test(ct)) ? rspReset(x.r) : false; }
-  function rspMiss(f, L, ex, B, isRange, vst){   /* 누락인 계약만 · 기록은 뒤에서부터 필요한 만큼만 검사 */
+  function rspMiss(f, L, ex, B, isRange, vst, vr){   /* [v801] vr = 계약 정보 행(계약해지일자) */   /* 미대응인 계약만 · 기록은 뒤에서부터 필요한 만큼만 검사 */
     var kd = String(ex.kind || ''), n = 0, i, j, x, ev = null, lg = null;
     while (n < L.length && L[n].y <= B) n++;
     if (/강제퇴실|대위변제/.test(vst)) { f.ms = 'forced'; f.msWhy = '공실상태 ' + vst; return; }
@@ -37451,6 +37465,8 @@ function renderExitMgmtView(){
     for (i = n - 1; i >= 0; i--) { x = L[i]; if (rspEv(x)) { ev = x; break; } if (x.pg === '완납') break; }   /* 마지막 완납 뒤 강제퇴실확정 */
     if (ev) { f.ms = 'forced'; f.msWhy = '진척 강제퇴실확정 ' + mdShort(ev.y); return; }
     if (f.pm) { f.ms = 'promise'; f.msWhy = '약속일 ' + mdShort(f.pm.y) + (f.pmSib ? ' · 같은 계약자 ' + f.pmSib + ' 약속' : ''); return; }
+    var td9 = vr ? pdate(vr.terminateDate) : null;   /* [v801] 계약해지일 전 = 약속 대기 (계약해지일자가 기준일 당일·이후) */
+    if (td9 && ymdOf(td9) >= B) { f.ms = 'promise'; f.msWhy = '계약해지일 ' + mdShort(ymdOf(td9)); return; }
     for (i = n - 1; i >= 0; i--) if (RSP_LG.test(String(L[i].sub || '').replace(/\s/g, ''))) { lg = L[i]; break; }   /* 마지막 법조치 단계 */
     if (lg) for (j = i; j < n; j++) if (rspIsReset(L[j])) { lg = null; break; }   /* 그 뒤(그 기록 포함) 초기화가 있으면 없음 */
     if (lg) { f.ms = 'legal'; f.msWhy = lg.sub + ' ' + mdShort(lg.y); return; }
@@ -37458,7 +37474,7 @@ function renderExitMgmtView(){
     if (ex.seg === 'end') { f.ms = 'old'; f.msWhy = ''; return; }   /* 구분 칸에 이미 '종료 3개월 초과 · 퇴실구분' */
     f.ms = 'none'; f.msWhy = '';
   }
-  function rspMsFlag(f){ var m = RSP_MSO[f.ms]; return '<span class="odt-pm past">누락</span>' + (m ? '<span class="odt-pm" style="background:#fff;color:' + m[2] + ';border:1px solid ' + m[2] + '">' + esc(m[3]) + '</span>' : '') + (f.msWhy ? '<br><span style="font-size:10px;color:#64748B;font-weight:700">' + esc(f.msWhy) + '</span>' : ''); }
+  function rspMsFlag(f){ var m = RSP_MSO[f.ms]; return '<span class="odt-pm past">미대응</span>' + (m ? '<span class="odt-pm" style="background:#fff;color:' + m[2] + ';border:1px solid ' + m[2] + '">' + esc(m[3]) + '</span>' : '') + (f.msWhy ? '<br><span style="font-size:10px;color:#64748B;font-weight:700">' + esc(f.msWhy) + '</span>' : ''); }
   function rspViaFlag(f){ return f.via ? '<span class="odt-pm none" title="이 계약에는 기록이 없고 같은 계약자(이름이 같고 연락처나 상호가 같음)의 다른 계약에 기록이 있어 대응으로 셈">같은 계약자 ' + esc(f.viaCno) + '</span><br>' : ''; }
   /* 연체관리 표와 같은 약속 판정 — 기준일까지의 최근 연체·수납 기록(법적조치·내용증명·지급명령·기타조치·기타집행 하위와 [법조치현황] 제외)의 입금예정일이 기준일 이후 */
   function rspPromise(L, B){
@@ -37515,11 +37531,11 @@ function renderExitMgmtView(){
       if (f.via === 'sib') g.sib++; if (!f.resp && g['ms_' + f.ms] != null) g['ms_' + f.ms]++;   /* [v798] */
     });
     g.ok = (g.n === g.resp + g.miss) && (g.resp === g.contact + g.legal + g.other) && (g.contact === g.recv + g.nores) && (g.recv === g.fix + g.pdone + g.etc) && (g.pdone === g.full + g.part)
-      && (g.miss === g.ms_forced + g.ms_promise + g.ms_legal + g.ms_recent + g.ms_old + g.ms_none) && (g.sib <= g.resp);   /* [v798] 누락 상태 합 = 누락 */
+      && (g.miss === g.ms_forced + g.ms_promise + g.ms_legal + g.ms_recent + g.ms_old + g.ms_none) && (g.sib <= g.resp);   /* [v798] 미대응 상태 합 = 미대응 */
     return g;
   }
   function rspAddDays(ymd, n){ var d = dateOf(ymd); d.setDate(d.getDate() + n); return ymdOf(d); }
-  /* 기간 A~B(일 보기는 A=B) · 구분별 대상 → 대응·컨택·수신·납부 판정 */
+  /* 기간 A~B(일 보기는 A=B) · 구분별 대상 → 대응·전화대응·수신·납부 판정 */
   function rspData(A, B, isRange){
     var sc = segScope(), P = (typeof paymentRawData !== 'undefined' && Array.isArray(paymentRawData)) ? paymentRawData : null;
     var R = (typeof daeungRawData !== 'undefined' && Array.isArray(daeungRawData)) ? daeungRawData : [];
@@ -37535,7 +37551,7 @@ function renderExitMgmtView(){
     var info = function(c){ if (!INFO) INFO = infoMap(); return INFO[c] || INFO[String(+c)] || {}; };
     var G = rspAddDays(A, -7);   /* [v797] 진척 대조 — 체크한 날 앞뒤 7일 입금까지 인정 */
     var snap = rspSnap(G, A, B), pp = (P && P.length) ? rspPayP(G, A, B, sc) : {};
-    var one = function(c, nm, segLb, pay, ex){   /* [v798] ex = { kind: 퇴실구분, seg: 구분 } — 누락 상태 */
+    var one = function(c, nm, segLb, pay, ex){   /* [v798] ex = { kind: 퇴실구분, seg: 구분 } — 미대응 상태 */
       var L = M[c] || [], inP = [], i;
       for (i = 0; i < L.length; i++) { var x = L[i]; if (x.y < A) continue; if (x.y > B) break; if (x.kind) inP.push(x); }
       var own = inP;
@@ -37573,7 +37589,7 @@ function renderExitMgmtView(){
         f.misWhy = !paidAny ? '입금 없음' : (f.mis ? '일부만 입금' : '');
       }
       f.ms = ''; f.msWhy = '';
-      if (!f.resp) { var vr = PR.row[c]; rspMiss(f, L, ex || {}, B, isRange, vr ? String(vr.status || '').trim() : ''); }   /* [v798] 누락 상태 */
+      if (!f.resp) { var vr = PR.row[c]; rspMiss(f, L, ex || {}, B, isRange, vr ? String(vr.status || '').trim() : '', vr); }   /* [v801] 계약해지일 */   /* [v798] 미대응 상태 */
       return f;
     };
     var D = (P && P.length) ? segData(B, sc) : null;
@@ -37622,13 +37638,13 @@ function renderExitMgmtView(){
     ].join('\n');
     document.head.appendChild(st);
   }
-  /* 계약상태별 표 — 대응·누락 열 */
-  function rspThs(dh){ return '<th title="그날 대응 기록(연체관리·수납관리 · KCB 점수 등록·[법조치현황]·슬랙대응·위임업무 제외)이 있는 연체 계약 · 같은 계약자(이름이 같고 연락처나 상호가 같은 다른 계약)에 기록이 있어도 대응 — 숫자 클릭 → 명단">' + (dh || '') + ' 대응</th><th title="연체 계약 중 기준일에 대응 기록이 없는 사람 — 숫자에 마우스를 올리면 누락 상태(강제퇴실·약속 대기·법조치 진행·최근 대응·종료 3개월 초과·확인 필요) · 클릭 → 명단(누락 상태·마지막 대응일·담당자)">누락</th>'; }   /* [v798] */
+  /* 계약상태별 표 — 대응·미대응 열 */
+  function rspThs(dh){ return '<th title="그날 대응 기록(연체관리·수납관리 · KCB 점수 등록·[법조치현황]·슬랙대응·위임업무 제외)이 있는 연체 계약 · 같은 계약자(이름이 같고 연락처나 상호가 같은 다른 계약)에 기록이 있어도 대응 — 숫자 클릭 → 명단">' + (dh || '') + ' 대응</th><th title="연체 계약 중 기준일에 대응 기록이 없는 사람 — 숫자에 마우스를 올리면 미대응 상태(강제퇴실·약속 대기·법조치 진행·최근 대응·종료 3개월 초과·확인 필요) · 클릭 → 명단(미대응 상태·마지막 대응일·담당자)">미대응</th>'; }   /* [v798] */
   function rspTds(RS, k){
     var g = RS && RS.seg[k]; if (!g) return '<td class="rsp">—</td><td class="rsp miss">—</td>';
-    var msT = RSP_MS.map(function(m){ var n = g['ms_' + m[0]] || 0; return n > 0 ? m[3] + ' ' + n : ''; }).filter(Boolean).join(' · ');   /* [v798] 누락 상태 */
+    var msT = RSP_MS.map(function(m){ var n = g['ms_' + m[0]] || 0; return n > 0 ? m[3] + ' ' + n : ''; }).filter(Boolean).join(' · ');   /* [v798] 미대응 상태 */
     return '<td class="rsp' + (g.resp > 0 ? ' odt-click' : '') + '"' + (g.resp > 0 ? ' onclick="odt_rspList(\'' + k + '\',\'resp\',1)" title="' + esc('클릭하면 명단' + (g.sib > 0 ? ' — 같은 계약자 다른 계약 기록으로 대응 ' + g.sib + '명 포함' : '')) + '"' : '') + '>' + g.resp + '</td>'
-      + '<td class="rsp miss' + (g.miss > 0 ? ' has odt-click' : '') + '"' + (g.miss > 0 ? ' onclick="odt_rspList(\'' + k + '\',\'miss\',1)" title="' + esc('클릭하면 누락 명단' + (msT ? ' — ' + msT : '')) + '"' : '') + '>' + (g.miss > 0 ? g.miss : '✓ 0') + '</td>';
+      + '<td class="rsp miss' + (g.miss > 0 ? ' has odt-click' : '') + '"' + (g.miss > 0 ? ' onclick="odt_rspList(\'' + k + '\',\'miss\',1)" title="' + esc('클릭하면 미대응 명단' + (msT ? ' — ' + msT : '')) + '"' : '') + '>' + (g.miss > 0 ? g.miss : '✓ 0') + '</td>';
   }
   function rspPerLb(spec){ return spec.a === spec.b ? mdLb(spec.a) + (spec.a === ymdOf(new Date()) ? ' · 오늘' : '') : (spec.lbl ? spec.lbl + ' ' : '') + mdShort(spec.a) + '~' + mdShort(spec.b); }
   function rspSegKey(RD){
@@ -37659,7 +37675,7 @@ function renderExitMgmtView(){
     var h = head + '<div class="odt-rsp-seg">' + btns + '</div>'
       + row(0, '', '전체 (연체 계약)', 'n', g.n, '', null, 'top')
       + row(1, '├', '대응', 'resp', g.resp, g.sib > 0 ? '<span class="x">그중 ' + sub9('sib', '같은 계약자 다른 계약 기록', g.sib) + '명</span>' : '')   /* [v798] */
-      + row(2, '├', '컨택 (직접 연락)', 'contact', g.contact)
+      + row(2, '├', '전화대응', 'contact', g.contact)   /* [v801] */
       + row(3, '├', '미수신', 'nores', g.nores, '<span class="x">그중 ' + sub9('nae', '내용증명 이미지', g.nae) + '명</span>')
       + row(3, '└', '수신 (연결된 통화·방문)', 'recv', g.recv)
       + row(4, '├', '납부일 확정 (약속 · 입금 전)', 'fix', g.fix)
@@ -37667,18 +37683,54 @@ function renderExitMgmtView(){
       + row(4, '└', '그 외 (약속·입금 없음)', 'etc', g.etc)
       + row(2, g.other > 0 ? '├' : '└', '법조치만 (연락 없이 법적 절차)', 'legal', g.legal)
       + (g.other > 0 ? row(2, '└', '기타 기록만 (입금 확인·수납 처리 등)', 'other', g.other) : '')
-      + row(1, '└', '누락 (' + (spec.a === spec.b ? '그날' : '기간 안') + ' 대응 기록 없음)', 'miss', g.miss, '', RSP_MS.map(function(m){ return { n: g['ms_' + m[0]] || 0, col: m[2], lb: m[3] }; }));
-    /* [v798] 누락 상태 — 사유가 있는 줄만(확인 필요는 늘 표시) */
+      + row(1, '└', '미대응 (' + (spec.a === spec.b ? '그날' : '기간 안') + ' 대응 기록 없음)', 'miss', g.miss, '', RSP_MS.map(function(m){ return { n: g['ms_' + m[0]] || 0, col: m[2], lb: m[3] }; }));
+    /* [v798] 미대응 상태 — 사유가 있는 줄만(확인 필요는 늘 표시) */
     var msv = RSP_MS.filter(function(m){ return m[0] === 'none' || g['ms_' + m[0]] > 0; });
-    if (g.miss > 0) msv.forEach(function(m, i){ h += row(2, i === msv.length - 1 ? '└' : '├', m[1], 'ms_' + m[0], g['ms_' + m[0]] || 0, m[0] === 'none' && !g.ms_none ? '<span class="x">✓ 누락은 모두 사유 있음</span>' : ''); });
+    if (g.miss > 0) msv.forEach(function(m, i){ h += row(2, i === msv.length - 1 ? '└' : '├', m[1], 'ms_' + m[0], g['ms_' + m[0]] || 0, m[0] === 'none' && !g.ms_none ? '<span class="x">✓ 미대응은 모두 사유 있음</span>' : ''); });
     h += '<div class="odt-rsp-mis">✔ 진척 완납·분납 체크 <b>' + g.chk + '</b>명 중 실제 입금과 다른 사람 ' + (g.mis > 0 ? '<b class="odt-click" onclick="odt_rspList(\'' + k + '\',\'mis\')" title="클릭하면 명단 — 진척을 고칠 사람">' + g.mis + '명</b>' : '<b>0명</b>')
       + (g.ok ? '' : ' <span style="color:#B91C1C">· 합계 점검 필요</span>') + '</div>';
-    h += '<div class="odt-rsp-note"><b>대응</b> = ' + (spec.a === spec.b ? '그날' : '기간 안') + ' 연체관리·수납관리 기록(KCB 점수 등록·[법조치현황] 가져온 기록·슬랙대응·위임업무 제외) · <b>컨택</b> = 전화·방문·내용증명 이미지·계약 종료자 대응 등 직접 연락(기타·수납 처리 기록은 통화·문자·방문·부재 내용이 있을 때) · <b>수신</b> = 연결된 통화·방문 · <b>미수신</b> = 진척 \'미수신\' 또는 부재·두절·전원 꺼짐 등만 · <b>납부 완료</b> = ' + (spec.a === spec.b ? '그날' : '기간 안') + ' 실제 입금(연체 해소 흐름과 같은 계산) → 기준 시점 미납 0원 완납 · 남으면 분납 · <b>납부일 확정</b> = 입금 없이 기준일 이후 약속(연체관리 표와 같은 판정) · <b>진척과 다름</b> = 완납·분납을 체크한 날 앞뒤 7일 안에 실제 입금이 없거나, 완납 체크인데 일부만 입금(임대료 미납 남음)'
+    h += '<div class="odt-rsp-note"><b>대응</b> = ' + (spec.a === spec.b ? '그날' : '기간 안') + ' 연체관리·수납관리 기록(KCB 점수 등록·[법조치현황] 가져온 기록·슬랙대응·위임업무 제외) · <b>전화대응</b> = 전화·방문·내용증명 이미지·계약 종료자 대응 등 직접 연락(기타·수납 처리 기록은 통화·문자·방문·부재 내용이 있을 때) · <b>수신</b> = 연결된 통화·방문 · <b>미수신</b> = 진척 \'미수신\' 또는 부재·두절·전원 꺼짐 등만 · <b>납부 완료</b> = ' + (spec.a === spec.b ? '그날' : '기간 안') + ' 실제 입금(연체 해소 흐름과 같은 계산) → 기준 시점 미납 0원 완납 · 남으면 분납 · <b>납부일 확정</b> = 입금 없이 기준일 이후 약속(연체관리 표와 같은 판정) · <b>진척과 다름</b> = 완납·분납을 체크한 날 앞뒤 7일 안에 실제 입금이 없거나, 완납 체크인데 일부만 입금(임대료 미납 남음)'
       + (k === 'base' ? ' · <b>08:20 연체자</b> = 연체 해소 흐름의 기준 명단(계약중 · 임대료)' + (spec.a === spec.b ? '' : ', 기간 안 날짜별 명단을 합친 사람') : (spec.a === spec.b ? ' · 대상 = 위 계약상태별 표의 \'연체 계약\'과 같은 사람' : ' · 대상 = ' + mdShort(spec.b) + ' 기준 계약상태별 연체 계약(일 보기 표와 같은 명단)'))
-      + ' · <b>같은 계약자</b> = 계약 정보의 임(전)차인 이름이 같고 연락처 또는 입금내역 상호(괄호 표기 계약자명)가 같은 다른 계약 — 이 계약에 기록이 없어도 그 계약에 기록이 있으면 대응(진척 대조는 이 계약 기록만) · <b>누락 상태</b>(하나만, 앞 순서 우선) = 강제퇴실(공실상태·퇴실구분 강제퇴실 또는 진척 강제퇴실확정) → 약속 대기(기준일 이후 입금 약속 · 같은 계약자 약속 포함) → 법조치 진행(내용증명 발송·지급명령·보정명령·기타집행 · 법조치 초기화 이전 기록 제외) → 최근 대응(일 보기 · 1~3일 전 기록) → 종료 3개월 초과 → 확인 필요'   /* [v798] */
+      + ' · <b>같은 계약자</b> = 계약 정보의 임(전)차인 이름이 같고 연락처 또는 입금내역 상호(괄호 표기 계약자명)가 같은 다른 계약 — 이 계약에 기록이 없어도 그 계약에 기록이 있으면 대응(진척 대조는 이 계약 기록만) · <b>미대응 상태</b>(하나만, 앞 순서 우선) = 강제퇴실(공실상태·퇴실구분 강제퇴실 또는 진척 강제퇴실확정) → 약속 대기(기준일 이후 입금 약속 · 같은 계약자 약속 포함 · 또는 계약해지일이 기준일 이후 — [v801]) → 법조치 진행(내용증명 발송·지급명령·보정명령·기타집행 · 법조치 초기화 이전 기록 제외) → 최근 대응(일 보기 · 1~3일 전 기록) → 종료 3개월 초과 → 확인 필요'   /* [v798] */
       + ' · 아래 \'담당자 대응 결과\'는 담당자가 적은 진척 기준이라 숫자가 다를 수 있습니다</div>';
     return h;
   }
+  /* [v801] 👥 담당자 KPI 카드 — 완납·분납·약속을 실제 입금으로 (화면 계산만)
+     · 대상 = 기간 안 그 담당자의 대응 기록(연체관리·수납관리 · KCB 점수 등록·[법조치현황]·슬랙대응·위임업무 제외)이 있는 계약
+     · 입금 = 기간 안 연체추이 완납·일부 입금 · 입금내역 연체납부·정상납부(납부일) · 그날 회수 → 완납 = 기준일 미납 0원 · 분납 = 미납 남음
+     · 약속 = 입금 없이 기준일 당일·이후 약속(연체관리 표와 같은 판정) · 한 계약을 두 담당자가 대응했으면 두 사람 모두에 셈 */
+  var rspPerK = { key: '', v: null };
+  window.odt_rspPerson = function(A, B){
+    try {
+      var P = (typeof paymentRawData !== 'undefined' && Array.isArray(paymentRawData)) ? paymentRawData : null;
+      if (!P || !P.length || !A || !B) return null;
+      var td = ymdOf(new Date()); if (B > td) B = td; if (A > B) A = B;
+      var R = (typeof daeungRawData !== 'undefined' && Array.isArray(daeungRawData)) ? daeungRawData : [];
+      var sc = segScope(), key = [A, B, sc, R.length, P.length, window.__dataEpoch || 0, S.sig || '', td].join('|');
+      if (rspPerK.key === key && rspPerK.v) return rspPerK.v;
+      var M = rspIdx(), D = segData(B, sc), E = {}, np = {}, i;
+      if (D) D.all.rows.forEach(function(e){ E[e.cno] = e; });
+      var pp = rspPayP(A, A, B, sc), snap = rspSnap(A, A, B);
+      for (i = 0; i < P.length; i++) {   /* 정상납부 — 기간 안 납부일 */
+        var p = P[i]; if (String((p['납부상태'] == null ? p._col_T : p['납부상태']) || '').trim() !== '정상납부') continue;
+        var ty = String((p['납부종류'] == null ? p._col_F : p['납부종류']) || '').trim(); if (ty !== '임대료' && (sc !== 'all' || !ty)) continue;
+        var pd = pdate(p['납부일'] == null ? p._col_AE : p['납부일']); if (!pd) continue; var y = ymdOf(pd); if (y < A || y > B) continue;
+        var c0 = _normCno(p['계약번호'] == null ? p._col_E : p['계약번호']); if (c0) np[c0] = 1;
+      }
+      var by = {};
+      Object.keys(M).forEach(function(c){
+        var L = M[c], who = {}, j;
+        for (j = 0; j < L.length; j++) { var x = L[j]; if (x.y < A) continue; if (x.y > B) break; if (!x.kind) continue; var nm = String(x.r.person || '').trim(); if (nm) who[nm] = 1; }
+        var ps = Object.keys(who); if (!ps.length) return;
+        var e = E[c], s9 = snap[c], p9 = pp[c];
+        var paid = !!(e && e.got > 0) || !!(s9 && s9.paid) || !!(p9 && p9.a > 0) || !!np[c];
+        var k = paid ? ((e && e.cur > 0) ? 'part' : 'full') : (rspPromise(L, B) ? 'prom' : '');
+        ps.forEach(function(nm){ var o = by[nm] || (by[nm] = { n: 0, full: [], part: [], prom: [] }); o.n++; if (k) o[k].push(c); });
+      });
+      rspPerK = { key: key, v: { A: A, B: B, scope: sc, by: by } };
+      return rspPerK.v;
+    } catch(e){ console.warn('[v801] 담당자 실제 입금', e); return null; }
+  };
   function rspHtml(spec){
     rspCss();
     var inner = ''; try { inner = rspInner(spec); } catch(e){ console.warn('[v795] 대응 진척', e); return ''; }
@@ -37700,14 +37752,14 @@ function renderExitMgmtView(){
       var RD = rspData(spec.a, spec.b, spec.a !== spec.b), g = RD.seg[k]; if (!g) return;
       key = RSP_F[key] ? key : 'n';
       var KL = {}; RSP_KEYS.forEach(function(x){ KL[x[0]] = x[1]; });
-      var MSR = { none: 0, forced: 1, promise: 2, legal: 3, recent: 4, old: 5 };   /* [v798] 누락 명단은 확인 필요부터 */
+      var MSR = { none: 0, forced: 1, promise: 2, legal: 3, recent: 4, old: 5 };   /* [v798] 미대응 명단은 확인 필요부터 */
       var list = g.rows.filter(RSP_F[key]).slice().sort(function(a, b){ return (key === 'miss' ? (MSR[a.ms] || 0) - (MSR[b.ms] || 0) : 0) || (b.cur || 0) - (a.cur || 0) || String(a.cno).localeCompare(String(b.cno)); });
       var lastTxt = function(f){ var x = f.last; if (!x) return ''; return x.y + ' ' + (x.r.jobType || '') + (x.sub ? '·' + x.sub : '') + (x.pg ? ' [' + x.pg + ']' : '') + (f.lastSib ? ' (같은 계약자 ' + f.lastSib + ')' : ''); };   /* [v798] */
       var act = function(f){ return f.paid ? (f.full ? '완납' : '분납') : '입금 없음'; };
       window.__odtListRows = list; window.__odtListTitle = '대응진척_' + spec.a + (spec.a !== spec.b ? '~' + spec.b : '') + '_' + RSP_LB[k] + '_' + KL[key];
       window.__odtListExcelMap = function(f, i){ return { 'No': i + 1, '계약번호': f.cno, '임(전)차인': f.nm, '구분': f.seg, '담당자(마지막 대응)': f.person, '마지막 대응': lastTxt(f), '마지막 대응 내용': f.last ? String(f.last.r.content || '') : '',
-        '대응': f.resp ? (f.via ? 'O (같은 계약자 ' + f.viaCno + ' 기록)' : 'O') : '누락', '누락 상태': f.resp ? '' : ((RSP_MSO[f.ms] ? RSP_MSO[f.ms][3] : '') + (f.msWhy ? ' — ' + f.msWhy : '')), '같은 계약자 계약 수': f.multi || '',   /* [v798] */
-        '컨택': f.contact ? (f.recv ? '수신' : '미수신') : (f.legal ? '법조치만' : (f.other ? '기타 기록만' : '')), '약속일': f.pm ? f.pm.y : '', '기간 입금액': f.amt || 0, '실제 입금': act(f), '진척 체크': f.chk || '', '진척과 다름': f.mis ? f.misWhy : '', '현재 미납': f.cur || 0 }; };
+        '대응': f.resp ? (f.via ? 'O (같은 계약자 ' + f.viaCno + ' 기록)' : 'O') : '미대응', '미대응 상태': f.resp ? '' : ((RSP_MSO[f.ms] ? RSP_MSO[f.ms][3] : '') + (f.msWhy ? ' — ' + f.msWhy : '')), '같은 계약자 계약 수': f.multi || '',   /* [v798] */
+        '전화대응': f.contact ? (f.recv ? '수신' : '미수신') : (f.legal ? '법조치만' : (f.other ? '기타 기록만' : '')), '약속일': f.pm ? f.pm.y : '', '기간 입금액': f.amt || 0, '실제 입금': act(f), '진척 체크': f.chk || '', '진척과 다름': f.mis ? f.misWhy : '', '현재 미납': f.cur || 0 }; };
       var prev = document.getElementById('odtListModal'); if (prev) prev.remove();
       var ov = document.createElement('div'); ov.id = 'odtListModal'; ov.className = 'odt-ov';
       ov.onclick = function(e){ if (e.target === ov) ov.remove(); };
@@ -37717,7 +37769,7 @@ function renderExitMgmtView(){
       var body = list.map(function(f, i){
         var cq = String(f.cno).replace(/'/g, ''), x = f.last;
         var lastH = x ? '<b>' + esc(mdShort(x.y)) + '</b> <span class="t">' + esc((x.r.jobType || '') + (x.sub ? '·' + x.sub : '')) + '</span>' + (x.pg ? ' <b style="color:' + (x.pg === '미수신' ? '#B91C1C' : '#334155') + '">[' + esc(x.pg) + ']</b> ' : ' ') + esc(String(x.r.content || '').slice(0, 90)) + (f.lastSib ? ' <span style="font-size:10px;color:#2563EB;font-weight:800">(같은 계약자 ' + esc(f.lastSib) + ')</span>' : '') : '<span style="color:#CBD5E1">기록 없음</span>';   /* [v798] */
-        var flag = !f.resp ? rspMsFlag(f) : rspViaFlag(f) + (f.contact ? (f.recv ? '<span class="odt-pm fut">수신</span>' : '<span class="odt-pm past">미수신' + (f.nae ? '·내용증명' : '') + '</span>') : (f.legal ? '<span class="odt-pm none">법조치만</span>' : '<span class="odt-pm none">기타만</span>'));   /* [v798] 누락 상태 · 같은 계약자 */
+        var flag = !f.resp ? rspMsFlag(f) : rspViaFlag(f) + (f.contact ? (f.recv ? '<span class="odt-pm fut">수신</span>' : '<span class="odt-pm past">미수신' + (f.nae ? '·내용증명' : '') + '</span>') : (f.legal ? '<span class="odt-pm none">법조치만</span>' : '<span class="odt-pm none">기타만</span>'));   /* [v798] 미대응 상태 · 같은 계약자 */
         var chk = f.chk ? '<br><span style="font-size:10px;color:' + (f.mis ? '#B45309' : '#64748B') + ';font-weight:700">진척 ' + esc(f.chk) + (f.mis ? ' → 실제 ' + esc(f.misWhy) : '') + '</span>' : '';
         return '<tr><td style="color:#94A3B8;font-size:11px">' + (i + 1) + '</td>'
           + '<td class="cno"><b onclick="odt_nav(\'' + cq + '\')" title="연체관리 계약 상세로 이동">' + esc(f.cno) + '</b></td>'
@@ -37736,7 +37788,7 @@ function renderExitMgmtView(){
         + '<span class="btns"><button class="x" onclick="odt_listExcel()">⬇️ 엑셀</button><button onclick="document.getElementById(\'odtListModal\').remove()">닫기</button></span></div>'
         + '<div class="odt-md-tabs"><span class="lb">구분</span>' + tabs + '</div>'
         + '<div class="odt-md-b"><table class="odt-segtbl"><thead><tr><th>No</th><th>계약번호</th><th class="nm">임(전)차인</th><th>구분</th><th>담당자</th><th class="rc">마지막 대응(결과)</th><th>약속일</th><th class="r">' + (spec.a === spec.b ? '그날' : '기간') + ' 입금액</th><th class="r">현재 미납</th></tr></thead><tbody>' + body + '</tbody></table></div>'
-        + '<div class="odt-md-f"><span>기간 입금액 합 <b style="color:#15803D">' + won(sumAmt) + '</b></span><span>현재 미납 합 <b>' + won(sumCur) + '</b></span><span>담당자 = 기준일까지 마지막 대응 기록의 담당자 · 마지막 대응 = 기준일까지 가장 최근 대응 기록(누락이면 기간 이전 기록) · 약속일 = 연체관리 표와 같은 약속 판정 · 누락 상태 = 강제퇴실 → 약속 대기 → 법조치 진행 → 최근 대응 → 종료 3개월 초과 → 확인 필요 중 앞 순서 하나(누락 명단은 확인 필요부터) · 같은 계약자 = 이름이 같고 연락처나 상호가 같은 다른 계약(번호 표시) · 계약번호 클릭 → 계약 상세</span></div>'   /* [v798] */
+        + '<div class="odt-md-f"><span>기간 입금액 합 <b style="color:#15803D">' + won(sumAmt) + '</b></span><span>현재 미납 합 <b>' + won(sumCur) + '</b></span><span>담당자 = 기준일까지 마지막 대응 기록의 담당자 · 마지막 대응 = 기준일까지 가장 최근 대응 기록(미대응이면 기간 이전 기록) · 약속일 = 연체관리 표와 같은 약속 판정 · 미대응 상태 = 강제퇴실 → 약속 대기 → 법조치 진행 → 최근 대응 → 종료 3개월 초과 → 확인 필요 중 앞 순서 하나(미대응 명단은 확인 필요부터) · 같은 계약자 = 이름이 같고 연락처나 상호가 같은 다른 계약(번호 표시) · 계약번호 클릭 → 계약 상세</span></div>'   /* [v798] */
         + '</div>';
       document.body.appendChild(ov);
     } catch(e){ console.warn('[v795] 대응 진척 명단', e); }
