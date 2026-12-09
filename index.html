@@ -1254,6 +1254,9 @@ body { font-family: 'Apple SD Gothic Neo','Noto Sans KR',sans-serif; background:
 .dlq-past-days { display:inline-block; margin-left:3px; background:#FEF2F2; color:#B91C1C; border:1px solid #FCA5A5; font-size:9.5px; font-weight:800; border-radius:4px; padding:1px 5px; white-space:nowrap; vertical-align:1px; }
 /* [v632] 긴급대응필요 — 솔리드 빨강 배지 (대응 기록은 있으나 입금예정일 미등록) */
 .dlq-urgent-badge { display:inline-block; background:#DC2626; color:#fff; font-size:10px; font-weight:800; border-radius:5px; padding:2px 8px; white-space:nowrap; letter-spacing:-.2px; }
+/* [v790] 입금예정일 칸의 법원 기일·집행일 — 입금 약속과 구분 (보라 배지 + '입금 약속 없음') */
+.dlq-court-badge { display:inline-block; background:#EEF2FF; color:#4338CA; border:1px solid #C7D2FE; font-size:10px; font-weight:800; border-radius:5px; padding:1px 6px; white-space:nowrap; letter-spacing:-.2px; cursor:help; }
+.dlq-court-sub { margin-top:2px; font-size:9.5px; font-weight:700; color:#B91C1C; white-space:nowrap; }
 .dlq-tbl-count { padding:8px 14px; font-size:12px; color:#9ca3af; text-align:right; }
 /* [v741] 대응등급 자동 판정 배지 — 연체 SOP v1.4 1-2장 · [v754] A·B·C·D·F 등급 색(A·B·C 파랑 계열 = 팀원A 서비스 고객, D·F 황갈 계열 = 팀원B 연체 고객) · 구 .dlq-grade(S~F)와 이름 분리 */
 .dlq-rg { display:inline-flex; align-items:center; justify-content:center; min-width:19px; height:18px; padding:0 3px; box-sizing:border-box; border-radius:5px; font-size:11px; font-weight:800; color:#fff; cursor:pointer; }
@@ -4279,16 +4282,17 @@ function buildStrategyCards() {
   /* [v743] 대응등급 카드 — '분납 진행 중' 자리 · 계약중 연체자 A·B·C·D·F 인원·비율, 등급을 누르면 아래 목록·엑셀이 그 등급만 (관리자 지시 2026-11-26 · [v754] 5등급) */
   const gCnt = {A:0,B:0,C:0,D:0,F:0};
   const gChg = { n:0, t:0 };   /* [v769] 오늘 변동 — 오늘 기록을 반영하면 등급이 달라지는 계약(담당은 그대로) */
-  try { if (typeof _dlqGradeOf === 'function') active.forEach(r => { const x = _dlqGradeOf(r); if (gCnt[x.g] != null) gCnt[x.g]++; if (x.chg) { gChg.n++; if (x.teamChg) gChg.t++; } }); } catch(_g){}
+  const oCnt = { '팀원A':0, '팀원B':0 };   /* [v790] 담당별 인원 — 연체 15일 초과 또는 C·D·F 팀원B */
+  try { if (typeof _dlqGradeOf === 'function') active.forEach(r => { const x = _dlqGradeOf(r); if (gCnt[x.g] != null) gCnt[x.g]++; if (oCnt[x.owner] != null) oCnt[x.owner]++; if (x.chg) { gChg.n++; if (x.teamChg) gChg.t++; } }); } catch(_g){}
   const gf = (window._dlqFilterState||{}).grade || 'all';
   const _gNm = (typeof DLQ_GRADE_NM !== 'undefined') ? DLQ_GRADE_NM : {A:'잠재 고객',B:'관심 필요',C:'집중 관리',D:'법적 대응',F:'강제퇴실·명도'};
   const _gCo = (typeof DLQ_GRADE_COL !== 'undefined') ? DLQ_GRADE_COL : {A:'#6a95dc',B:'#2a5db0',C:'#1e3a8a',D:'#c9962a',F:'#8a5a05'};
-  const gCell = g => '<div class="sb2-gcell' + (gf===g?' on':'') + '" style="--c:' + _gCo[g] + '" onclick="event.stopPropagation();dlqApplyGradeFilter(\'' + (gf===g?'all':g) + '\')" title="' + g + ' ' + _gNm[g] + ' · ' + ((g==='A'||g==='B'||g==='C')?'팀원A 서비스 고객':'팀원B 연체 고객') + ' — 누르면 아래 목록이 ' + g + '등급만 (다시 누르면 전체)"><b>' + g + '</b><span class="n">' + gCnt[g] + '명</span><span class="p">' + pct(gCnt[g]) + '%</span></div>';
+  const gCell = g => '<div class="sb2-gcell' + (gf===g?' on':'') + '" style="--c:' + _gCo[g] + '" onclick="event.stopPropagation();dlqApplyGradeFilter(\'' + (gf===g?'all':g) + '\')" title="' + g + ' ' + _gNm[g] + ' · ' + ((g==='A'||g==='B')?'연체 15일 이하 팀원A (15일 초과는 팀원B)':'팀원B 압박 담당') + ' — 누르면 아래 목록이 ' + g + '등급만 (다시 누르면 전체)"><b>' + g + '</b><span class="n">' + gCnt[g] + '명</span><span class="p">' + pct(gCnt[g]) + '%</span></div>';
   const gradeCard = `<div class="sb2-card sb2-border-yell${gf!=='all'?' sb2-active':''}" style="cursor:default">
       <span class="sb2-badge sb2-info">12월 참고</span>
       <div class="sb2-title" title="어제까지의 Daily Report 기록으로 계산해 하루 동안 고정 — 오늘 통화·미수신·입금예정일은 다음 날 0시 반영 · 오늘 팀장·대표·운영총괄이 기록 맨 앞에 [A]~[F]를 적으면 그날은 그 등급">🏷️ 대응등급 (09:30 배정 · 하루 고정)</div>
       <div class="sb2-ggrid">${['A','B','C','D','F'].map(gCell).join('')}</div>
-      <div class="sb2-sub">계약중 ${total}명 · A·B·C ${pct(gCnt.A+gCnt.B+gCnt.C)}% 팀원A · D·F ${pct(gCnt.D+gCnt.F)}% 팀원B</div>
+      <div class="sb2-sub" title="담당 — 임대료 연체 15일 초과는 등급과 관계없이 팀원B · 15일 이하는 A·B 팀원A / C·D·F 팀원B (12/7·12/8 회의)">계약중 ${total}명 · 팀원A ${oCnt['팀원A']}명(A·B ≤15일) · 팀원B ${oCnt['팀원B']}명(C·D·F·15일 초과)</div>
       ${gChg.n ? `<div class="sb2-gchg${gf==='chg'?' on':''}" onclick="event.stopPropagation();dlqApplyGradeFilter('${gf==='chg'?'all':'chg'}')" title="오늘 기록(통화·미수신·입금예정일 등)을 반영하면 등급이 달라지는 계약 — 담당은 오늘 그대로, 다음 날 09:30 회의에서 재판정 · 누르면 아래 목록·엑셀이 이 계약만 (다시 누르면 전체)">🔄 오늘 변동 ${gChg.n}건 · 담당 바뀜 ${gChg.t}건 <span>— 담당은 그대로</span></div>` : `<div class="sb2-gchg none" title="오늘 기록을 반영해도 배정 등급과 같습니다">🔄 오늘 기록으로 바뀐 등급 없음</div>`}
       <div class="sb2-desc">등급은 어제까지 기록 기준 · 누르면 아래 목록과 엑셀이 그 등급만 나옵니다</div>
       <button class="sb2-btn sb2-btn-yell" onclick="event.stopPropagation();dlqApplyGradeFilter('all')">→ ${gf!=='all' ? (gf==='chg' ? '오늘 변동' : gf + '등급') + ' 보는 중 · 전체 보기' : '09:30 등급 회의 자료'}</button>
@@ -5834,7 +5838,8 @@ function downloadDlqExcel() {
       if(rs.some(d=>{var s=String(d.jobSub||'');return s.indexOf('기타집행')>=0||s.indexOf('기타조치')>=0;}))arr.push('기타');
       if(rs.some(d=>String(d.jobSub||'').replace(/\s/g,'').indexOf('지급명령도달')>=0))arr.push('도달');   /* [v600] */
       if(rs.some(d=>String(d.jobSub||'').replace(/\s/g,'').indexOf('지급명령확정')>=0))arr.push('확정');   /* [v600] */
-      return arr.length?arr.join(', '):'-';
+      const cut=_dlqLegalCut(c);   /* [v790] 법조치 초기화 */
+      return (arr.length?arr.join(', '):(cut?'':'-'))+(cut?(arr.length?' ':'')+'(법조치 초기화 '+(cut.md||'')+')':'');
     } catch(_) { return '-'; }
   };
   const data = filtered.map(r => { const K = _kcbOf(r.cno), X = _dlqPartyExtra(r.cno); return ({   /* [v783] X = 생년월일·성별 · 공동계약자 연락처 */   /* [v758] 사람별 KCB · 공동계약자 */
@@ -5857,7 +5862,7 @@ function downloadDlqExcel() {
     '위약금':_dlqPenalty(r.cno)||0,
     '대응일':r.actionDateStr||'-',
     '종료/퇴실일':(function(){ var x=_dlqEndExit(r.cno, r.contractStatus); return x?(x.kind+(x.fallback?'?':'')+' '+x.str+(x.kind==='퇴실'?(' ('+(x.recent?'3개월이내':'3개월초과')+(x.ago?' · '+x.ago:'')+')'):'')):'-'; })(),   /* [v648] 계약중=만기(계약종료일) · 종료=퇴실일 · [v649] 퇴실 3개월이내/초과 표기 */
-    '입금예정일':r.dateStr||'-',
+    '입금예정일':(r.court && r.court.kind) ? ('미정 (법원 기일 ' + r.court.dateStr + ' ' + r.court.kind + ')') : (r.dateStr||'-'),   /* [v790] 법원 기일은 입금 약속 아님 */
     '점수':K.ms, '점수(공동계약자)':K.cs,   /* [v758] 사람별 가장 최근 점수 */
     'KCB ID':K.mi, 'KCB ID(공동계약자)':K.ci,   /* [v757] 'KCB 579 KCBID 169072032608' → 169072032608 (글자로 저장) · [v758] 공동계약자 */
     '법적진행':_legalStr(r.cno),
@@ -8019,7 +8024,7 @@ function crRespGradeInner(cno){
     + (aux.length ? '<div class="gp-sec">보조 신호 · 연체 SOP 1-2장</div><table class="gp-tbl"><tbody>' + aux.map(row).join('') + '</tbody></table>' : '')
     + (adj.length ? '<div class="gp-sec">조정 · 1~7일차 초기 완화</div><table class="gp-tbl"><tbody>' + adj.map(row).join('') + '</tbody></table>' : '')
     + '<div class="gp-sum">감점 합계 <b>' + x.pts + '점</b> → <b style="color:' + col + '">' + x.g + '</b>' + (x.rec ? ' · 회의 기록 <b>' + x.rec + '</b> (' + esc(x.recD) + ')' + (x.rec !== x.g ? ' — 자동과 다름' : '') : '') + '</div>'
-    + '<div class="gp-note"><b>A·B·C = 서비스 고객</b>(팀원A · 거칠지 않은 대화) · <b>D·F = 연체 고객</b>(팀원B). D 법적 대응 = 감점 9 이상 · 첫 납부 연체 · 지급명령·집행 진행 · 태도 [거부]. F 강제퇴실·명도 = 강제퇴실 진행 · 6-2 강제퇴실 확정 · 명도·가처분·강제집행 기록 · 임대료 2기 연체 D+32(상업용 3기 D+62) 이상(분납 이행 중 제외). 1~7일차는 초기 완화 가점 3(연락 두절·[회피]·[거부]면 없음). 12월은 참고 등급이며 09:30 등급 회의에서 팀장이 확정한다. 확정 등급은 대응 상세내용 맨 앞 [A]~[F](E 없음), 태도는 [성실]·[회피]·[거부]로 적는다. 어느 등급이든 공통 규칙(08~21시, 협박·모욕·제3자 고지 금지)은 같다.</div>'
+    + '<div class="gp-note"><b>담당</b> — 임대료 연체 15일 이하 <b>A·B = 팀원A</b>(서비스 담당 · 거칠지 않은 대화) · <b>C·D·F 또는 15일 초과 = 팀원B</b>(압박 담당) · 법조치는 팀장이 병렬 진행. D 법적 대응 = 감점 9 이상 · 첫 납부 연체 · 지급명령·집행 진행 · 태도 [거부]. F 강제퇴실·명도 = 강제퇴실 진행 · 6-2 강제퇴실 확정 · 명도·가처분·강제집행 기록 · 임대료 2기 연체 D+32(상업용 3기 D+62) 이상(분납 이행 중 제외). 1~7일차는 초기 완화 가점 3(연락 두절·[회피]·[거부]면 없음). 12월은 참고 등급이며 09:30 등급 회의에서 팀장이 확정한다. 확정 등급은 대응 상세내용 맨 앞 [A]~[F](E 없음), 태도는 [성실]·[회피]·[거부]로 적는다. 어느 등급이든 공통 규칙(08~21시, 협박·모욕·제3자 고지 금지)은 같다.</div>'
     + '</div></details>';
   return { done: true, badge: badge, box: box, detail: detail };
 }
@@ -9583,6 +9588,7 @@ function dpay_promiseMap(todayT, fx){   /* [v769] fx = 대응등급 배정용(�
       var jt=String(r.jobType||'').trim();
       if(jt && jt!=='수납관리' && jt!=='연체관리') return;
       var d=_parseAnyDateCell(r.payDate); if(!d) return;
+      if(_dlqCourtKind(r.content, r.jobSub)) return;   /* [v790] 법원 기일·집행일은 약속 이력이 아님 */
       d.setHours(0,0,0,0);
       if(d.getTime() >= todayT) return;            /* 오늘·미래 약속은 이력이 아님 */
       if(fx){ var rd=_parseAnyDateCell(r.date); if(rd){ rd.setHours(0,0,0,0); if(rd.getTime() >= todayT) return; } }   /* [v769] 배정용 — 오늘 적은 기록 제외 */
@@ -9672,6 +9678,7 @@ function dpay_listFor(dayOffset){
       var jt = String(r.jobType||'').trim();
       if (jt && jt !== '수납관리' && jt !== '연체관리') return;   /* 입금 약속만 */
       if (!_parseAnyDateCell(raw)) return;
+      if (_dlqCourtKind(r.content, r.jobSub)) return;   /* [v790] 법원 기일·집행일은 입금 약속이 아님 */
       var cno = _normCno(r.no != null ? r.no : r.cno); if (!cno) return;
       var ad = _parseAnyDateCell(r.date);
       if (ad && ad.getTime() > cutoff) return;   /* [v583] 기준일 이후 기록은 보지 않음 */
@@ -10908,6 +10915,34 @@ if (!window.__dpayTimer) {
 }
 
 // gid=554798125 → 납부예정일 현황 (C열)
+/* [v790] 입금예정일 칸의 법원 기일·집행일 판정 — 12/8 연체회의 비교: 입금예정일 칸에 적힌 변론기일·증인 기일·집행일을 납부 약속으로 읽은 건 (관리자 지시 2026-12-08)
+   · 같은 행의 업무하위·대응 상세내용에 변론(기일)·선고/조정/심문 기일·증인·경매/매각 기일·강제집행·집행관·명도/인도 집행이 있으면 그 날짜는 '법원 기일'
+   · 입금 약속으로 세지 않는다 — 입금예정일 상태 = 약속일 미등록(긴급대응필요)과 같게 계산(지남 감점 없음) · 약속 이행 이력·오늘 입금예정 목록에서도 뺀다
+   · 같은 내용에 입금·납부·완납·분납·송금·이체나 금액(만 원·1,000원)이 있으면(예: "변론기일 전까지 입금") 납부 약속으로 둔다 · '보증인'은 증인이 아님 · 통화·문자 기록은 'OO기일'이 적힌 경우만
+   · 반환: 기일 종류('변론기일' 등) 또는 '' */
+function _dlqCourtKind(content, jobSub){
+  var s = String(content == null ? '' : content), sub = String(jobSub == null ? '' : jobSub).replace(/\s/g, ''), all = sub + ' ' + s;
+  if (!all.trim()) return '';
+  if (/입금|납부|완납|분납|송금|이체|\d\s*만\s*원|\d\s*만(?![가-힣])|\d{1,3}(,\d{3})+\s*원/.test(s)) return '';   /* 납부 말·금액이 있으면 납부 약속으로 둔다 */
+  var firm = /변론\s*기일|선고\s*기일|조정\s*기일|심문\s*기일|매각\s*기일|집행\s*기일/.test(all);
+  if (/전화응대|문자|카톡|통화/.test(sub) && !firm) return '';   /* 통화·문자 기록은 'OO기일'이 적힌 경우만 */
+  if (/변론/.test(all)) return '변론기일';
+  if (/선고\s*기일|판결\s*선고/.test(all)) return '선고기일';
+  if (/조정\s*기일/.test(all)) return '조정기일';
+  if (/심문\s*기일/.test(all)) return '심문기일';
+  if (/(^|[^보])증인/.test(all)) return '법원 기일';   /* '보증인'은 제외 */
+  if (/경매\s*(기일|진행|개시)|매각\s*기일/.test(all)) return '경매기일';
+  if (/집행관|강제\s*집행|집행\s*(기일|예정|일시)|명도\s*집행|인도\s*집행/.test(all)) return '집행일';
+  return '';
+}
+/* [v790] 입금예정일 칸 — 법원 기일 배지(보라) + '입금 약속 없음' (긴급대응필요 빨강 배지 자리) */
+function _dlqCourtCell(ct){
+  var E = function(v){ return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); };
+  var ds = String((ct && ct.dateStr) || ''), m = ds.match(/^(\d{4})\.(\d{2})\.(\d{2})(.*)$/), sh = m ? (m[2] + '.' + m[3] + m[4]) : ds, dd = '';
+  if (m) { var t0 = new Date(+m[1], +m[2] - 1, +m[3]), td = new Date(); td.setHours(0, 0, 0, 0); var df = Math.round((t0 - td) / 86400000); dd = df > 0 ? 'D-' + df : (df === 0 ? '오늘' : '지난 기일'); }
+  var tip = '입금예정일 칸에 법원 기일·집행일(' + ((ct && ct.kind) || '') + ' ' + ds + ')이 적혀 있습니다 — 입금 약속으로 보지 않습니다(약속일 미등록과 같이 계산 · 지남 감점 없음). 납부 약속을 받으면 그 날짜를 입금예정일로 새로 기록';
+  return '<span class="dlq-court-badge" title="' + E(tip) + '">⚖ ' + E((ct && ct.kind) || '법원 기일') + ' ' + E(sh) + (dd ? ' · ' + dd : '') + '</span><div class="dlq-court-sub">입금 약속 없음</div>';
+}
 function parseDailyForPayDate(resp, delinqRows) {
   // delinqRows: gid=1953907648에서 k=정상, bp=연체인 계약 목록
   if (!resp || !resp.table) return { past:0, today:0, future:0, payDateMap:{} };
@@ -10991,7 +11026,7 @@ function parseDailyForPayDate(resp, delinqRows) {
     const content = (contentIdx_ >= 0 && c[contentIdx_]) ? String(c[contentIdx_].f || c[contentIdx_].v || '') : '';
     const person = (personIdx_ >= 0 && c[personIdx_]) ? String(c[personIdx_].f ?? c[personIdx_].v ?? '').trim() : '';   /* [v781] 같은 행의 담당자 */
 
-    contractLatestRow[cno] = { aDate, aDateRaw, payDate, payDateRaw, content, person };   /* [v781] person */
+    contractLatestRow[cno] = { aDate, aDateRaw, payDate, payDateRaw, content, person, jobSub };   /* [v781] person · [v790] jobSub — 법원 기일 판정용 */
   });
   // [v278] 진단 로그 — 파싱 실패 케이스 추적 (개발자 콘솔에서 확인 가능)
   if (_dbg_dateFail > 0) {
@@ -11010,7 +11045,16 @@ function parseDailyForPayDate(resp, delinqRows) {
     const content = entry ? entry.content : '-';
     let dateStr = '-', payStatus = null;
     const payTime = okpi_dtTime(dRaw);   /* [v576] D열에 시간이 함께 적혀 있으면 추출 */
-    if (d) {
+    /* [v790] 입금예정일 칸의 법원 기일·집행일 — 입금 약속으로 세지 않음(약속일 미등록과 같이 계산) · 칸에는 ⚖ 기일을 따로 표시 */
+    const courtKind = (d || dRaw) ? _dlqCourtKind(content, (entry && entry.jobSub) || '') : '';
+    let court = null;
+    if (courtKind) {
+      let cs = dRaw;
+      if (d) { d.setHours(0,0,0,0); cs = `${d.getFullYear()}.${String(d.getMonth()+1).padStart(2,'0')}.${String(d.getDate()).padStart(2,'0')}` + (payTime ? ` ${payTime}` : ''); }
+      court = { kind: courtKind, dateStr: cs };
+      dateStr = '긴급대응필요';
+      payStatus = 'urgent';
+    } else if (d) {
       d.setHours(0,0,0,0);
       const mm = String(d.getMonth()+1).padStart(2,'0');
       const dd = String(d.getDate()).padStart(2,'0');
@@ -11036,7 +11080,7 @@ function parseDailyForPayDate(resp, delinqRows) {
       // [v278] 대응일 파싱 실패해도 원본 텍스트 표시 (─ 표시 방지)
       actionDateStr = aDateRaw;
     }
-    payDateMap[cno] = { dateStr, payStatus, content, actionDateStr, payTime, payRaw: dRaw, person: entry ? (entry.person || '') : '' };   /* [v576] · [v781] person */
+    payDateMap[cno] = { dateStr, payStatus, content, actionDateStr, payTime, payRaw: dRaw, person: entry ? (entry.person || '') : '', court };   /* [v576] · [v781] person · [v790] court(입금예정일 칸의 법원 기일) */
   });
   return { past, today: todayCount, future, payDateMap };
 }
@@ -11559,7 +11603,7 @@ function buildDlqUI(d1, d2, d3, d4) {
           <button class="dlq-doc-btn" id="dlqVisitBtn" onclick="dlqOpenVisitModal()">🚗 방문대응</button>
           <button class="dlq-doc-btn" id="dlqLegalBtn" onclick="dlqToggleLegalView()" style="background:#059669;color:#fff;border-color:#059669" title="법무 진척 보기 — 내용증명·지급명령·보정명령·기타집행">⚖️ 법무관리</button>
           <button class="dlq-doc-btn" id="dlqEvictConsentBtn" onclick="dlqGenerateEvictConsent()" style="background:#7f1d1d;color:#fff;border-color:#7f1d1d;font-weight:600" title="계약 조항(제9조③ 등) 기반 중도퇴실 절차 개시 통지 문자 생성 — 체크박스로 대상 선택 후 클릭">🚪 강제퇴실권한위임</button>
-          <button class="dlq-doc-btn" id="dlqDailyReportBtn" onclick="dlqOpenDailyReport()" style="background:#1d4ed8;color:#fff;border-color:#1d4ed8;font-weight:700" title="연체 SOP v1.4 기준 — 대응등급(A·B·C·D·F)으로 담당 배정(A·B·C 팀원A 서비스 고객 · D·F 팀원B 연체 고객 · 판정·송무 팀장) · 연체자마다 타임라인 단계(D+0~D+32)·분기(약속 · 미수신 확정 · 6-2 강제퇴실)를 판정해 팀장·팀원A·팀원B 당일 대응 지시서 자동 생성">📋 Daily Report</button>
+          <button class="dlq-doc-btn" id="dlqDailyReportBtn" onclick="dlqOpenDailyReport()" style="background:#1d4ed8;color:#fff;border-color:#1d4ed8;font-weight:700" title="연체 SOP v1.4 기준 — 대응등급(A·B·C·D·F)과 연체일수로 담당 배정(연체 15일 이하 A·B 팀원A 서비스 담당 · C·D·F 또는 15일 초과 팀원B 압박 담당 · 판정·송무 팀장) · 연체자마다 타임라인 단계(D+0~D+32)·분기(약속 · 미수신 확정 · 6-2 강제퇴실)를 판정해 팀장·팀원A·팀원B 당일 대응 지시서 자동 생성">📋 Daily Report</button>
           <button class="dlq-doc-btn" id="dlqScoreImportBtn" onclick="dlqScoreImportPick()" style="background:#0e7490;color:#fff;border-color:#0e7490;font-weight:700" title="엑셀에 입력한 KCB 점수·KCB ID(임(전)차인·공동계약자)를 Daily Report에 한꺼번에 등록 (담당자 박억대 · 연체관리 · 법적 조치 검토 · 종료) — ⬇️ 엑셀로 받은 파일에 입력해서 올리기">📥 점수등록</button>   <!-- [v758] -->
         </div>
         <div style="display:flex;align-items:center;gap:8px;flex-shrink:0">
@@ -11641,6 +11685,7 @@ function buildDlqUI(d1, d2, d3, d4) {
       rentDays:   det.days || 0, altDays: det.altDays || 0, altType: det.altType || '', alt연체구분: det.alt연체구분 || '',   /* [v725] 임대료 연체 없을 때 표시용 — days는 그대로 */
       dateStr:    pay.dateStr, payStatus: pay.payStatus, content: pay.content, actionDateStr: pay.actionDateStr || '-',
       contentPerson: pay.person || '',   /* [v781] 최근 대응 내용을 기록한 담당자 */
+      court: pay.court || null,   /* [v790] 입금예정일 칸의 법원 기일 {kind, dateStr} — 입금 약속 아님 */
       contractStatus: '계약중',
       vacancyStatus: ((Array.isArray(vacancyRawData)?vacancyRawData.find(v=>String(v.no).trim()===cno):null)||{}).status || ''
     };
@@ -11670,6 +11715,7 @@ function buildDlqUI(d1, d2, d3, d4) {
       rentDays:   det.days || 0, altDays: det.altDays || 0, altType: det.altType || '', alt연체구분: det.alt연체구분 || '',   /* [v725] */
       dateStr:    pay.dateStr, payStatus: pay.payStatus, content: pay.content, actionDateStr: pay.actionDateStr || '-',
       contentPerson: pay.person || '',   /* [v781] 최근 대응 내용을 기록한 담당자 */
+      court: pay.court || null,   /* [v790] 입금예정일 칸의 법원 기일 {kind, dateStr} — 입금 약속 아님 */
       contractStatus,
       vacancyStatus: ((Array.isArray(vacancyRawData)?vacancyRawData.find(v=>String(v.no).trim()===cno):null)||{}).status || ''
     };
@@ -11930,7 +11976,8 @@ function _dlqFixRow(r, CF){
   var ps = null, ds = '-';
   if (best) {
     var raw = String(best.payDate == null ? '' : best.payDate).trim(), pd = raw ? pdt(raw) : null;
-    if (pd) { pd.setHours(0,0,0,0); var tm = pd.getTime(); ps = tm < T ? 'past' : tm === T ? 'today' : 'future'; ds = pd.getFullYear() + '.' + String(pd.getMonth() + 1).padStart(2, '0') + '.' + String(pd.getDate()).padStart(2, '0'); }
+    if ((pd || raw) && _dlqCourtKind(best.content, best.jobSub)) { ps = 'urgent'; ds = '긴급대응필요'; }   /* [v790] 법원 기일은 약속이 아님 — parseDailyForPayDate와 같은 규칙 */
+    else if (pd) { pd.setHours(0,0,0,0); var tm = pd.getTime(); ps = tm < T ? 'past' : tm === T ? 'today' : 'future'; ds = pd.getFullYear() + '.' + String(pd.getMonth() + 1).padStart(2, '0') + '.' + String(pd.getDate()).padStart(2, '0'); }
     else if (raw) { ps = 'unknown'; ds = raw; }
     else { ps = 'urgent'; ds = '긴급대응필요'; }
   }
@@ -11972,7 +12019,8 @@ function _dlqGradeOf(r, mode){
   } catch(_){}
   if (x.mtg) { x.g = x.mtg.g; if (x.mtg.g !== x.auto) x.why.unshift('오늘 회의 확정 ' + x.mtg.g + ' (' + x.mtg.by + ' 기록) — 자동 판정 ' + x.auto + ' 대신 그날 하루'); }
   x.chg = !!(L && L.g !== x.g);   /* 지금(오늘 기록 반영) ≠ 배정 등급 */
-  x.teamChg = x.chg && (/^[ABC]$/.test(x.g) !== /^[ABC]$/.test(x.live));
+  x.owner = _dlqOwnerOf(r, x.g); x.liveOwner = _dlqOwnerOf(r, x.live);   /* [v790] 담당 = 연체 15일 초과 또는 C·D·F → 팀원B */
+  x.teamChg = x.chg && x.owner !== x.liveOwner;
   CF.memo[mk] = x;
   return x;
 }
@@ -12002,7 +12050,7 @@ function _dlqGradeNowChip(x, esc){   /* '지금 X' 칩 — 오늘 기록을 반�
   esc = esc || _dlqEsc;
   var up = (DLQ_GRADE_ORD[x.live] || 0) > (DLQ_GRADE_ORD[x.g] || 0), d = _dlqGradeDiff(x);
   var tip = '지금(오늘 기록 반영) ' + x.live + ' · ' + (DLQ_GRADE_NM[x.live] || '') + ' — 배정은 오늘 ' + x.g + ' 그대로'
-    + (x.teamChg ? ' (반영되면 ' + (/^[ABC]$/.test(x.live) ? '팀원A' : '팀원B') + ' 담당)' : '') + ' · 다음 날 09:30 회의에서 재판정'
+    + (x.teamChg ? ' (반영되면 ' + (x.liveOwner || '') + ' 담당)' : '') + ' · 다음 날 09:30 회의에서 재판정'
     + (d.length ? '\n바뀐 기준\n· ' + d.join('\n· ') : '');
   return '<span class="dlq-rg-now ' + (up ? 'up' : 'dn') + (x.teamChg ? ' team' : '') + '" title="' + esc(tip).replace(/\n/g, '&#10;') + '">지금 ' + x.live + '</span>';
 }
@@ -12012,14 +12060,31 @@ function _dlqGradeFixBox(x){   /* 등급 내역 팝업 맨 위 — 09:30 배정 
   return '<div class="gp-fix">'
     + (x.mtg ? '📌 <b>오늘 회의 확정 ' + x.g + ' · ' + DLQ_GRADE_NM[x.g] + '</b> — ' + _dlqEsc(x.mtg.by) + ' 기록' + (x.auto !== x.g ? ' · 자동 판정 ' + x.auto + ' 대신' : '') + ' <span class="gp-fix-s">(그날 하루 · 다음 날은 다시 자동)</span>'
              : '📌 <b>09:30 배정 ' + x.g + ' · ' + DLQ_GRADE_NM[x.g] + '</b> — 어제까지 기록 기준, 하루 동안 고정 <span class="gp-fix-s">(오늘 통화·미수신·입금예정일 기록은 다음 날 0시 반영)</span>')
-    + (x.chg ? '<div class="gp-now ' + (up ? 'up' : 'dn') + '">🔄 <b>지금(오늘 기록 반영) ' + x.live + ' · ' + DLQ_GRADE_NM[x.live] + '</b> — 담당은 오늘 그대로' + (x.teamChg ? ', 반영되면 ' + (/^[ABC]$/.test(x.live) ? '팀원A' : '팀원B') + ' 담당' : '') + ' · 다음 날 09:30 회의에서 재판정'
+    + (x.chg ? '<div class="gp-now ' + (up ? 'up' : 'dn') + '">🔄 <b>지금(오늘 기록 반영) ' + x.live + ' · ' + DLQ_GRADE_NM[x.live] + '</b> — 담당은 오늘 그대로' + (x.teamChg ? ', 반영되면 ' + (x.liveOwner || '') + ' 담당' : '') + ' · 다음 날 09:30 회의에서 재판정'
         + (d.length ? '<ul>' + d.map(function(s){ return '<li>' + _dlqEsc(s) + '</li>'; }).join('') + '</ul>' : '') + '</div>'
       : '<div class="gp-fix-s" style="margin-top:3px">지금(오늘 기록 반영) ' + x.live + ' — 배정과 같음</div>')
     + '</div>';
 }
 var DLQ_GRADE_NM = { A: '잠재 고객', B: '관심 필요', C: '집중 관리', D: '법적 대응', F: '강제퇴실·명도' };   /* [v754] A·B·C 서비스 고객 · D·F 연체 고객 */
 var DLQ_GRADE_COL = { A: '#6a95dc', B: '#2a5db0', C: '#1e3a8a', D: '#c9962a', F: '#8a5a05' };   /* A·B·C 파랑 계열(팀원A) · D·F 황갈 계열(팀원B) */
-function _dlqGradeWho(r, g){ return (r.contractStatus || '계약중') !== '계약중' ? '종료 채권 — 4장 기준(종료 3개월 이내 팀원A · 초과 팀원B)' : (/^[ABC]$/.test(String(g || '')) ? '팀원A · 서비스 고객' : '팀원B · 연체 고객'); }
+/* [v790] 담당 배정 — 12/7·12/8 연체회의(관리자 지시 2026-12-08): 임대료 연체 15일 초과는 등급과 관계없이 팀원B(압박 담당) ·
+   15일 이하는 A·B 팀원A(서비스 담당 — 부드러운 말투) / C·D·F 팀원B · 법조치는 등급·담당과 관계없이 팀장이 병렬 진행
+   (이전 v754: A·B·C 팀원A / D·F 팀원B — 등급 색은 그대로, 담당만 이 규칙) */
+var DLQ_OWNER_DAYS = 15;
+function _dlqOwnerOf(r, g){
+  var d = parseInt(r && r.days, 10); if (isNaN(d)) d = 0;   /* 임대료 연체일수 — 관리비 등 다른 항목만 연체면 0 */
+  if (d > DLQ_OWNER_DAYS) return '팀원B';
+  return /^[AB]$/.test(String(g == null ? '' : g)) ? '팀원A' : '팀원B';
+}
+function _dlqOwnerWhy(r, g){
+  var d = parseInt(r && r.days, 10); if (isNaN(d)) d = 0;
+  if (d > DLQ_OWNER_DAYS) return '임대료 연체 ' + d + '일 — 15일 초과';
+  return String(g == null ? '' : g) + '등급' + (/^[AB]$/.test(String(g == null ? '' : g)) ? ' · 15일 이하' : '');
+}
+function _dlqGradeWho(r, g){
+  if ((r.contractStatus || '계약중') !== '계약중') return '종료 채권 — 4장 기준(종료 3개월 이내 팀원A · 초과 팀원B)';
+  return _dlqOwnerOf(r, g) === '팀원A' ? '팀원A · 서비스 담당 (' + _dlqOwnerWhy(r, g) + ')' : '팀원B · 압박 담당 (' + _dlqOwnerWhy(r, g) + ')';   /* [v790] */
+}
 function _dlqEsc(s){ return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
 /* [v741] 대응등급 칸 — 배지(A~F)를 누르면 등급 내역 팝업
    · [v769] 배지 = 배정 등급(어제까지 기록 기준 · 하루 고정, 오늘 회의 확정이면 테두리) · '지금 X' = 오늘 기록 반영 시 등급(다를 때만)
@@ -12255,7 +12320,7 @@ function dlqGradePopup(cno){
     + (aux.length ? '<div class="gp-sec">보조 신호 · 연체 SOP 1-2장</div><table class="gp-tbl"><tbody>' + aux.map(row).join('') + '</tbody></table>' : '')
     + (adj.length ? '<div class="gp-sec">조정 · 1~7일차 초기 완화</div><table class="gp-tbl"><tbody>' + adj.map(row).join('') + '</tbody></table>' : '')
     + '<div class="gp-sum">감점 합계 <b>' + x.pts + '점</b> → <b style="color:' + DLQ_GRADE_COL[x.auto || x.g] + '">' + (x.auto || x.g) + '</b> <span class="gp-fix-s">(어제까지 기록 기준)</span>' + (x.mtg && x.mtg.g !== x.auto ? ' · 오늘 회의 확정 <b>' + x.g + '</b>' : '') + (x.rec ? ' · 등급 기록 <b>' + x.rec + '</b> (' + _dlqEsc(x.recD) + ')' + (x.rec !== x.g ? ' — 배정과 다름(표시만)' : '') : '') + '</div>'
-    + '<div class="gp-note"><b>A·B·C = 서비스 고객</b>(팀원A · 거칠지 않은 대화) · <b>D·F = 연체 고객</b>(팀원B). D 법적 대응 = 감점 9 이상 · 첫 납부 연체 · 지급명령·집행 진행 · 태도 [거부]. F 강제퇴실·명도 = 강제퇴실 진행 · 6-2 강제퇴실 확정 · 명도·가처분·강제집행 기록 · 임대료 2기 연체 D+32(상업용 3기 D+62) 이상(분납 이행 중 제외). 1~7일차는 초기 완화 가점 3(연락 두절·[회피]·[거부]면 없음). 12월은 참고 등급이며 09:30 등급 회의에서 팀장이 확정한다. 확정 등급은 대응 상세내용 맨 앞 [A]~[F](E 없음), 태도는 [성실]·[회피]·[거부]로 적는다. 어느 등급이든 공통 규칙(08~21시, 협박·모욕·제3자 고지 금지)은 같다.</div>'
+    + '<div class="gp-note"><b>담당</b> — 임대료 연체 15일 이하 <b>A·B = 팀원A</b>(서비스 담당 · 거칠지 않은 대화) · <b>C·D·F 또는 15일 초과 = 팀원B</b>(압박 담당) · 법조치는 팀장이 병렬 진행. D 법적 대응 = 감점 9 이상 · 첫 납부 연체 · 지급명령·집행 진행 · 태도 [거부]. F 강제퇴실·명도 = 강제퇴실 진행 · 6-2 강제퇴실 확정 · 명도·가처분·강제집행 기록 · 임대료 2기 연체 D+32(상업용 3기 D+62) 이상(분납 이행 중 제외). 1~7일차는 초기 완화 가점 3(연락 두절·[회피]·[거부]면 없음). 12월은 참고 등급이며 09:30 등급 회의에서 팀장이 확정한다. 확정 등급은 대응 상세내용 맨 앞 [A]~[F](E 없음), 태도는 [성실]·[회피]·[거부]로 적는다. 어느 등급이든 공통 규칙(08~21시, 협박·모욕·제3자 고지 금지)은 같다.</div>'
     + '<div class="gp-ft"><button type="button" class="gp-x">닫기</button></div></div></div>';
   var old = document.getElementById('dlqGradeModal'); if (old) old.remove();
   var ov = document.createElement('div'); ov.id = 'dlqGradeModal'; ov.className = 'gp-ov'; ov.innerHTML = html;
@@ -12346,7 +12411,8 @@ function _dlqStatusTxt(r){
   var head = [am ? (am[1] + '.' + am[2]) : (ad && ad !== '-' ? ad : ''), who].filter(Boolean).join(' ');
   var nowTxt = [head, cont].filter(Boolean).join(' · ') || '대응 기록 없음';
   var ds = one(r.dateStr), due;
-  if (!ds || ds === '-' || ds === '긴급대응필요' || r.payStatus === 'urgent') due = '미정';
+  if (r.court && r.court.kind) due = '미정 (입금 약속 없음 · 법원 기일 ' + one(r.court.dateStr) + ' ' + r.court.kind + ')';   /* [v790] */
+  else if (!ds || ds === '-' || ds === '긴급대응필요' || r.payStatus === 'urgent') due = '미정';
   else due = ds + (r.payStatus === 'past' ? ' (지남)' : (r.payStatus === 'today' ? ' (오늘)' : ''));
   return '[매월 납부패턴] ' + _dlqPayPattern(r.cno) + ' / [현재 상황] ' + nowTxt + ' / [납부 예정일] ' + due;
 }
@@ -12371,12 +12437,14 @@ function _dlqRespOf(cno){
   var ymd = function(d){ return d.getFullYear() + '.' + f2(d.getMonth() + 1) + '.' + f2(d.getDate()); };
   var a = pd(best.date), p = pd(best.payDate), raw = String(best.payDate == null ? '' : best.payDate).trim();
   var today = new Date(); today.setHours(0, 0, 0, 0);
-  var ds, st;
-  if (p) { var tm = (typeof okpi_dtTime === 'function') ? okpi_dtTime(raw) : ''; ds = ymd(p) + (tm ? ' ' + tm : ''); st = (p.getTime() < today.getTime()) ? 'past' : ((p.getTime() === today.getTime()) ? 'today' : 'future'); }
+  var ds, st, court = null;
+  var ck = (p || raw) ? _dlqCourtKind(best.content, best.jobSub) : '';   /* [v790] 입금예정일 칸의 법원 기일 */
+  if (ck) { var tmc = (typeof okpi_dtTime === 'function') ? okpi_dtTime(raw) : ''; court = { kind: ck, dateStr: p ? ymd(p) + (tmc ? ' ' + tmc : '') : raw }; ds = '긴급대응필요'; st = 'urgent'; }
+  else if (p) { var tm = (typeof okpi_dtTime === 'function') ? okpi_dtTime(raw) : ''; ds = ymd(p) + (tm ? ' ' + tm : ''); st = (p.getTime() < today.getTime()) ? 'past' : ((p.getTime() === today.getTime()) ? 'today' : 'future'); }
   else if (raw) { ds = raw; st = 'unknown'; }
   else { ds = '긴급대응필요'; st = 'urgent'; }
   return { cno: cno, content: String(best.content == null ? '' : best.content), contentPerson: String(best.person == null ? '' : best.person).trim(),
-           actionDateStr: a ? ymd(a) : String(best.date || '-'), dateStr: ds, payStatus: st };
+           actionDateStr: a ? ymd(a) : String(best.date || '-'), dateStr: ds, payStatus: st, court: court };   /* [v790] court */
 }
 /* [v782] 대응등급 팝업 📋 연체현황 박스 — 매월 납부패턴(달마다 색 칩) · 현재 상황(날짜·담당자·내용) · 납부 예정일(D-day) */
 function _dlqStatusBox(r){
@@ -12400,8 +12468,12 @@ function _dlqStatusBox(r){
   var nowHtml = (dt || who || cont)
     ? ((dt ? '<b style="color:#0F172A;margin-right:2px">' + E(dt) + '</b> ' : '') + (who ? _dlqPersonChip(who) + ' ' : '') + (cont ? '<span class="gp-st-c" style="color:#1F2937;white-space:pre-wrap;overflow-wrap:anywhere">' + E(cont) + '</span>' : ''))
     : '<span style="color:#64748B;font-weight:600">대응 기록 없음</span>';
-  var ds = String(src.dateStr == null ? '' : src.dateStr).trim(), st = src.payStatus, dueHtml;
-  if (!ds || ds === '-' || ds === '긴급대응필요' || st === 'urgent') {
+  var ds = String(src.dateStr == null ? '' : src.dateStr).trim(), st = src.payStatus, dueHtml, ct = src.court || null;
+  if (ct && ct.kind) {   /* [v790] 입금예정일 칸의 법원 기일 — 입금 약속 아님 */
+    dueHtml = '<b style="font-size:13.5px;color:#B91C1C">미정</b> <span style="margin-left:2px;color:#B91C1C;font-weight:700">· 입금 약속 없음</span>'
+      + ' <span style="margin-left:4px;padding:1px 8px;border-radius:10px;background:#EEF2FF;color:#4338CA;border:1px solid #C7D2FE;font-weight:800;font-size:11px;white-space:nowrap">⚖ ' + E(ct.kind) + ' ' + E(ct.dateStr) + '</span>'
+      + ' <span style="color:#64748B;font-size:11px">(입금예정일 칸에 적힌 법원 기일)</span>';
+  } else if (!ds || ds === '-' || ds === '긴급대응필요' || st === 'urgent') {
     var urg = (ds === '긴급대응필요' || st === 'urgent');
     dueHtml = '<b style="font-size:13.5px;color:' + (urg ? '#B91C1C' : '#64748B') + '">미정</b>' + (urg ? ' <span style="margin-left:2px;color:#B91C1C;font-weight:700">· 입금예정일 없음 (긴급대응필요)</span>' : '');
   } else {
@@ -12517,9 +12589,9 @@ function dlqRenderTableRows() {
         <th style="width:34px;text-align:center" title="표시 순번">No</th>
         <th style="width:32px"><input type="checkbox" class="dlq-cb" id="dlqChkAll" onchange="dlqSelectAll(this.checked)" title="전체 선택"></th>
         <th>계약번호</th><th>그룹</th><th>계약정보</th>
-        <th>연체일수</th><th title="연체 SOP v1.4 1-2장 채점 기준(감점)으로 자동 계산한 참고 등급 — A·B·C 팀원A(서비스 고객) / D·F 팀원B(연체 고객 — D 법적 대응 · F 강제퇴실·명도). 12월은 09:30 등급 회의에서 팀장이 확정하고, 확정 등급은 Daily Report 대응 상세내용 맨 앞 [A]~[F]로 기록 (배지를 누르면 기준별 감점 내역)">대응등급</th><th>납부구분</th><th>계약상태</th><th>공실상태</th><th>임(전)차인</th>
+        <th>연체일수</th><th title="연체 SOP v1.4 1-2장 채점 기준(감점)으로 자동 계산한 참고 등급 — 담당: 연체 15일 이하 A·B 팀원A(서비스 담당) / C·D·F 또는 15일 초과 팀원B(압박 담당 — D 법적 대응 · F 강제퇴실·명도). 12월은 09:30 등급 회의에서 팀장이 확정하고, 확정 등급은 Daily Report 대응 상세내용 맨 앞 [A]~[F]로 기록 (배지를 누르면 기준별 감점 내역)">대응등급</th><th>납부구분</th><th>계약상태</th><th>공실상태</th><th>임(전)차인</th>
         <th title="입금내역(gid=131074722) 임대료 청구 중 연체(연체납부·연체중·분납중) 발생 비율">연체율</th>
-        <th>연체금액</th><th title="시작일 25.6.1 이후 계약자: 임대료 × 4개월 (gid=1953907648 W열 ≥ 2025-06-01, AK열 × 4)">위약금</th><th>대응일</th><th title="계약중 = 계약종료일(만기일, gid=1953907648 X열) · 종료 = 퇴실일(Z열 계약해지일자/퇴실일, 없으면 BP열 실제퇴실일) — 퇴실 3개월 이내는 주황 칩, 3개월 초과는 회색">종료/퇴실일</th><th>입금예정일</th><th title="gid=554798125 F열='법적조치 검토' 행의 H열 점수 (숫자)">점수</th><th title="gid=554798125 F열 기재 유무 (내용증명/지급명령/기타집행)">법적진행</th><th>최근 대응 내용</th>
+        <th>연체금액</th><th title="시작일 25.6.1 이후 계약자: 임대료 × 4개월 (gid=1953907648 W열 ≥ 2025-06-01, AK열 × 4)">위약금</th><th>대응일</th><th title="계약중 = 계약종료일(만기일, gid=1953907648 X열) · 종료 = 퇴실일(Z열 계약해지일자/퇴실일, 없으면 BP열 실제퇴실일) — 퇴실 3개월 이내는 주황 칩, 3개월 초과는 회색">종료/퇴실일</th><th title="최근 대응 행의 입금예정일 · ⚖ 보라 배지 = 그 칸에 적힌 법원 기일·집행일(변론·증인·집행 등) — 입금 약속으로 보지 않음 (v790)">입금예정일</th><th title="gid=554798125 F열='법적조치 검토' 행의 H열 점수 (숫자)">점수</th><th title="gid=554798125 F열 기재 유무 (내용증명/지급명령/기타집행) · ↺날짜 = 법조치 초기화(그 이전 법적 기록은 뺌) — 업무하위 '소송취하', 대응 상세내용 맨 앞 [법조치 초기화], 또는 완납 뒤 압류·추심·지급명령 포기·취하 기록 (v790)">법적진행</th><th>최근 대응 내용</th>
       </tr></thead>
       <tbody>
         ${rows.map((r, _ri) => {
@@ -12578,7 +12650,7 @@ function dlqRenderTableRows() {
             <td style="white-space:nowrap;font-size:11px">${penaltyCell}</td>
             <td style="white-space:nowrap;font-size:11px;color:#374151">${r.actionDateStr&&r.actionDateStr!=='-'?r.actionDateStr:'—'}</td>
             <td class="dlq-td-wrap dlq-td-exit">${_dlqEndExitCell(r.cno, r.contractStatus)}</td>   ${''/* [v648] 계약중=만기(계약종료일) · 종료=퇴실일 · [v663] 줄바꿈 허용 */}
-            <td class="dlq-td-wrap dlq-td-pay">${r.dateStr==='긴급대응필요'
+            <td class="dlq-td-wrap dlq-td-pay">${(r.court && r.court.kind) ? _dlqCourtCell(r.court) : r.dateStr==='긴급대응필요'   /* [v790] 법원 기일 배지 */
               ? `<span class="dlq-urgent-badge" title="대응 기록은 있으나 입금예정일이 비어 있습니다 — 즉시 입금 약속 확정 필요">⚠ 긴급대응필요</span>`
               : (r.dateStr!=='-'?`<span class="dlq-pay-date-badge" style="color:${payColor}">${r.dateStr}</span>${(function(){
                   /* [v633] 입금예정일 경과 — 1~3일만 '-N일' 표기 (4일 이상은 생략) */
@@ -12631,7 +12703,7 @@ function dlqRenderTableRows() {
                 var pill = function(label, active, col) {
                   return '<span style="display:inline-block;font-size:9px;font-weight:700;padding:1px 4px;border-radius:3px;background:' + (active ? (col||'#16A34A') : '#F3F4F6') + ';color:' + (active ? '#fff' : '#9CA3AF') + ';margin-right:1px;letter-spacing:-0.3px" title="' + label + '">' + (active ? '●' : '○') + label + '</span>';
                 };
-                return pill('내용', hasContent) + pill('지급', hasPayment) + pill('도달', hasDodal, '#0284C7') + pill('확정', hasHwak, '#7C3AED') + pill('기타', hasEtc, '#D97706');   /* [v602] 절차 순 · [v603] 기타=주황 */
+                return pill('내용', hasContent) + pill('지급', hasPayment) + pill('도달', hasDodal, '#0284C7') + pill('확정', hasHwak, '#7C3AED') + pill('기타', hasEtc, '#D97706') + _dlqCutPill(cno);   /* [v790] ↺ 법조치 초기화 */   /* [v602] 절차 순 · [v603] 기타=주황 */
               } catch(_) { return '<span style="color:#D1D5DB">-</span>'; }
             })()}</td>
             <td class="dlq-tbl-content">${_dlqPersonChip(r.contentPerson)}${shortContent}</td>
@@ -12728,7 +12800,7 @@ var _DR_RCOL = { '팀장':'#b03a2e', '팀원A':'#2a5db0', '팀원B':'#a2700a' };
 var _DR_RBG  = { '팀장':'#fffafa', '팀원A':'#f8fbff', '팀원B':'#fffdf6' };
 var _DR_RLN  = { '팀장':'#f6dcd8', '팀원A':'#dbe7f7', '팀원B':'#f1e4c2' };
 var _DR_RDOT = { '팀장':'🔴', '팀원A':'🔵', '팀원B':'🟠' };
-var _DR_RSUB = { '팀장':'판정·송무', '팀원A':'서비스 고객 · A·B·C', '팀원B':'연체 고객 · D·F' };
+var _DR_RSUB = { '팀장':'판정·송무', '팀원A':'서비스 담당 · A·B(15일 이하)', '팀원B':'압박 담당 · C·D·F·15일 초과' };   /* [v790] */
 var _DR_TONE   = { A:'서비스', B:'날짜 특정', C:'기한 분명', D:'절차 고지', F:'명도 절차' };
 var _DR_TONE_G = { A:'서비스 마인드 — 안내하고 감사로 끝낸다', B:'친절하되 날짜·금액을 반드시 특정한다', C:'정중하되 기한·금액·다음 연락일을 분명히 — 위협·법적 압박 없이', D:'단호하게 기한과 진행 절차를 사실대로 고지한다', F:'팀장이 확정한 명도 절차·날짜만 — 퇴실은 합의퇴실(퇴실확약서) 또는 법원 명도' };
 function _drGcol(g){ return (typeof DLQ_GRADE_COL !== 'undefined' && DLQ_GRADE_COL[g]) || ({A:'#6a95dc',B:'#2a5db0',C:'#1e3a8a',D:'#c9962a',F:'#8a5a05'})[g] || '#94a3b8'; }
@@ -12791,6 +12863,7 @@ function _drLegal(cno){
     nae: naeN > 0, naeN: naeN,
     ji: !!_dlqLegalLatest(cno, mJi) || !!boRec, bo: boPending,
     dodal: !!_dlqLegalLatest(cno, has('지급명령도달')), hwak: !!_dlqLegalLatest(cno, has('지급명령확정')), etc: !!_dlqLegalLatest(cno, has('기타집행')),
+    cut: _dlqLegalCut(cno),   /* [v790] 법조치 초기화 기록 */
     haeji: kw(/해지\s*(통지|통보)|계약\s*해지\s*(내용증명|서면)/), myeongdo: recs.some(function(d){ return _dlqMdRec(d); })   /* [v754] 통화·문자 기록의 명도·집행 안내는 제외 — 가처분·소송·집행 진행 기록만 */
   };
 }
@@ -12831,12 +12904,12 @@ function _drGradeInfo(r){
   var x = null; try { x = _dlqGradeOf(r); } catch(_){}
   var auto = (x && (x.auto || x.g)) || '-', rc = _drRecGrade(r), g = (x && x.g) || auto;
   return { cno:String(r.cno||'').trim(), auto:auto, rec:rc ? rc.g : '', recDt:rc ? rc.dt : null, recDs:rc ? rc.ds : '', g:g, mtg:(x && x.mtg) || null, live:(x && x.live) || auto, chg:!!(x && x.chg),
-           pts:x ? x.pts : null, forceD:(x && x.forceD) || '', forceF:(x && x.forceF) || '', owner:(g === 'D' || g === 'F') ? '팀원B' : '팀원A' };   /* [v754] A·B·C 팀원A · D·F 팀원B */
+           pts:x ? x.pts : null, forceD:(x && x.forceD) || '', forceF:(x && x.forceF) || '', owner:_dlqOwnerOf(r, g) };   /* [v754] A·B·C 팀원A · D·F 팀원B → [v790] 연체 15일 초과 또는 C·D·F 팀원B · 15일 이하 A·B 팀원A */
 }
 // ── 지시 정의: 액션명 · 우선순위(1 즉시 → 5 관리) · 색(법무 빨강 · 방문/서면 주황 · 콜 파랑 · 판정/승인 보라 · 약속/납부 초록) · 연체 SOP v1.4 근거 ──
 var _DR_ACT = {
   // ── 팀장 · 판정 ──
-  mtg:       { t:'09:30 등급 회의',                                                     p:2, c:'#4F46E5', g:'~09:30 KCB 조회(전날 미납자 전건 · 공동계약자 각각) → 등급 회의에서 근거 제시·배정(A·B·C 팀원A / D·F 팀원B) → 확정 등급은 대응 상세내용 맨 앞 [A]~[F]로 기록 (SOP 1-2장 · 8장 일일 리듬)' },
+  mtg:       { t:'09:30 등급 회의',                                                     p:2, c:'#4F46E5', g:'~09:30 KCB 조회(전날 미납자 전건 · 공동계약자 각각) → 등급 회의에서 근거 제시·배정(연체 15일 이하 A·B 팀원A / C·D·F·15일 초과 팀원B) → 확정 등급은 대응 상세내용 맨 앞 [A]~[F]로 기록 (SOP 1-2장 · 8장 일일 리듬)' },
   // ── 팀장 · 송무 ──
   bojeong:   { t:'보정명령 처리 — 기한 내 보정서 제출',                                    p:1, c:'#dc2626', g:'보정 기한 도과 시 각하 — 받는 즉시 Slack 공유 · 전자소송 현황 갱신 (SOP 4-2 ⑧ · 7장 운영 규칙 ④)' },
   ncLegal:   { t:'미수신 2회 확정 — 내용증명 1차 전결·발송 + 지급명령 신청',                    p:2, c:'#dc2626', g:'송무 요청 당일 접수 — 전화를 받지 않는 상대에게도 법원 서류는 송달된다 · 내용증명 1차는 팀원A 초안·팀장 전결 · 지급명령은 미수신 건 D+3~5 접수 (SOP 원칙 2 · 3장 D+2·D+3~4 행 · 7장)' },
@@ -12873,7 +12946,7 @@ var _DR_ACT = {
   brkCall:   { t:'약속 불이행 — 재약속 금지 · 서면 분납약정(첫 회차 즉시) 또는 절차 진행 고지',      p:1, c:'#d97706', g:"재확인 콜 미입금 → '약속 불이행' 등록 → 팀장 송무 요청(To-do·Slack) · A·B·C였으면 다음 날 D·F 재판정 (SOP 3장 약속 불이행 행 · 5장)" },
   bunnap:    { t:'분납 이행 점검 (주 1회) — 회차 미입금 시 즉시 연체 처리 전환',                   p:5, c:'#059669', g:'분납 허용 3조건: 총액·회차·날짜 서면 확정 · 첫 회차 즉시 납부 · 자동이체 전환 동의 — 접수 팀원A · 승인 팀장 (SOP 5장 분납 요청)' },
   bunnapBrk: { t:'분납 회차 불이행 — 재약속 금지 · 절차 진행 고지',                            p:1, c:'#dc2626', g:'분납 회차 미입금 = 약속 불이행 — 팀장 당일 지급명령 · 팀원B 방문 2차 (SOP 5장 · 3장 약속 불이행 행)' },
-  abInstall: { t:'D+6~10 — 분납약정 제안(자동이체 전환 조건) · 임대인 상황 공유',                p:4, c:'#059669', g:'A·B·C로 남은 건만 팀원A — 분납 3조건 충족 시 팀장 승인 · 임대인에게는 사실만(회수 약속 금지) (SOP 3장 D+6~10 행 · 5장)' },
+  abInstall: { t:'D+6~10 — 분납약정 제안(자동이체 전환 조건) · 임대인 상황 공유',                p:4, c:'#059669', g:'15일 이하 A·B로 남은 건만 팀원A(C부터 팀원B) — 분납 3조건 충족 시 팀장 승인 · 임대인에게는 사실만(회수 약속 금지) (SOP 3장 D+6~10 행 · 5장)' },
   exitTalk:  { t:'D+11~15 — 퇴실 협의 개시: 합의퇴실 조건 제시',                              p:3, c:'#d97706', g:'협의 내용·사진 기록 · 협의는 등급 담당(대부분 팀원B) (SOP 3장 D+11~15 행)' },
   exitClose: { t:'D+16~20 — 합의/자진퇴실 협의 마감 (퇴실확약서)',                            p:2, c:'#d97706', g:'퇴실확약서 필수 항목: 퇴실일 · 명도확인·비밀번호 변경 동의 · 잔여물 소유권 포기 · 미납 정산 합의 · 불이행 시 법적 절차 동의 — 표준 양식만 (SOP 3장 D+16~20 행 · 6-2 ④-B · 7장 운영 규칙 ②)' },
   expiry:    { t:'만기 3개월 미만 — 연장 의사 확인',                                         p:4, c:'#2563eb', g:'연장하지 않거나 위험하면 운영팀(관리 담당) 공유 → 만기 퇴실 통보(퇴실일·정산 안내) · 판단은 09:30 등급 회의 · 연장 여부와 통보일 기록 (SOP 5장)' },
@@ -12916,6 +12989,7 @@ function _drClassify(r, cfg){
   var altOnly = !!alt;   // 임대료 연체 없이 관리비·기타 항목만 연체 — 차임 2기 연체(해지·명도) 요건과 무관하므로 해지·명도 행은 쓰지 않는다
   var mgmtOnly = altOnly && /관리비/.test(String(r.altType||''));
   var gi = _drGradeInfo(r), owner = gi.owner, ab = owner === '팀원A';
+  var abc = /^[ABC]$/.test(String(gi.g || ''));   /* [v790] 등급 회의 안건(D·F 재판정·D+5 판정)은 등급 기준 — 담당(ab)과 분리 */
   var own = function(act, seg, extra){ push(owner, act, seg, Object.assign({ tone:gi.g }, extra || {})); };   // 등급 담당 — 등급별 말투 칩
   var isCom = /상업|상가/.test(_drUseType(r.cno));
   var evictDay = isCom ? cfg.evictCom : cfg.evictRes, haejiDay = evictDay - 1;
@@ -12929,8 +13003,8 @@ function _drClassify(r, cfg){
   if (!terminated) {
     if (days >= 1 && days <= 3 && !_drSince(r, /KCB/i)) mtg.push(days === 1 ? 'KCB 조회 → 등급 확정' : 'KCB 미조회 → 조회 후 등급 확정');
     if (gi.rec && gi.auto !== '-' && gi.rec !== gi.auto) mtg.push('재확인 — 자동 ' + gi.auto + ' ↔ 회의 ' + gi.rec);
-    if (ab && !evict && (ncConf || pr.state === 'broken')) mtg.push('D·F 재판정 — ' + (pr.state === 'broken' ? (bunnap ? '분납 회차 불이행' : '약속 불이행') : '미수신 ' + nc + '회 확정'));
-    else if (ab && !evict && !bunnap && days >= 6 && !(gi.recDt && gi.recDt.getTime() >= start.getTime() + 5 * 86400000)) mtg.push(days <= 10 ? 'D+5 판정 — 미회수 → 문제 계약자(D·F) 체크리스트' : 'D+5 판정 미기록 — A·B·C 유지 근거 확인 또는 D·F 전환');
+    if (abc && !evict && (ncConf || pr.state === 'broken')) mtg.push('D·F 재판정 — ' + (pr.state === 'broken' ? (bunnap ? '분납 회차 불이행' : '약속 불이행') : '미수신 ' + nc + '회 확정'));
+    else if (abc && !evict && !bunnap && days >= 6 && !(gi.recDt && gi.recDt.getTime() >= start.getTime() + 5 * 86400000)) mtg.push(days <= 10 ? 'D+5 판정 — 미회수 → 문제 계약자(D·F) 체크리스트' : 'D+5 판정 미기록 — A·B·C 유지 근거 확인 또는 D·F 전환');
     if (gi.forceD === '첫 납부 연체' && gi.rec !== 'D' && gi.rec !== 'F') mtg.push('첫 납부 연체 — ' + (gi.auto === 'F' ? 'F' : 'D') + ' 판정 · 형사 고소 검토 여부(6-3)');
   }
   var ee = terminated ? null : (typeof _dlqEndExit === 'function' ? _dlqEndExit(r.cno, r.contractStatus) : null);
@@ -13084,9 +13158,15 @@ function _drLegalStr(legal){
   if (!legal) return '';
   return [legal.nae ? '내용증명' + (legal.naeN > 1 ? '×' + legal.naeN : '') : '',
           legal.ji ? (legal.hwak ? '지급명령 확정' : (legal.dodal ? '지급명령 도달' : '지급명령')) : '',
-          legal.bo ? '보정명령' : '', legal.haeji ? '해지 통지' : '', legal.myeongdo ? '명도' : '', legal.etc ? '기타집행' : ''].filter(Boolean).join(' · ');
+          legal.bo ? '보정명령' : '', legal.haeji ? '해지 통지' : '', legal.myeongdo ? '명도' : '', legal.etc ? '기타집행' : '',
+          legal.cut ? '↺초기화 ' + (legal.cut.md || '') : ''].filter(Boolean).join(' · ');   /* [v790] 법조치 초기화 */
 }
 function _drLegalTag(legal){ var lg = _drLegalStr(legal); return lg ? '<span style="background:#ecfdf5;color:#059669;border-radius:4px;padding:1px 5px;font-size:10px;font-weight:700;white-space:nowrap">'+lg+'</span>' : ''; }
+function _drCourtTag(ct){   /* [v790] 입금예정일 칸의 법원 기일 — 약속 아님 */
+  if (!ct || !ct.kind) return '';
+  var ds = String(ct.dateStr || ''), m = ds.match(/^\d{4}\.(\d{2})\.(\d{2})/);
+  return '<span style="background:#eef2ff;color:#4338ca;border:1px solid #c7d2fe;border-radius:4px;padding:0 5px;font-size:10px;font-weight:700;white-space:nowrap" title="입금예정일 칸의 법원 기일·집행일 — 입금 약속으로 보지 않음">⚖ ' + _drEsc(ct.kind) + ' ' + _drEsc(m ? (m[1] + '/' + m[2]) : ds) + '</span>';
+}
 function _drPromTag(pr){
   if (!pr || pr.state === 'none') return '';
   var m = { broken:['#fef2f2','#dc2626','약속 불이행 '], today:['#fffbeb','#b45309','약속 당일 '], wait:['#ecfdf5','#047857','약속 '] }[pr.state] || ['#f1f5f9','#475569',''];
@@ -13108,7 +13188,7 @@ function _drNatTag(r){
 function _drStateHtml(t, cfg, sep){
   var legal = t.legal || _drLegal(t.r.cno);
   var s1 = '<span style="background:#fef9c3;color:#a16207;border-radius:4px;padding:1px 5px;font-size:10px;font-weight:700;white-space:nowrap">D+'+(t.days||0)+'</span> ' + _drNcTag(t.nc||0, cfg) + ' ' + _drTypeTag(t.r);
-  var s2 = [_drLegalTag(legal), t.pr ? _drPromTag(t.pr) : '', _drExpTag(t.ee), _drFirstTag(t.gi), _drNatTag(t.r)].filter(Boolean).join(' ');
+  var s2 = [_drLegalTag(legal), t.pr ? _drPromTag(t.pr) : '', (t.r && t.r.court) ? _drCourtTag(t.r.court) : '', _drExpTag(t.ee), _drFirstTag(t.gi), _drNatTag(t.r)].filter(Boolean).join(' ');
   return s1 + (s2 ? (sep || '<br>') + s2 : '');
 }
 // [v745] 대응등급 칸 — 큰 배지 = 담당을 정한 등급(회의 확정 우선) · 아래 줄 = 출처(회의 날짜 / 자동) · 배지를 누르면 자동 판정 내역 팝업
@@ -13316,8 +13396,8 @@ function _drPersonTableHtml(who, pl, cfg, forPrint){
 }
 function _drRoleText(who, cfg){
   if (who === '팀장') return '판정·송무·관리 — ~09:30 KCB 조회 → 09:30 등급 회의(근거 제시·배정) · D+5 판정(다음 날 09:30) · 송무 전 단계: 내용증명 전결·지급명령(미수신 D+3~5 · 불이행 당일 · 마감 D+20)·보정·해지 통지 D+'+(cfg.evictRes-1)+'·명도 D+'+cfg.evictRes+'(상업 D+'+cfg.evictCom+')·압류 · 분납·면제 승인 · 종료 채권 배분 · D-3 고위험군 사전 전화(당분간) · 17:30 팀 마감';
-  if (who === '팀원A') return '서비스 고객 · A·B·C 등급 — 09:00 수납 대응(공동) · A·B·C 1·2차 콜(거칠지 않은 대화 — 서비스 톤, 날짜 특정) · 약속일 +1 재확인 콜 · 분납약정 접수 · 내용증명 1차 초안 · 종료 3개월 이내 채권 · 관리비 미납 매일 관리 · 미수신 '+cfg.ncCount+'회·약속 불이행 → 팀장 송무 요청';
-  return '연체 고객 · D·F 등급 — 수납 대응(공동) · D 콜(기한·절차 고지) · F 명도 절차 안내(팀장 확정 내용만) · D+3~4 독촉장 부착 · 직접방문(주 1회 방문일) · 6-2 비밀번호 현황·업무 요청 · 가처분·명도·압류 입회 · 장기 종료 채권 월 2~3회 방문';
+  if (who === '팀원A') return '서비스 담당 · 임대료 연체 15일 이하 A·B 등급 — 09:00 수납 대응(공동) · A·B 1·2차 콜(거칠지 않은 대화 — 서비스 톤, 날짜 특정) · 약속일 +1 재확인 콜 · 분납약정 접수 · 내용증명 1차 초안 · 종료 3개월 이내 채권 · 관리비 미납 매일 관리 · 미수신 '+cfg.ncCount+'회·약속 불이행 → 팀장 송무 요청';
+  return '압박 담당 · C·D·F 등급 또는 임대료 연체 15일 초과 — 수납 대응(공동) · C 콜(정중하되 기한 분명) · D 콜(기한·절차 고지) · F 명도 절차 안내(팀장 확정 내용만) · D+3~4 독촉장 부착 · 직접방문(주 1회 방문일) · 6-2 비밀번호 현황·업무 요청 · 가처분·명도·압류 입회 · 장기 종료 채권 월 2~3회 방문';
 }
 function _drSectionHtml(who, pl, cfg){
   var color = _DR_RCOL[who];
@@ -13426,8 +13506,8 @@ function _drTargetViewHtml(cfg, list){
     + _drTh('stage','단계','left','padding-right:2px;width:1%') + _drTh('days','상태 (D+연체일)','left')
     + '<th style="padding:6px 8px;text-align:left">최근 대응 내용 <span onclick="dlqDrSort(\'nc\')" title="미수신 횟수로 정렬" style="cursor:pointer;user-select:none;opacity:.7">📵'+(cfg.sortKey==='nc'?(cfg.sortDir==='asc'?'▲':'▼'):'↕')+'</span></th>'
     + _drTh('tl', _DR_RDOT['팀장'] + ' 팀장 · 판정·송무', 'left', 'width:17%;color:'+_DR_RCOL['팀장']+';font-weight:800')
-    + _drTh('ta', _DR_RDOT['팀원A'] + ' 팀원A · 서비스(A·B·C)', 'left', 'width:15%;color:'+_DR_RCOL['팀원A']+';font-weight:800')
-    + _drTh('tb', _DR_RDOT['팀원B'] + ' 팀원B · 연체(D·F)', 'left', 'width:15%;color:'+_DR_RCOL['팀원B']+';font-weight:800')
+    + _drTh('ta', _DR_RDOT['팀원A'] + ' 팀원A · 서비스(A·B ≤15일)', 'left', 'width:15%;color:'+_DR_RCOL['팀원A']+';font-weight:800')
+    + _drTh('tb', _DR_RDOT['팀원B'] + ' 팀원B · 압박(C·D·F·15일↑)', 'left', 'width:15%;color:'+_DR_RCOL['팀원B']+';font-weight:800')
     + '</tr></thead><tbody>' + body + '</tbody></table></div></div>';
 }
 function _drDateStr(){ var d = new Date(); return d.getFullYear()+'.'+String(d.getMonth()+1).padStart(2,'0')+'.'+String(d.getDate()).padStart(2,'0')+' ('+['일','월','화','수','목','금','토'][d.getDay()]+')'; }
@@ -13435,10 +13515,10 @@ function _drFooterHtml(cfg){
   return '<div style="font-size:11px;color:#64748b;padding:4px 2px;line-height:1.6">기준: '
     + '<a href="https://hskang-coder.github.io/krg-ops-dashboard/krg-manual-yeonche-sop.html" target="_blank" style="color:#c0392b;font-weight:700">🗓️ 연체관리 일자별 대응 매뉴얼 — SOP-04-연체 v1.4↗</a> · '
     + '<a href="https://hskang-coder.github.io/krg-ops-dashboard/krg-manual.html#sop04" target="_blank" style="color:#2563eb;font-weight:700">운영매뉴얼 SOP04↗</a>'
-    + ' · <b>담당 = 대응등급</b>(09:30 회의 확정 [A]~[F] 기록 우선, 없으면 자동 판정) — A·B·C 팀원A(서비스 고객) · D·F 팀원B(연체 고객 — D 법적 대응 · F 강제퇴실·명도) · 판정·송무·승인 팀장'
+    + ' · <b>담당 = 대응등급 + 연체일수</b>(등급은 09:30 회의 확정 [A]~[F] 기록 우선, 없으면 자동 판정) — 임대료 연체 15일 이하 A·B 팀원A(서비스 담당) · C·D·F 또는 15일 초과 팀원B(압박 담당 — D 법적 대응 · F 강제퇴실·명도) · 법조치는 팀장 병렬 · 판정·송무·승인 팀장'
     + ' · 미수신 '+cfg.ncCount+'회 확정 → 송무 요청(팀장 당일 접수) · 납부약속 상한 D+'+cfg.promiseMax+' · 지급명령 마감 D+20 · 해지 통지 D+'+(cfg.evictRes-1)+' · 명도 주거 D+'+cfg.evictRes+' / 상업 D+'+cfg.evictCom
     + ' · 단계 = 납기일(D+0) 기준 연체일수(임대료 연체가 없으면 관리비 등 연체일수) · <b>No = 우선순위</b>(긴급도: 액션 P·분기·연체일 + 중요도: 연체금액·위약금·대응등급·KCB)'
-    + ' · 어느 등급이든 공통 규칙(08~21시 · 협박·모욕 금지 · 제3자 고지 금지) · 생성 '+_drDateStr()+' · build v754</div>';
+    + ' · 어느 등급이든 공통 규칙(08~21시 · 협박·모욕 금지 · 제3자 고지 금지) · 생성 '+_drDateStr()+' · build v790</div>';
 }
 function _drBuildHtml(){
   var cfg = window._dlqDrCfg;
@@ -13454,7 +13534,8 @@ function _drBuildHtml(){
   var mtgCnt = list.filter(function(t){ return t.tl.some(function(a){ return a.id === 'mtg'; }); }).length;
   var altCnt = list.filter(function(t){ return _drIsAltOnly(t.r); }).length, mgmtCnt = list.filter(function(t){ return _drHasMgmt(t.r); }).length;
   var gCnt = { A:0, B:0, C:0, D:0, F:0 }, recCnt = 0, chgCnt = 0;   /* [v769] recCnt = 오늘 회의 확정 · chgCnt = 오늘 변동 */
-  list.forEach(function(t){ if (t.gi && gCnt[t.gi.g] != null) gCnt[t.gi.g]++; if (t.gi && t.gi.mtg) recCnt++; if (t.gi && t.gi.chg) chgCnt++; });
+  var oCnt = { '팀원A':0, '팀원B':0 };   /* [v790] 계약중 담당별 인원 */
+  list.forEach(function(t){ if (t.gi && gCnt[t.gi.g] != null) gCnt[t.gi.g]++; if (t.gi && t.gi.mtg) recCnt++; if (t.gi && t.gi.chg) chgCnt++; if (t.gi && oCnt[t.gi.owner] != null && (t.r.contractStatus || '계약중') === '계약중') oCnt[t.gi.owner]++; });
   var pct = function(n){ return baseCount ? Math.round(n / baseCount * 100) : 0; };
   var cf = cfg.cardFilter;
   var kpi = function(key, label, val, sub, color, extra){
@@ -13466,7 +13547,7 @@ function _drBuildHtml(){
   };
   var gCell = function(g){
     var on = cfg.gradeFilter === g, c = _drGcol(g);
-    return '<div onclick="event.stopPropagation();dlqDrGradeFilter(\''+g+'\')" title="'+g+' '+_drGnm(g)+' · 담당 '+((g==='A'||g==='B'||g==='C')?'팀원A 서비스 고객':'팀원B 연체 고객')+' — 누르면 '+g+'등급만 (다시 누르면 해제)" style="flex:1;border:1.5px solid '+(on?c:'#e2e8f0')+';box-shadow:'+(on?'0 0 0 1.5px '+c:'none')+';border-radius:7px;padding:3px 2px;display:flex;flex-direction:column;align-items:center;gap:1px;cursor:pointer;background:'+(on?'#f8fafc':'#fff')+'">'
+    return '<div onclick="event.stopPropagation();dlqDrGradeFilter(\''+g+'\')" title="'+g+' '+_drGnm(g)+' · 담당 '+((g==='A'||g==='B')?'연체 15일 이하 팀원A (15일 초과는 팀원B)':'팀원B 압박 담당')+' — 누르면 '+g+'등급만 (다시 누르면 해제)" style="flex:1;border:1.5px solid '+(on?c:'#e2e8f0')+';box-shadow:'+(on?'0 0 0 1.5px '+c:'none')+';border-radius:7px;padding:3px 2px;display:flex;flex-direction:column;align-items:center;gap:1px;cursor:pointer;background:'+(on?'#f8fafc':'#fff')+'">'
       + '<b style="display:inline-flex;align-items:center;justify-content:center;width:19px;height:19px;border-radius:5px;background:'+c+';color:#fff;font-size:11px">'+g+'</b>'
       + '<span style="font-size:14px;font-weight:900;color:#1f2937;line-height:1.15">'+gCnt[g]+'</span>'
       + '<span style="font-size:9.5px;color:#64748b;font-weight:700">'+pct(gCnt[g])+'%</span></div>';
@@ -13474,7 +13555,7 @@ function _drBuildHtml(){
   var gradeCard = '<div style="flex:2;min-width:236px;background:'+(cfg.gradeFilter?'#eff6ff':'#fff')+';border:'+(cfg.gradeFilter?'2px solid #1d4ed8':'1px solid #e2e8f0')+';border-radius:10px;padding:8px 10px">'
     + '<div style="font-size:10.5px;color:#64748b;font-weight:700">🏷️ 대응등급'+(cfg.gradeFilter?' <span style="color:#1d4ed8">● '+cfg.gradeFilter+'</span>':'')+' <span style="font-weight:600" title="담당을 정한 등급 — 어제까지 기록 기준 자동 판정(하루 고정) · 오늘 팀장·대표·운영총괄이 기록 맨 앞에 [A]~[F]를 적으면 그날은 그 등급 · 오늘 변동 = 오늘 기록을 반영하면 달라지는 건(담당은 그대로)">· 하루 고정'+(recCnt?' · 회의 확정 '+recCnt:'')+(chgCnt?' · 오늘 변동 '+chgCnt:'')+'</span></div>'
     + '<div style="display:flex;gap:5px;margin:4px 0 3px">'+['A','B','C','D','F'].map(gCell).join('')+'</div>'
-    + '<div style="font-size:10px;color:#64748b">A·B·C '+pct(gCnt.A+gCnt.B+gCnt.C)+'% → 팀원A · D·F '+pct(gCnt.D+gCnt.F)+'% → 팀원B</div></div>';
+    + '<div style="font-size:10px;color:#64748b" title="담당 — 임대료 연체 15일 초과는 등급과 관계없이 팀원B · 15일 이하는 A·B 팀원A / C·D·F 팀원B (12/7·12/8 회의)">계약중 담당: 팀원A '+oCnt['팀원A']+'명(A·B ≤15일) · 팀원B '+oCnt['팀원B']+'명(C·D·F·15일↑)</div></div>';
   var feeCell = function(key, label, n, sub, tip){
     var on = cfg.cardFilter === key;
     return '<div onclick="event.stopPropagation();dlqDrCardFilter(\''+key+'\')" title="'+tip+'" style="flex:1;border:1.5px solid '+(on?'#0e7490':'#e2e8f0')+';box-shadow:'+(on?'0 0 0 1.5px #0e7490':'none')+';border-radius:7px;padding:4px 6px;cursor:pointer;background:'+(on?'#ecfeff':'#fff')+'">'
@@ -13496,8 +13577,8 @@ function _drBuildHtml(){
     + kpi('all','대상 연체자', baseCount+'명', cfg.includeTerminated?'계약중+종료 포함':'계약중 기준', '#1e293b')
     + gradeCard
     + kpi('tl', _DR_RDOT['팀장']+' 팀장 · 판정·송무', manN('팀장')+'명 · '+actN['팀장']+'건', '등급 회의 · 송무 · 승인', _DR_RCOL['팀장'])
-    + kpi('ta', _DR_RDOT['팀원A']+' 팀원A · 서비스 고객', manN('팀원A')+'명 · '+actN['팀원A']+'건', 'A·B·C 콜·약속 · 초안 · 관리비', _DR_RCOL['팀원A'])
-    + kpi('tb', _DR_RDOT['팀원B']+' 팀원B · 연체 고객', manN('팀원B')+'명 · '+actN['팀원B']+'건', 'D·F 콜 · 독촉장 · 방문 · 명도·집행', _DR_RCOL['팀원B'])
+    + kpi('ta', _DR_RDOT['팀원A']+' 팀원A · 서비스 담당', manN('팀원A')+'명 · '+actN['팀원A']+'건', 'A·B(15일 이하) 콜·약속 · 초안 · 관리비', _DR_RCOL['팀원A'])
+    + kpi('tb', _DR_RDOT['팀원B']+' 팀원B · 압박 담당', manN('팀원B')+'명 · '+actN['팀원B']+'건', 'C·D·F·15일↑ 콜 · 독촉장 · 방문 · 명도·집행', _DR_RCOL['팀원B'])
     + kpi('mtg','🗓️ 09:30 등급 회의 안건', mtgCnt+'명', 'KCB · 재판정 · D+5 판정 · 만기', '#4F46E5')
     + feeCard
     + kpi('urgent','🚨 즉시 조치 (P1)', urgent+'건', '약속 불이행 · 지급명령 마감 · 해지·명도 · 6-2', '#dc2626')
@@ -13533,7 +13614,7 @@ function _drPrintSheet(who, cfg){
     + '<div class="cnt">배정 '+pl.length+'명 · '+nActs+'건 <span style="font-size:10px;font-weight:600;color:#64748b;margin-left:8px">용지 A3 · 가로 방향</span></div></div>'
     + _drPersonTableHtml(who, pl, cfg, true)
     + '<div class="dr-ft">No = '+who+' 담당 내 우선순위 = 긴급도 + 중요도 (전체 순위가 다르면 함께 표기) · 긴급도: 액션 P·분기(약속/분납 불이행 · 미수신 확정 · 6-2 · 명도 · 마감)·연체일 / 중요도: 연체금액·위약금·대응등급·KCB·강제퇴실'
-    + ' · 등급 = 09:30 회의 확정 [A]~[F] 기록 우선(없으면 자동) — A·B·C 서비스 고객(팀원A) · D·F 연체 고객(팀원B) · 말투: A 서비스 · B 날짜 특정 · C 기한 분명 · D 절차 고지 · F 명도 절차 · 공통 규칙 08~21시 · 협박·모욕·제3자 고지 금지'
+    + ' · 등급 = 09:30 회의 확정 [A]~[F] 기록 우선(없으면 자동) — 담당: 연체 15일 이하 A·B 팀원A(서비스 담당) · C·D·F 또는 15일 초과 팀원B(압박 담당) · 말투: A 서비스 · B 날짜 특정 · C 기한 분명 · D 절차 고지 · F 명도 절차 · 공통 규칙 08~21시 · 협박·모욕·제3자 고지 금지'
     + ' · 기준 연체 SOP-04-연체 v1.4 — 미수신 '+cfg.ncCount+'회 확정 → 송무 요청 · 납부약속 상한 D+'+cfg.promiseMax+' · 지급명령 마감 D+20 · 명도 주거 D+'+cfg.evictRes+' / 상업 D+'+cfg.evictCom+' · 완료 시 ☐ 체크 후 Daily Report 시트에 결과 기록(대응 상세내용 맨 앞 [등급]·태도 [성실]/[회피]/[거부])</div>'
     + '</div>';
 }
@@ -13565,7 +13646,7 @@ function dlqOpenDailyReport(){
   wrap.innerHTML = '<div style="background:#f6f8fb;border-radius:16px;width:100%;max-width:1880px;max-height:calc(100vh - 48px);overflow:auto;box-shadow:0 20px 60px rgba(0,0,0,.35)">'
     + '<div style="position:sticky;top:0;z-index:5;background:#fff;border-bottom:1px solid #e2e8f0;border-radius:16px 16px 0 0;padding:12px 18px;display:flex;align-items:center;gap:10px;flex-wrap:wrap">'
     + '<div><div style="font-size:16px;font-weight:800">📋 연체대응 Daily Report <a href="https://hskang-coder.github.io/krg-ops-dashboard/krg-manual-yeonche-sop.html" target="_blank" rel="noopener" title="연체관리 일자별 대응 매뉴얼 (SOP-04-연체 v1.4)" style="font-size:10px;font-weight:800;color:#c0392b;background:#fdf3f2;border:1px solid #eec5c0;border-radius:99px;padding:2px 8px;text-decoration:none;vertical-align:middle;margin-left:4px">연체 SOP v1.4 기준 ↗</a></div>'
-    + '<div style="font-size:10.5px;color:#64748b;margin-top:2px">플레이어 <b style="color:'+_DR_RCOL['팀장']+'">팀장</b>(판정·송무) · <b style="color:'+_DR_RCOL['팀원A']+'">팀원A</b>(A·B·C 서비스 고객) · <b style="color:'+_DR_RCOL['팀원B']+'">팀원B</b>(D·F 연체 고객) — 담당은 대응등급으로 정한다</div></div>'
+    + '<div style="font-size:10.5px;color:#64748b;margin-top:2px">플레이어 <b style="color:'+_DR_RCOL['팀장']+'">팀장</b>(판정·송무) · <b style="color:'+_DR_RCOL['팀원A']+'">팀원A</b>(연체 15일 이하 A·B 서비스 담당) · <b style="color:'+_DR_RCOL['팀원B']+'">팀원B</b>(C·D·F 또는 15일 초과 압박 담당) — 담당은 대응등급과 연체일수로 정한다</div></div>'
     + '<div style="display:flex;border:1px solid #e2e8f0;border-radius:7px;overflow:hidden">'
     + '<button id="drViewTarget" onclick="dlqDrSetView(\'target\')" style="border:none;padding:5px 11px;font-size:11.5px;font-weight:700;cursor:pointer;background:'+(cfg.view==='target'?'#1d4ed8':'#fff')+';color:'+(cfg.view==='target'?'#fff':'#64748b')+'">👤 대상자별</button>'
     + '<button id="drViewAssignee" onclick="dlqDrSetView(\'assignee\')" style="border:none;border-left:1px solid #e2e8f0;padding:5px 11px;font-size:11.5px;font-weight:700;cursor:pointer;background:'+(cfg.view==='assignee'?'#1d4ed8':'#fff')+';color:'+(cfg.view==='assignee'?'#fff':'#64748b')+'">👥 담당자별</button>'
@@ -13654,22 +13735,55 @@ function dlqDrSlackCopy(who){
   else { prompt('복사(Ctrl+C):', t); }
 }
 // ═══════════ [v745] Daily Report 끝 ═══════════
-/* [v610] 소송취하 컷오프 — 계약별 최근 '소송취하' 기록(일자·행순번). 취하 이전 법적 기록은 리셋 취급 */
+/* [v610] 소송취하 컷오프 — 계약별 최근 '소송취하' 기록(일자·행순번). 취하 이전 법적 기록은 리셋 취급
+   [v790] 법조치 초기화 기록 확대 (To-do #418 · 12/8 연체회의 "도달·확정이 리셋돼야" — 예: 완납 뒤 압류(추심) 포기 신청) — _dlqIsResetRec */
+/* [v790] 법조치 초기화(리셋) 기록 — 이 기록 이전의 법적 기록(내용증명·지급명령·도달·확정·집행·명도)은 법적진행 칸·대응등급·Daily Report·엑셀에서 뺀다
+   ① 업무하위 '소송취하' (v610부터 그대로)
+   ② 대응 상세내용 맨 앞 [법조치 초기화] 또는 [초기화] — 업무하위와 관계없이. 살아 있는 법조치가 없어진 날(완납 뒤 압류·추심 포기 등) 팀장이 한 줄 기록
+   ③ 통화·문자·방문 기록이 아닌 행에 '완납'과 함께 압류·추심·채권·지급명령·사건의 포기·취하(압류·추심은 해제도)를 마친 기록
+      (예: "완납 확인 → 압류(추심) 포기 신청서 제출", "지급명령취하(완납확인)")
+      — 단 "취하 없다·안 된다·불가" 같은 고지, "완납하면 해제 가능" 같은 조건, "취하 후 재신청·소송으로 재진행" 같은 전환은 제외
+   · 반환: 초기화 근거 글(없으면 '') */
+function _dlqIsResetRec(d){
+  if (!d) return '';
+  var sub = String(d.jobSub || '').replace(/\s/g, ''), c = String(d.content || '');
+  if (/^\s*\[\s*(법조치|법적진행)?\s*초기화\s*\]/.test(c)) return '[법조치 초기화] 기록';
+  if (sub.indexOf('소송취하') >= 0) return "업무하위 '소송취하'";
+  if (/전화응대|문자|카톡|통화|현장방문|방문|슬랙/.test(sub)) return '';
+  if (!/완납|완불|전액\s*(입금|납부|변제)|변제\s*완료/.test(c)) return '';
+  if (/(취하|포기|해제)\S{0,4}\s*(는|도|가|를|은)?\s*(안\s*(된|됨|되|함|한)|불가|없|못|어렵|않)/.test(c)) return '';
+  if (/(취하|포기)\S{0,6}\s*(후|하고|하여|해서|>|→)\s*\S{0,14}\s*(재신청|재진행|재접수|다시\s*(신청|진행|접수)|소송으로)/.test(c)) return '';
+  var obj = /(압류|추심|채권|지급\s*명령|사건|집행)\s*(\([^)]{0,12}\))?\s*(을|를|은|는|도)?\s*(포기|취하)|(압류|추심)\s*(\([^)]{0,12}\))?\s*(을|를|은|는|도)?\s*해제/;
+  var fin = /(포기|취하|해제)\s*(신청서?\s*)?(제출|접수|완료|처리|종결|신청|함|했|하였|됨)|(취하|포기)서|(취하|포기)\s*\(/;
+  if (obj.test(c) && fin.test(c)) return '완납 뒤 포기·취하 기록';
+  return '';
+}
 function _dlqLegalCut(cno){
   var Prow=(typeof daeungRawData!=='undefined'&&Array.isArray(daeungRawData))?daeungRawData:[];
-  var M=window.__dlqCutMap;
-  if(!M||M._n!==Prow.length){
-    M={_n:Prow.length};
+  var M=window.__dlqCutMap786, key=Prow.length+'|'+(window.__dataEpoch||0);   /* [v790] 내용만 바뀐 자동 갱신도 다시 계산 */
+  if(!M||M._k!==key){
+    M={_k:key};
     Prow.forEach(function(d){
-      if(!d||!d.jobSub) return;
-      if(String(d.jobSub).replace(/\s/g,'').indexOf('소송취하')<0) return;
+      if(!d) return;
+      var why=_dlqIsResetRec(d); if(!why) return;   /* [v790] 소송취하 · [법조치 초기화] · 완납 뒤 포기·취하 */
       var k=String(d.no||'').trim(); if(!k) return;
       var dd=(typeof cG_dateNum==='function')?(cG_dateNum(d.date)||0):0, ix=d._idx||0;
-      var b=M[k]; if(!b||dd>b.d||(dd===b.d&&ix>b.i)) M[k]={d:dd,i:ix};
+      var b=M[k];
+      if(!b||dd>b.d||(dd===b.d&&ix>b.i)){
+        var mm=String(d.date||'').match(/(\d{4})\D+(\d{1,2})\D+(\d{1,2})/);
+        M[k]={d:dd,i:ix,ds:mm?(mm[1]+'.'+('0'+mm[2]).slice(-2)+'.'+('0'+mm[3]).slice(-2)):String(d.date||''),md:mm?(+mm[2]+'/'+(+mm[3])):'',why:why};
+      }
     });
-    window.__dlqCutMap=M;
+    window.__dlqCutMap786=M;
   }
   return M[String(cno).trim()]||null;
+}
+/* [v790] 법적진행 칸 — 초기화 표시(↺ 날짜) */
+function _dlqCutPill(cno){
+  var c=null; try { c=_dlqLegalCut(cno); } catch(_){ c=null; }
+  if(!c) return '';
+  var tip='법조치 초기화 '+(c.ds||'')+' — '+(c.why||'')+' · 이 기록 이전의 법적 기록(내용증명·지급명령·도달·확정·집행)은 법적진행·대응등급·Daily Report에서 뺍니다';
+  return '<span style="display:inline-block;font-size:9px;font-weight:800;padding:0 4px;border-radius:3px;background:#F0FDFA;color:#0F766E;border:1px solid #5EEAD4;margin-left:2px;letter-spacing:-0.3px;cursor:help" title="'+_dlqEsc(tip)+'">↺'+_dlqEsc(c.md||'')+'</span>';
 }
 function _dlqAfterCut(cno,date,ix){
   var c=_dlqLegalCut(cno); if(!c) return true;
@@ -34487,7 +34601,7 @@ function renderExitMgmtView(){
   if(window.__dpHooked) return; window.__dpHooked=true;
   function num(v){var n=parseInt(String(v==null?'':v).replace(/[^0-9-]/g,''));return isNaN(n)?0:n;}
   window._dpCB=function(cno){var b=null;(window.daeungRawData||[]).forEach(function(x){if(!x||String(x.no||'').trim()!==cno)return;var s=String(x.jobSub||'').replace(/\s/g,'');if(s.indexOf('법적조치검토')<0&&s.indexOf('내용증명발송')<0)return;var h=String(x.colH||'');var m=h.match(/(\d{3,4})/);if(m){var sc=parseInt(m[1]);if(sc>=200&&sc<=1000&&(b==null||sc>b))b=sc;}});return b;};
-  window._dpMeta={A:{n:'잠재 고객',c:'#6a95dc',goal:'당일~D+3 회수 · 자동이체 전환 권유',act:'안내 문자/전화, 납부 링크·계좌 안내 — 안내하고 감사로 끝낸다',att:'서비스 마인드',who:'팀원A',msg:'안녕하세요 고객님, 개런티즈 입니다.\n[이름]님, 임대료 납부일이 지난 것 같아 안내드립니다. 확인 후 납부 부탁드리며, 이미 납부하셨다면 양해 바랍니다.'},B:{n:'관심 필요',c:'#2a5db0',goal:'D+7 이내 납부 약속 · 약속일+1 재확인 · 분납은 서면',act:'통화로 날짜·금액을 특정해 입금예정일에 기록',att:'친절하되 날짜·금액 특정',who:'팀원A',msg:'안녕하세요 고객님, 개런티즈 입니다.\n[이름]님, 임대료가 아직 미납 상태입니다. 납부 예정일이 언제인지 알려주시기 바랍니다.\n• 납부 예정일 확정\n→YES : 납부 예정일 잊지 마시고 꼭 입금 진행 바랍니다.\n→NO : 이유 확인, 납부가 어려우시면 분납 협의가 필요하며, 미이행 시 계약상 법적 조치가 진행됩니다.'},C:{n:'집중 관리',c:'#1e3a8a',goal:'D+7 이내 날짜·금액 확정 · 약속일+1 재확인 · 분납은 서면 — 불이행·미수신 2회면 다음 날 D·F 재판정',act:'공손하게 기한·금액·다음 연락일 특정 · 분납 먼저 제안(문자 회신) · 계약상 절차는 조건으로 한 번만',att:'정중하되 기한 분명',who:'팀원A',msg:'안녕하세요 고객님, 개런티즈 입니다.\n[이름]님, 임대료 미납이 이어지고 있어 다시 연락드립니다. 납부하실 날짜와 금액을 정해 주시면 그대로 기록해 두겠습니다.\n• 날짜 확정 → 약속하신 날에 꼭 입금 부탁드립니다.\n• 한 번에 어려우시면 → 분납 일정을 문자로 정해 드립니다. 정한 날짜까지 연락이 없으시면 계약에 따라 절차(내용증명 등)가 진행될 수 있습니다.'},D:{n:'법적 대응',c:'#c9962a',goal:'서면·법무 즉시 — 지급명령(D+20 마감) → 확정 → 압류 · 고소 검토(6-3)',act:'기한과 진행 절차를 사실대로 고지 · 내용증명·지급명령(팀장) · 방문 병행(팀원B)',att:'단호 — 기한·절차 고지',who:'팀원B',msg:'안녕하세요 고객님, 개런티즈 입니다.\n[이름]님, 장기 미납으로 계약 해지 및 법적 절차에 착수합니다. {기한}까지 완납 또는 분납 합의가 없으면 내용증명 발송 후 지급명령·소송을 진행하며, 연체료·소송비용이 가산되고 강제집행 대상이 됩니다.'},F:{n:'강제퇴실·명도',c:'#8a5a05',goal:'점유 회복 — 해지 통지 → 가처분 → 명도소송 → 집행 · 합의퇴실(퇴실확약서) 우선',act:'팀장이 확정한 명도 절차·날짜만 안내 · 퇴실 의사 → 키·비밀번호 인수 일정 · 현장(팀원B) — 송무는 팀장',att:'명도 절차만',who:'팀원B',msg:'안녕하세요 고객님, 개런티즈 입니다.\n[이름]님, 장기 미납으로 계약 해지 및 명도(퇴실) 절차를 진행합니다. {기한}까지 퇴실 일정 협의(퇴실확약서) 또는 완납이 없으면 법원을 통한 명도·강제집행을 진행하며, 연체료·소송·집행비용이 함께 청구됩니다.',msgEvict:'안녕하세요 고객님, 개런티즈 입니다.\n[이름]님, 장기 미납으로 명도(강제퇴실)·강제집행 절차를 진행합니다. 연체료·집행비용 외 일체 비용은 전액 청구되며 미상환 시 재산 압류 및 신용정보 등재가 이루어집니다.'}};   /* [v741] A~D = 연체 SOP v1.4 1-2장 등급 카드 · [v754] A·B·C·D·F — C 신규 문구 · D = 구 D · F = 해지·명도 안내 + 구 D 강제퇴실(구 E) */
+  window._dpMeta={A:{n:'잠재 고객',c:'#6a95dc',goal:'당일~D+3 회수 · 자동이체 전환 권유',act:'안내 문자/전화, 납부 링크·계좌 안내 — 안내하고 감사로 끝낸다',att:'서비스 마인드',who:'팀원A',msg:'안녕하세요 고객님, 개런티즈 입니다.\n[이름]님, 임대료 납부일이 지난 것 같아 안내드립니다. 확인 후 납부 부탁드리며, 이미 납부하셨다면 양해 바랍니다.'},B:{n:'관심 필요',c:'#2a5db0',goal:'D+7 이내 납부 약속 · 약속일+1 재확인 · 분납은 서면',act:'통화로 날짜·금액을 특정해 입금예정일에 기록',att:'친절하되 날짜·금액 특정',who:'팀원A',msg:'안녕하세요 고객님, 개런티즈 입니다.\n[이름]님, 임대료가 아직 미납 상태입니다. 납부 예정일이 언제인지 알려주시기 바랍니다.\n• 납부 예정일 확정\n→YES : 납부 예정일 잊지 마시고 꼭 입금 진행 바랍니다.\n→NO : 이유 확인, 납부가 어려우시면 분납 협의가 필요하며, 미이행 시 계약상 법적 조치가 진행됩니다.'},C:{n:'집중 관리',c:'#1e3a8a',goal:'D+7 이내 날짜·금액 확정 · 약속일+1 재확인 · 분납은 서면 — 불이행·미수신 2회면 다음 날 D·F 재판정',act:'공손하게 기한·금액·다음 연락일 특정 · 분납 먼저 제안(문자 회신) · 계약상 절차는 조건으로 한 번만',att:'정중하되 기한 분명',who:'팀원B',msg:'안녕하세요 고객님, 개런티즈 입니다.\n[이름]님, 임대료 미납이 이어지고 있어 다시 연락드립니다. 납부하실 날짜와 금액을 정해 주시면 그대로 기록해 두겠습니다.\n• 날짜 확정 → 약속하신 날에 꼭 입금 부탁드립니다.\n• 한 번에 어려우시면 → 분납 일정을 문자로 정해 드립니다. 정한 날짜까지 연락이 없으시면 계약에 따라 절차(내용증명 등)가 진행될 수 있습니다.'},D:{n:'법적 대응',c:'#c9962a',goal:'서면·법무 즉시 — 지급명령(D+20 마감) → 확정 → 압류 · 고소 검토(6-3)',act:'기한과 진행 절차를 사실대로 고지 · 내용증명·지급명령(팀장) · 방문 병행(팀원B)',att:'단호 — 기한·절차 고지',who:'팀원B',msg:'안녕하세요 고객님, 개런티즈 입니다.\n[이름]님, 장기 미납으로 계약 해지 및 법적 절차에 착수합니다. {기한}까지 완납 또는 분납 합의가 없으면 내용증명 발송 후 지급명령·소송을 진행하며, 연체료·소송비용이 가산되고 강제집행 대상이 됩니다.'},F:{n:'강제퇴실·명도',c:'#8a5a05',goal:'점유 회복 — 해지 통지 → 가처분 → 명도소송 → 집행 · 합의퇴실(퇴실확약서) 우선',act:'팀장이 확정한 명도 절차·날짜만 안내 · 퇴실 의사 → 키·비밀번호 인수 일정 · 현장(팀원B) — 송무는 팀장',att:'명도 절차만',who:'팀원B',msg:'안녕하세요 고객님, 개런티즈 입니다.\n[이름]님, 장기 미납으로 계약 해지 및 명도(퇴실) 절차를 진행합니다. {기한}까지 퇴실 일정 협의(퇴실확약서) 또는 완납이 없으면 법원을 통한 명도·강제집행을 진행하며, 연체료·소송·집행비용이 함께 청구됩니다.',msgEvict:'안녕하세요 고객님, 개런티즈 입니다.\n[이름]님, 장기 미납으로 명도(강제퇴실)·강제집행 절차를 진행합니다. 연체료·집행비용 외 일체 비용은 전액 청구되며 미상환 시 재산 압류 및 신용정보 등재가 이루어집니다.'}};   /* [v741] A~D = 연체 SOP v1.4 1-2장 등급 카드 · [v754] A·B·C·D·F — C 신규 문구 · D = 구 D · F = 해지·명도 안내 + 구 D 강제퇴실(구 E) */
   /* [v741] 대응패턴(A~E, 연체일수 구간) → 대응등급(A~D) · [v754] A·B·C·D·F — 연체관리 표 '대응등급' 열과 같은 판정(_dlqGradeOf) */
   window._dpPattern=function(cno){
     cno=String(cno).trim();
@@ -34508,7 +34622,7 @@ function renderExitMgmtView(){
       +'<div style="display:flex;gap:14px;align-items:center;padding:10px 14px;background:'+m.c+'14;border-left:5px solid '+m.c+';border-radius:8px;">'
       +'<div style="font-size:40px;font-weight:900;color:'+m.c+';line-height:1;">'+i.pattern+'</div>'
       +'<div style="flex:1;">'
-      +'<div style="font-size:15px;font-weight:800;color:'+m.c+';">'+m.n+' <span style="font-size:12px;color:#6b7280;font-weight:600;">· '+(i.group||'-')+(i.inst?' · 분납중':'')+(i.ended?' · 퇴실':'')+' · 담당 '+(i.cs==='계약중'?m.who:'종료 채권 4장 기준')+(i.pts!=null?' · 감점 '+i.pts+'점':'')+'</span></div>'
+      +'<div style="font-size:15px;font-weight:800;color:'+m.c+';">'+m.n+' <span style="font-size:12px;color:#6b7280;font-weight:600;">· '+(i.group||'-')+(i.inst?' · 분납중':'')+(i.ended?' · 퇴실':'')+' · 담당 '+(i.cs==='계약중'?((typeof _dlqOwnerOf==='function')?_dlqOwnerOf({days:i.days},i.pattern):m.who):'종료 채권 4장 기준')+(i.pts!=null?' · 감점 '+i.pts+'점':'')+'</span></div>'
       +'<div style="font-size:13px;margin-top:4px;color:#111827;"><b>목표(Goal)</b> · '+m.goal+'</div>'
       +'<div style="font-size:13px;margin-top:2px;color:#111827;"><b>권장 액션</b> · '+m.act+'</div>'
       +'<div style="font-size:12px;color:#6b7280;margin-top:2px;"><b>배정 근거</b> · '+i.why.join(' / ')+'</div>'
