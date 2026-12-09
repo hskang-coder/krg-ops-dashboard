@@ -1331,6 +1331,18 @@ body { font-family: 'Apple SD Gothic Neo','Noto Sans KR',sans-serif; background:
 .si-ft button{border:none;border-radius:6px;padding:7px 14px;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit}
 .si-ft .si-go{background:#0e7490;color:#fff}.si-ft .si-go:disabled{background:#94a3b8;cursor:default}
 .si-ft .si-cancel{background:#e2e8f0;color:#334155}.si-ft .si-cancel:disabled{color:#94a3b8;cursor:default}
+/* [v792] 📥 사건번호 등록 팝업 */
+.lc-card{width:min(1120px,96vw)}
+.lc-opt{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;margin:0 0 10px;font-size:12px;color:#334155}
+.lc-opt label{display:inline-flex;align-items:center;gap:6px;font-weight:700;color:#475569}
+.lc-opt select,.lc-q{border:1px solid #cbd5e1;border-radius:6px;padding:4px 8px;font-size:12px;font-family:inherit;background:#fff;color:#111827}
+.lc-q{width:150px}
+.lc-a{display:inline-block;border-radius:5px;padding:1px 6px;font-size:10.5px;font-weight:800;white-space:nowrap}
+.lc-a.done{background:#f1f5f9;color:#64748b}.lc-a.edit{background:#e0f2fe;color:#0369a1}.lc-a.new{background:#dcfce7;color:#166534}.lc-a.chk{background:#fef3c7;color:#92400e}
+.lc-pre{color:#7c2d12;font-weight:800}.lc-dim{color:#94a3b8}.lc-why{color:#b45309;font-weight:700}
+.lc-tbl td{font-size:11.5px}.lc-tbl td.nw{white-space:nowrap}.lc-tbl tr.lc-hide{display:none}
+.si-ft .lc-go1{background:#7c2d12;color:#fff}.si-ft .lc-go1:disabled,.si-ft .lc-goall:disabled{background:#94a3b8;cursor:default}
+.si-ft .lc-goall{background:#0e7490;color:#fff}
 
 </style>
 <!-- v1776817031 -->
@@ -6123,6 +6135,318 @@ function _dlqSiRun(ov, list, close){
         setTimeout(next, 250);
       },
       function(r){ if (r === 'ok') { setSt(k, 'ok', '✓ 완료 (늦게 응답)'); window._dlqSiDone[o.key] = 1; if (!window._dlqSiBusy) msg.textContent = sumTxt(); } });
+  };
+  next();
+}
+
+// ── [v792] 📥 사건번호 등록 — 법조치 진행현황 엑셀('진행사항' 시트)의 단계마다 사건번호를 Daily Report에 남김 (관리자 요청 2026-12-09) ──
+//   · 엑셀은 브라우저 안에서만 읽음 · 머리글(접수일·사건No·관할법원·계약No·진행사항 → 1차~10차)은 이름으로 찾음 · 생년월일·금액은 읽지 않음
+//   · 단계 1칸 = 기록 1건: 대응일 = 단계 날짜('07월01일' — 1차는 접수일에 가까운 해, 다음 단계는 앞 단계보다 이르면 다음 해)
+//   · 같은 계약 기록 중 ① 그 사건번호가 이미 적힌 기록(±3일 · 같은 분류 ±7일) → 건너뜀
+//                    ② 사건번호 없는 법조치 기록(같은 분류 ±3일 · 다른 법조치 분류는 같은 날) → 글 앞에 '사건번호 …, 법원, ' 덧붙임 (✏️ 수정 경로)
+//                    ③ 없으면 새로 등록 (빠른 메모와 같은 kpi_log · 연체관리 · 분류는 단계 내용으로 · 진척 종료 · 끝에 [법조치현황])
+//   · 확인 필요(손대지 않음): 계약번호 없음·2개 이상·계약 정보에 없음 · 성명이 계약자·공동계약자와 다름 · 단계 날짜 못 읽음·오늘 이후 · 다른 사건과 겹치는 기록
+var LC_LEG = { '지급명령진행': 1, '보정명령대응': 1, '지급명령도달': 1, '지급명령확정': 1, '소송취하': 1, '기타집행': 1, '기타조치': 1 };   /* [v792] 덧붙임 대상 업무하위(띄어쓰기 없앤 값) */
+var LC_TAG = '[법조치현황]';
+window._lcDone = window._lcDone || {};   /* 이번 화면에서 등록한 단계 — 시트 반영이 늦어도 다시 등록하지 않음 */
+function _lcKpiRows(a){   /* [v792] 운영관리 건수용 — 법조치 진행현황에서 새로 등록한 기록([법조치현황])은 뺌 · 없으면 같은 배열 그대로 */
+  try {
+    if (!Array.isArray(a)) return [];
+    var out = null;
+    for (var i = 0; i < a.length; i++) { var r = a[i]; if (r && String(r.content == null ? '' : r.content).indexOf('[법조치현황]') >= 0) { if (!out) out = a.slice(0, i); } else if (out) out.push(r); }
+    return out || a;
+  } catch(_){ return a; }
+}
+function _lcS(v){ return String(v == null ? '' : v).trim(); }
+function _lcNs(v){ return String(v == null ? '' : v).replace(/\s+/g, ''); }
+function _lcYmd(t){ var d = new Date(t); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+function _lcDay(v){   /* 날짜(엑셀 숫자·Date·글자) → 그날 0시(ms) · 못 읽으면 0 */
+  try {
+    if (typeof v === 'number') { if (v > 20000 && v < 80000) { var u = new Date(Math.round((v - 25569) * 86400000)); return new Date(u.getUTCFullYear(), u.getUTCMonth(), u.getUTCDate()).getTime(); } return 0; }
+    if (v instanceof Date) return isNaN(v) ? 0 : new Date(v.getFullYear(), v.getMonth(), v.getDate()).getTime();
+    var d = (typeof _parseAnyDateCell === 'function') ? _parseAnyDateCell(v) : null;
+    return (d && !isNaN(d)) ? new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() : 0;
+  } catch(_){ return 0; }
+}
+function _lcCns(t){   /* 글 속 사건번호(2026차전12345) — '2026년 7월' 같은 날짜는 빼고 */
+  var out = [], re = /((?:19|20)\d{2})\s*([가-힣]{1,4})\s*(\d{3,7})/g, m; t = String(t == null ? '' : t);
+  while ((m = re.exec(t))) { if (!/[년월일원시분초호동층번건]/.test(m[2])) out.push(m[1] + m[2] + m[3]); }
+  return out;
+}
+function _lcCat(code, desc){   /* 단계 내용 → 연체관리 업무하위(기존 분류) */
+  var t = _lcNs(desc);
+  if (/취하/.test(t)) return '소송취하';
+  if (/보정/.test(t)) return '보정명령 대응';
+  if (code === '차전') {
+    if (/(정본|지급명령)/.test(t) && /(송달|도달)/.test(t)) return '지급명령 도달';
+    if (/확정/.test(t)) return '지급명령 확정';
+    if (/지급명령/.test(t) && /(신청|제출)/.test(t)) return '지급명령 진행';
+  }
+  return '기타집행';
+}
+function _lcParse(aoa){
+  var hdr = -1, C = null, nk = function(v){ return _lcNs(v).toUpperCase(); };
+  for (var r = 0; r < Math.min(aoa.length, 40) && hdr < 0; r++) {
+    var m = {};
+    (aoa[r] || []).forEach(function(v, j){ var k = nk(v); if (k && m[k] == null) m[k] = j; });
+    var cn = m['사건NO'] != null ? m['사건NO'] : m['사건번호'], co = m['계약NO'] != null ? m['계약NO'] : m['계약번호'];
+    if (m['접수일'] != null && cn != null && co != null && m['관할법원'] != null && m['진행사항'] != null) {
+      hdr = r; C = { rcv: m['접수일'], cn: cn, court: m['관할법원'], cno: co, nm: m['성명'] != null ? m['성명'] : -1, prog: m['진행사항'] };
+    }
+  }
+  if (hdr < 0) return { err: "머리글(접수일·사건No·관할법원·계약No·진행사항)을 찾지 못했습니다 — '진행사항' 시트가 있는 파일인지 확인해 주세요." };
+  var sub = aoa[hdr + 1] || [], S = [];
+  for (var j = C.prog; j < C.prog + 20; j++) { var mm = _lcS(sub[j]).match(/^(\d{1,2})\s*차$/); if (!mm) break; S.push({ j: j, n: +mm[1] }); }
+  if (!S.length) return { err: "'진행사항' 아래 1차·2차… 칸을 찾지 못했습니다." };
+  var T = new Date(); T.setHours(0, 0, 0, 0); T = T.getTime();
+  var cases = [];
+  for (var r2 = hdr + 2; r2 < aoa.length; r2++) {
+    var row = aoa[r2] || [], cnRaw = _lcS(row[C.cn]);
+    if (!cnRaw) continue;
+    var c = { line: r2 + 1, cn: _lcNs(cnRaw), court: _lcS(row[C.court]), nm: C.nm >= 0 ? _lcS(row[C.nm]) : '', steps: [], why: '', code: '', cno: '' };
+    var mc = c.cn.match(/^((?:19|20)\d{2})([가-힣]{1,4})(\d{1,7})$/);
+    if (mc) c.code = mc[2]; else c.why = '사건번호 형식이 다름';
+    var cv = row[C.cno], toks = String(cv == null ? '' : (typeof cv === 'number' ? Math.round(cv) : cv)).split(/\D+/).filter(Boolean);
+    var fives = toks.filter(function(t){ return t.length === 5; });
+    if (fives.length === 1 && !toks.some(function(t){ return t.length > 5; })) c.cno = fives[0];
+    else c.why = c.why || (fives.length > 1 ? '계약번호가 2개 이상' : '계약번호(5자리)를 읽지 못함');
+    var rcv = _lcDay(row[C.rcv]);
+    if (!rcv) c.why = c.why || '접수일을 읽지 못함';
+    var prev = 0;
+    S.forEach(function(sc){
+      var v = row[sc.j]; if (v == null || _lcS(v) === '') return;
+      var st = { n: sc.n, desc: '', date: '', why: '', cat: '' }, day = 0;
+      if (typeof v === 'number' || v instanceof Date) { day = _lcDay(v); if (!day) st.why = '날짜를 읽지 못함'; }
+      else {
+        var m2 = _lcS(v).match(/^[●•·\-\s]*(\d{1,2})\s*월\s*(\d{1,2})\s*일[\s,.:·\-]*([\s\S]*)$/);
+        if (!m2) { st.why = "단계 칸이 'MM월DD일'로 시작하지 않음"; st.desc = _lcS(v); }
+        else {
+          st.desc = _lcS(m2[3]);
+          var mo = +m2[1], da = +m2[2], ok = function(y){ var d = new Date(y, mo - 1, da); return (d.getMonth() === mo - 1 && d.getDate() === da) ? d.getTime() : 0; };
+          if (!prev) {
+            if (rcv) { var y0 = new Date(rcv).getFullYear(), cand = [ok(y0 - 1), ok(y0), ok(y0 + 1)].filter(Boolean); cand.sort(function(a, b){ return Math.abs(a - rcv) - Math.abs(b - rcv); }); day = cand[0] || 0; }
+          } else { var yp = new Date(prev).getFullYear(); day = ok(yp); if (day && day < prev) day = ok(yp + 1); }
+          if (!day) st.why = '날짜를 계산하지 못함';
+        }
+      }
+      if (day) { st.date = _lcYmd(day); st.day = day; if (day > T) st.why = st.why || '오늘 이후 날짜'; prev = day; }
+      st.cat = _lcCat(c.code, st.desc);
+      c.steps.push(st);
+    });
+    cases.push(c);
+  }
+  if (!cases.length) return { err: '사건번호가 적힌 줄이 없습니다.' };
+  return { cases: cases };
+}
+function _lcPlan(cases){
+  var V = (typeof vacancyRawData !== 'undefined' && Array.isArray(vacancyRawData)) ? vacancyRawData : [];
+  var D = (typeof daeungRawData !== 'undefined' && Array.isArray(daeungRawData)) ? daeungRawData : [];
+  var vmap = {}, recBy = {}, items = [], byC = {}, DAY = 86400000;
+  V.forEach(function(v){ var k = _lcS(v && v.no); if (k && !vmap[k]) vmap[k] = v; });
+  D.forEach(function(r){
+    if (!r) return; var no = _lcS(r.no).replace(/\D/g, ''); if (!no) return;
+    var jt = _lcS(r.jobType); if (jt !== '연체관리' && jt !== '수납관리') return;
+    (recBy[no] = recBy[no] || []).push({ r: r, day: _lcDay(r.date), sub: _lcNs(r.jobSub), cns: _lcCns(r.content) });
+  });
+  var nameToks = function(t){ return (String(t == null ? '' : t).match(/[가-힣]{2,5}/g) || []).filter(function(x){ return !/^(외|공동|공동계약자|공동인|전차인|임차인|보증인)$/.test(x); }); };
+  cases.forEach(function(c){
+    var why = c.why, v = c.cno ? vmap[c.cno] : null;
+    if (!why && !v) why = '계약 정보에 없는 계약번호';
+    if (!why && c.nm) {
+      var names = [].concat(nameToks(v.tenantName), nameToks(v.tenant1Name), nameToks(v.coName)), mine = nameToks(c.nm);
+      if (mine.length && names.length && !mine.some(function(x){ return names.indexOf(x) >= 0; })) why = '엑셀 성명이 계약자·공동계약자와 다름';
+    }
+    c.v = v;
+    c.steps.forEach(function(st){
+      var it = { c: c, st: st, cno: c.cno, key: c.cno + '|' + c.cn + '|' + st.n, act: '', why: why || st.why, rec: null, text: '' };
+      items.push(it);
+      if (it.why) { it.act = 'chk'; return; }
+      if (window._lcDone[it.key]) { it.act = 'done'; it.how = '이번 화면에서 등록함'; return; }
+      (byC[c.cno] = byC[c.cno] || []).push(it);
+    });
+  });
+  Object.keys(byC).forEach(function(cno){
+    var its = byC[cno], recs = recBy[cno] || [], used = {}, P1 = [], P2 = [], best = {};
+    its.forEach(function(it, a){ recs.forEach(function(x, b){
+      if (!x.day || x.cns.indexOf(it.c.cn) < 0) return;
+      var dd = Math.round(Math.abs(x.day - it.st.day) / DAY);
+      if (dd <= 3 || (x.sub === _lcNs(it.st.cat) && dd <= 7)) P1.push([dd, a, b]);
+    }); });
+    P1.sort(function(p, q){ return p[0] - q[0]; });
+    P1.forEach(function(p){ var it = its[p[1]]; if (it.act || used[p[2]]) return; it.act = 'done'; it.rec = recs[p[2]]; it.how = '그 사건번호가 적힌 기록이 있음'; used[p[2]] = 1; });
+    its.forEach(function(it, a){ if (it.act) return; recs.forEach(function(x, b){
+      if (used[b] || !x.day || !LC_LEG[x.sub] || x.cns.length) return;
+      var dd = Math.round(Math.abs(x.day - it.st.day) / DAY), same = (x.sub === _lcNs(it.st.cat));
+      if ((same && dd <= 3) || dd === 0) P2.push([same ? 0 : 1, dd, a, b]);
+    }); });
+    P2.sort(function(p, q){ return (p[0] - q[0]) || (p[1] - q[1]) || (p[2] - q[2]); });
+    P2.forEach(function(p){ var sc = p[0] * 100 + p[1], cn = its[p[2]].c.cn, e = best[p[3]];
+      if (!e || sc < e.sc) best[p[3]] = { sc: sc, cns: [cn] }; else if (sc === e.sc && e.cns.indexOf(cn) < 0) e.cns.push(cn); });
+    P2.forEach(function(p){
+      var it = its[p[2]]; if (it.act || used[p[3]]) return;
+      if (best[p[3]].cns.length > 1) { it.contested = true; return; }   /* 다른 사건 단계와 똑같이 맞는 기록 — 쓰지 않음 */
+      it.act = 'edit'; it.rec = recs[p[3]]; used[p[3]] = 1;
+    });
+    its.forEach(function(it){ if (!it.act) { if (it.contested) { it.act = 'chk'; it.why = '같은 날 다른 사건 단계와 겹치는 기록 — 직접 확인'; } else it.act = 'new'; } });
+  });
+  items.forEach(function(it){
+    var pre = '사건번호 ' + it.c.cn + (it.c.court ? ', ' + it.c.court : '');
+    if (it.act === 'new') it.text = pre + (it.st.desc ? ', ' + it.st.desc : '') + ' ' + LC_TAG;
+    else if (it.act === 'edit') {   /* 글 맨 앞 꼬리표([법조치 초기화] 등)는 그대로 두고 그 뒤에 — 초기화 판정이 깨지지 않게 */
+      var o = dre_s(it.rec.r.content), m = o.match(/^(\s*\[[^\]\n]{1,24}\]\s*)+/);
+      it.tag = m ? m[0] : ''; it.ins = pre + ', '; it.rest = o.slice(it.tag.length);
+      it.text = it.tag + it.ins + it.rest;
+    }
+  });
+  items.sort(function(a, b){ return (a.cno || '~').localeCompare(b.cno || '~') || (a.c.line - b.c.line) || (a.st.n - b.st.n); });
+  var cnt = { done: 0, edit: 0, new: 0, chk: 0 }; items.forEach(function(it){ cnt[it.act]++; });
+  return { items: items, cases: cases, cnt: cnt };
+}
+function dlqCaseImportPick(){
+  if (window._lcBusy) { alert('사건번호 등록이 진행 중입니다. 끝난 뒤 다시 시도해 주세요.'); return; }
+  if (typeof XLSX === 'undefined') { alert('엑셀 라이브러리 로딩 중입니다. 잠시 후 다시 시도해 주세요.'); return; }
+  if (!Array.isArray(daeungRawData) || !daeungRawData.length || !Array.isArray(vacancyRawData) || !vacancyRawData.length) { alert('계약 정보·대응내역(Daily Report)을 아직 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.'); return; }
+  if (!dre_can()) { alert('대응기록 수정 연결이 없어 사건번호를 덧붙일 수 없습니다.'); return; }
+  var inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.xlsx,.xls';
+  inp.onchange = function(){ var f = inp.files && inp.files[0]; if (!f) return; var rd = new FileReader(); rd.onload = function(){ _lcReadBuf(rd.result, f.name); }; rd.onerror = function(){ alert('파일을 읽지 못했습니다.'); }; rd.readAsArrayBuffer(f); };
+  inp.click();
+}
+function _lcReadBuf(buf, fname){
+  var res = null;
+  try {
+    var wb = XLSX.read(new Uint8Array(buf), { type: 'array' }), names = wb.SheetNames.slice();
+    names.sort(function(a, b){ return (b === '진행사항') - (a === '진행사항'); });
+    for (var i = 0; i < names.length; i++) {
+      var ws = wb.Sheets[names[i]]; if (!ws || !ws['!ref']) continue;
+      var r = _lcParse(XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: '', blankrows: true }));
+      if (!r.err) { r.sheet = names[i]; res = r; break; }
+      if (!res) res = r;
+    }
+  } catch(e){ alert('엑셀 파일을 읽지 못했습니다: ' + (e && e.message ? e.message : e)); return; }
+  if (!res || res.err) { alert((res && res.err) || '시트를 읽지 못했습니다.'); return; }
+  /* 최신 대응내역으로 판단 (다른 사람이 방금 남긴 기록과 겹치지 않게) */
+  var go = function(){ _lcModal(_lcPlan(res.cases), fname, res.sheet); };
+  try { _dlqSiRefresh(function(){ return true; }).then(go, go); } catch(_){ go(); }
+}
+function _lcModal(P, fname, sheet){
+  P.fname = fname; P.sheet = sheet;
+  var esc = _dlqEsc, items = P.items, cnt = P.cnt, pend = function(it){ return it.act === 'edit' || it.act === 'new'; };
+  var staff = (typeof DRE_STAFF !== 'undefined' && DRE_STAFF.length) ? DRE_STAFF : ['박억대'];
+  var byPrev = ''; try { byPrev = localStorage.getItem('dre_by') || ''; } catch(_){ }
+  var opt = function(def){ return '<option value="">— 선택 —</option>' + staff.map(function(n){ return '<option' + (n === def ? ' selected' : '') + '>' + esc(n) + '</option>'; }).join(''); };
+  var LB = { done: '✅ 이미 있음', edit: '✏️ 덧붙임', new: '➕ 새로 등록', chk: '⚠ 확인 필요' };
+  var rows = items.map(function(it, k){
+    var body, cat;
+    if (it.act === 'edit') { body = esc(it.tag) + '<span class="lc-pre">' + esc(it.ins) + '</span>' + esc(it.rest); cat = esc(it.rec.r.jobSub) + (it.rec.day !== it.st.day ? ' <span class="lc-dim">(기록 ' + esc(_lcYmd(it.rec.day).slice(5)) + ')</span>' : ''); }
+    else if (it.act === 'new') { body = '<span class="lc-pre">' + esc(it.text) + '</span>'; cat = esc(it.st.cat); }
+    else if (it.act === 'done') { body = '<span class="lc-dim">' + esc(it.how || '') + (it.rec ? ' — ' + esc(_lcS(it.rec.r.content).slice(0, 60)) : '') + '</span>'; cat = it.rec ? esc(it.rec.r.jobSub) : ''; }
+    else { body = '<span class="lc-why">' + esc(it.why) + '</span> <span class="lc-dim">' + esc(it.c.cn) + (it.st.desc ? ' · ' + esc(it.st.desc) : '') + (it.c.line ? ' (엑셀 ' + it.c.line + '줄)' : '') + '</span>'; cat = ''; }
+    return '<tr data-c="' + esc(it.cno || '') + '"><td class="nw">' + esc(it.cno || '-') + '</td><td class="nw">' + it.st.n + '차</td><td class="nw">' + esc(it.st.date || '-') + '</td>'
+      + '<td><span class="lc-a ' + it.act + '">' + LB[it.act] + '</span></td><td class="nw">' + cat + '</td><td class="si-memo">' + body + '</td>'
+      + '<td>' + (pend(it) ? '<span class="si-st wait" data-lc="' + k + '">대기</span>' : '') + '</td></tr>';
+  }).join('');
+  var nP = cnt.edit + cnt.new;
+  var html = '<div class="gp-card si-card lc-card" role="dialog" aria-label="사건번호 등록">'
+    + '<div class="gp-hd" style="background:#7c2d12"><div><div class="gp-sub">📥 사건번호 등록 · 법조치 진행현황 → Daily Report</div>'
+    + '<div class="gp-ttl">단계 ' + items.length + '건 — 덧붙임 ' + cnt.edit + ' · 새로 등록 ' + cnt.new + '</div><div class="gp-sub">' + esc(fname || '') + (sheet ? ' · ' + esc(sheet) + ' 시트' : '') + ' · 사건 ' + P.cases.length + '건</div></div></div>'
+    + '<div class="gp-bd">'
+    + '<div class="si-fix"><span><b>업무구분</b>연체관리</span><span><b>대응일</b>단계 날짜</span><span><b>글</b>사건번호 ○○, 관할법원, 단계 내용</span><span><b>새로 등록</b>업무하위는 단계 내용으로(기존 분류) · 진척 종료 · 끝에 ' + LC_TAG + '</span><span><b>덧붙임</b>기존 기록 글 앞에 사건번호·법원만</span></div>'
+    + '<div class="lc-opt"><label>새로 등록 담당자 <select class="lc-person">' + opt('박억대') + '</select></label><label>덧붙임 수정자 <select class="lc-by">' + opt(byPrev) + '</select></label>'
+    + '<label>계약번호 <input class="lc-q" inputmode="numeric" placeholder="검색 (예: 54544)"></label><span class="lc-qn lc-dim"></span></div>'
+    + '<div class="si-cnt"><span>이미 있음 ' + cnt.done + '</span><span class="add" style="background:#e0f2fe;color:#0369a1">덧붙임 ' + cnt.edit + '</span><span class="add">새로 등록 ' + cnt.new + '</span>' + (cnt.chk ? '<span class="chk">확인 필요 ' + cnt.chk + ' (손대지 않음)</span>' : '') + '</div>'
+    + '<table class="gp-tbl si-tbl lc-tbl"><thead><tr><th>계약번호</th><th>단계</th><th>날짜</th><th>처리</th><th>업무하위</th><th>대응 상세내용 (등록·덧붙임될 글)</th><th>상태</th></tr></thead><tbody>' + rows + '</tbody></table>'
+    + '<div class="si-prog" hidden><i></i></div><div class="si-msg"></div>'
+    + '<div class="si-ft"><button type="button" class="si-cancel">닫기</button><button type="button" class="lc-go1" disabled>검색한 계약만 등록</button>'
+    + (nP ? '<button type="button" class="lc-goall">전체 등록 (' + nP + '건)</button>' : '') + '</div>'
+    + '<div class="gp-note">· 덧붙임은 ✏️ 수정과 같은 방식입니다 — 시트의 그 줄이 지금 보이는 내용과 같을 때만 바뀌고, 원래 글은 \'DR 수정로그\'에 남습니다.<br>· 새로 등록은 빠른 메모와 같은 방식입니다. 같은 파일을 다시 올려도 이미 등록된 단계는 건너뜁니다.<br>· 처음에는 계약 하나를 검색해 [검색한 계약만 등록]으로 확인한 뒤 전체를 등록해 주세요.</div>'
+    + '</div></div>';
+  var old = document.getElementById('dlqCaseImportModal'); if (old) old.remove();
+  var ov = document.createElement('div'); ov.id = 'dlqCaseImportModal'; ov.className = 'gp-ov'; ov.innerHTML = html;
+  var onKey = function(e){ if (e.key === 'Escape') close(); };
+  var close = function(){ if (window._lcBusy) return; ov.remove(); document.removeEventListener('keydown', onKey); };
+  ov.addEventListener('click', function(e){ if (e.target === ov) close(); });
+  ov.querySelector('.si-cancel').onclick = close;
+  var q = ov.querySelector('.lc-q'), go1 = ov.querySelector('.lc-go1'), goAll = ov.querySelector('.lc-goall'), qn = ov.querySelector('.lc-qn');
+  var picked = function(){
+    var t = _lcS(q.value).replace(/\D/g, ''), cs = {};
+    if (!t) return null;
+    items.forEach(function(it){ if (it.cno && it.cno.indexOf(t) === 0) cs[it.cno] = 1; });
+    return Object.keys(cs);
+  };
+  var refreshQ = function(){
+    var cs = picked(), trs = ov.querySelectorAll('.lc-tbl tbody tr');
+    for (var i = 0; i < trs.length; i++) { var c = trs[i].getAttribute('data-c') || ''; trs[i].classList.toggle('lc-hide', !!cs && cs.indexOf(c) < 0); }
+    var n1 = (cs && cs.length === 1) ? items.filter(function(it){ return it.cno === cs[0] && pend(it) && !it.ran; }).length : 0;
+    go1.disabled = !n1 || !!window._lcBusy; go1.textContent = '검색한 계약만 등록' + (n1 ? ' (' + n1 + '건)' : '');
+    qn.textContent = cs ? ('계약 ' + cs.length + '개') : '';
+  };
+  q.oninput = refreshQ;
+  var start = function(list){
+    var person = ov.querySelector('.lc-person').value, by = ov.querySelector('.lc-by').value;
+    if (list.some(function(it){ return it.act === 'new'; }) && !person) { alert('새로 등록할 담당자를 골라 주세요.'); return; }
+    if (list.some(function(it){ return it.act === 'edit'; }) && !by) { alert('덧붙임 수정자를 골라 주세요.'); return; }
+    try { if (by) localStorage.setItem('dre_by', by); } catch(_){ }
+    _lcRun(ov, items, list, { person: person, by: by }, close, refreshQ, P);
+  };
+  go1.onclick = function(){ var cs = picked(); if (!cs || cs.length !== 1) return; start(items.filter(function(it){ return it.cno === cs[0] && pend(it) && !it.ran; })); };
+  if (goAll) goAll.onclick = function(){ var l = items.filter(function(it){ return pend(it) && !it.ran; }); if (!l.length) return; if (!confirm('단계 ' + l.length + '건을 등록합니다 (덧붙임 ' + l.filter(function(it){ return it.act === 'edit'; }).length + ' · 새로 등록 ' + l.filter(function(it){ return it.act === 'new'; }).length + '). 진행할까요?')) return; start(l); };
+  document.addEventListener('keydown', onKey);
+  document.body.appendChild(ov);
+  refreshQ();
+}
+function _lcRun(ov, all, list, opt, close, refreshQ, P){
+  if (window._lcBusy || !list.length) return;
+  window._lcBusy = true;
+  var _len0 = Array.isArray(daeungRawData) ? daeungRawData.length : 0, nNew = 0;
+  var cancel = ov.querySelector('.si-cancel'), go1 = ov.querySelector('.lc-go1'), goAll = ov.querySelector('.lc-goall'), prog = ov.querySelector('.si-prog'), bar = prog.querySelector('i'), msg = ov.querySelector('.si-msg');
+  var stop = false, why = '', i = 0, ok = 0, er = 0, to = 0;
+  var setSt = function(it, cls, txt){ var el = ov.querySelector('[data-lc="' + all.indexOf(it) + '"]'); if (el) { el.className = 'si-st ' + cls; el.textContent = txt; } };
+  go1.disabled = true; if (goAll) goAll.disabled = true;
+  cancel.textContent = '중지'; cancel.onclick = function(){ stop = true; cancel.disabled = true; cancel.textContent = '중지하는 중…'; };
+  prog.hidden = false;
+  var sumTxt = function(){ var left = list.length - i; return '완료 ' + ok + '건' + (er ? ' · 실패 ' + er + '건' : '') + (to ? ' · 응답 없음 ' + to + '건' : '') + (left > 0 ? ' · 남음 ' + left + '건' : '') + (why ? ' — ' + why : ''); };
+  var finish = function(){
+    window._lcBusy = false;
+    msg.textContent = sumTxt() + ' · 대응내역 새로 받는 중…';
+    cancel.disabled = false; cancel.textContent = '닫기'; cancel.onclick = close;
+    var done = function(okR){   /* 끝나면 최신 대응내역으로 다시 판단 — 이어서 할 때는 새 미리보기에서 */
+      var R = _lcPlan(P.cases), left = R.cnt.edit + R.cnt.new;
+      msg.textContent = sumTxt() + (okR ? ' · 대응내역 새로 받음' : ' · 대응내역 새로 받기 실패(잠시 뒤 다시 확인)') + ' · 남은 단계 ' + left + '건';
+      go1.style.display = 'none'; if (goAll) goAll.style.display = 'none';
+      var again = document.createElement('button'); again.type = 'button'; again.className = 'lc-goall lc-again';
+      again.textContent = left ? '이어서 하기 (남은 ' + left + '건 다시 확인)' : '다시 확인';
+      again.onclick = function(){ if (window._lcBusy) return; _lcModal(R, P.fname, P.sheet); };
+      ov.querySelector('.si-ft').appendChild(again);
+    };
+    try { _dlqSiRefresh(function(){ return !nNew || (Array.isArray(daeungRawData) && daeungRawData.length >= _len0 + nNew); }).then(done, function(){ done(false); }); } catch(_){ done(false); }
+  };
+  var next = function(){
+    if (stop || i >= list.length) { finish(); return; }
+    var it = list[i];
+    setSt(it, 'run', '처리 중…');
+    var after = function(r, m){
+      if (r === 'ok') { setSt(it, 'ok', '✓ 완료'); window._lcDone[it.key] = 1; it.ran = 1; ok++; if (it.act === 'new') nNew++; }
+      else if (r === 'timeout') { setSt(it, 'timeout', '? 응답 없음'); it.ran = 1; to++; stop = true; why = '응답이 없어 멈췄어요 — 잠시 뒤 같은 파일을 다시 올리면 들어간 단계는 건너뜁니다'; }
+      else { setSt(it, 'err', '✗ ' + (m || '실패')); er++; }
+      i++; bar.style.width = Math.round(i / list.length * 100) + '%'; msg.textContent = i + ' / ' + list.length + '건 처리';
+      setTimeout(next, 300);
+    };
+    if (it.act === 'new') {
+      var v = it.c.v || {};
+      _dlqSiLog({ date: it.st.date, person: opt.person, cat1: '연체관리', cat2: it.st.cat, progress: '종료', contractNo: it.cno, tenant: _lcS(v.tenantName || v.tenant1Name), memo: it.text },
+        function(r, m){ after(r, m); },
+        function(r){ if (r === 'ok') { window._lcDone[it.key] = 1; setSt(it, 'ok', '✓ 완료 (늦게 응답)'); } });
+      return;
+    }
+    var r0 = it.rec.r, params = { action: 'dr_edit', row: (r0._idx != null && isFinite(+r0._idx)) ? String(+r0._idx + 2) : '', no: _lcS(r0.no),
+                                  o_date: String(r0.date || ''), o_person: String(r0.person || ''), o_ch: dre_hash(r0.content), by: opt.by, n_content: it.text };
+    if (!params.row) { after('err', '시트 줄 번호 없음'); return; }
+    if ((DRE_WRITE_URL + '?' + dre_query(params)).length + 80 > DRE_MAX_URL) { after('err', '글이 너무 길어 시트에서 직접'); return; }
+    dre_call(params, function(res){
+      if (res && res.ok) { try { dre_apply(r0, (res.vals && res.vals.content != null) ? res.vals : { content: it.text }); } catch(_){ } after('ok'); }
+      else if (res && res.timeout) after('timeout');
+      else after('err', (res && res.error) || '응답 오류');
+    }, function(late){ if (late && late.ok) { try { dre_apply(r0, (late.vals && late.vals.content != null) ? late.vals : { content: it.text }); } catch(_){ } window._lcDone[it.key] = 1; setSt(it, 'ok', '✓ 완료 (늦게 응답)'); } });
   };
   next();
 }
@@ -11605,6 +11929,7 @@ function buildDlqUI(d1, d2, d3, d4) {
           <button class="dlq-doc-btn" id="dlqEvictConsentBtn" onclick="dlqGenerateEvictConsent()" style="background:#7f1d1d;color:#fff;border-color:#7f1d1d;font-weight:600" title="계약 조항(제9조③ 등) 기반 중도퇴실 절차 개시 통지 문자 생성 — 체크박스로 대상 선택 후 클릭">🚪 강제퇴실권한위임</button>
           <button class="dlq-doc-btn" id="dlqDailyReportBtn" onclick="dlqOpenDailyReport()" style="background:#1d4ed8;color:#fff;border-color:#1d4ed8;font-weight:700" title="연체 SOP v1.4 기준 — 대응등급(A·B·C·D·F)과 연체일수로 담당 배정(연체 15일 이하 A·B 팀원A 서비스 담당 · C·D·F 또는 15일 초과 팀원B 압박 담당 · 판정·송무 팀장) · 연체자마다 타임라인 단계(D+0~D+32)·분기(약속 · 미수신 확정 · 6-2 강제퇴실)를 판정해 팀장·팀원A·팀원B 당일 대응 지시서 자동 생성">📋 Daily Report</button>
           <button class="dlq-doc-btn" id="dlqScoreImportBtn" onclick="dlqScoreImportPick()" style="background:#0e7490;color:#fff;border-color:#0e7490;font-weight:700" title="엑셀에 입력한 KCB 점수·KCB ID(임(전)차인·공동계약자)를 Daily Report에 한꺼번에 등록 (담당자 박억대 · 연체관리 · 법적 조치 검토 · 종료) — ⬇️ 엑셀로 받은 파일에 입력해서 올리기">📥 점수등록</button>   <!-- [v758] -->
+          <button class="dlq-doc-btn" id="dlqCaseImportBtn" onclick="dlqCaseImportPick()" style="background:#7c2d12;color:#fff;border-color:#7c2d12;font-weight:700" title="법조치 진행현황 엑셀('진행사항' 시트)의 단계마다 사건번호를 Daily Report에 등록 — 같은 날 기록이 있으면 사건번호만 덧붙이고, 없으면 새로 등록 (미리보기에서 확인 후 등록)">📥 사건번호 등록</button>   <!-- [v792] -->
         </div>
         <div style="display:flex;align-items:center;gap:8px;flex-shrink:0">
           <input id="dlqSearchInput" type="text" class="dlq-search-input" placeholder="이름·계약번호 검색" title="이름 또는 계약번호로 검색" oninput="dlqApplyFilter('search',this.value,null)">
@@ -29713,7 +30038,7 @@ function okpi_calcAll(){
   })();
 
   var vacRaw = (typeof vacancyRawData !== 'undefined' && Array.isArray(vacancyRawData)) ? vacancyRawData : [];
-  var daeRaw = (typeof daeungRawData !== 'undefined' && Array.isArray(daeungRawData)) ? daeungRawData : [];
+  var daeRaw = _lcKpiRows((typeof daeungRawData !== 'undefined' && Array.isArray(daeungRawData)) ? daeungRawData : []);   /* [v792] [법조치현황] 기록은 운영관리 건수에서 뺌 */
 
   // 일/주/월 비교 — 전체 처리 건수
   var curTotal = daeRaw.filter(function(r){ return okpi_inRange(r, range); }).length;
@@ -29937,7 +30262,7 @@ function okpi_importantBox(range, filter){
     var fmap = { '전체': null, '입주(계약)관리': '계약(입주)', '갱신관리': '갱신', '수납관리': '수납', '연체관리': '연체', '법무관리': '법무', '중도퇴실관리': '중도퇴실', '퇴실관리': '@퇴실관리' };   // [v547] @접두 = 정확 일치 ('중도퇴실관리' 오매칭 방지)
     var fkw = fmap[filter] || null;
     var matchJob = function(jt){ if(!fkw) return true; if(fkw.charAt(0)==='@') return String(jt||'').trim()===fkw.slice(1); return String(jt||'').indexOf(fkw) >= 0; };
-    var daeRaw = (typeof daeungRawData !== 'undefined' && Array.isArray(daeungRawData)) ? daeungRawData : [];
+    var daeRaw = _lcKpiRows((typeof daeungRawData !== 'undefined' && Array.isArray(daeungRawData)) ? daeungRawData : []);   /* [v792] [법조치현황] 기록은 운영관리 건수에서 뺌 */
     var payRaw = (typeof paymentRawData !== 'undefined' && Array.isArray(paymentRawData)) ? paymentRawData : [];
     var crRaw  = (typeof contractRawData !== 'undefined' && Array.isArray(contractRawData)) ? contractRawData : [];
     var inRangeP = function(s){ var d = okpi_parseDate(s); if (!d) return false; d.setHours(0,0,0,0); return d >= range.start && d <= range.end; };
@@ -30323,7 +30648,7 @@ function okpi_renderPersonCards(k){
   if (k.newTeam) return okpi_renderPersonCardsV739(k, src);   /* [v739] 11/26 이후 기간 */
   var go = k.goSongmi, lj = k.leeJihee, ky = k.kimYC, oh = k.ohJS;
   // 담당자별 총 대응 건수 (range 내 person 매칭)
-  var daeRawT = (typeof daeungRawData !== 'undefined' && Array.isArray(daeungRawData)) ? daeungRawData : [];
+  var daeRawT = _lcKpiRows((typeof daeungRawData !== 'undefined' && Array.isArray(daeungRawData)) ? daeungRawData : []);   /* [v792] [법조치현황] 기록은 담당자 건수에서 뺌 */
   var totalBy = function(name){
     return daeRawT.filter(function(r){
       if (!okpi_inRange(r, k.range)) return false;
@@ -30385,7 +30710,7 @@ function okpi_renderPersonCards(k){
    · 박억대 = 종전 오진선 지표(법조치·수납 대응) · 이원표 = 김영철과 같은 수납·연체 지표(입금예정일 확정·완납·분납) · 고송미 그대로 */
 function okpi_renderPersonCardsV739(k, src){
   var go = k.goSongmi, pb = k.parkED, lw = k.leeWP, ky = k.kimYC;
-  var daeRawT = (typeof daeungRawData !== 'undefined' && Array.isArray(daeungRawData)) ? daeungRawData : [];
+  var daeRawT = _lcKpiRows((typeof daeungRawData !== 'undefined' && Array.isArray(daeungRawData)) ? daeungRawData : []);   /* [v792] [법조치현황] 기록은 담당자 건수에서 뺌 */
   var totalBy = function(name){
     return daeRawT.filter(function(r){ return okpi_inRange(r, k.range) && String(r.person||'').trim() === name; }).length;
   };
