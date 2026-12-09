@@ -36975,7 +36975,7 @@ function renderExitMgmtView(){
     if (rspC.key === key && rspC.v && rspC.R === R && rspC.P === P) return rspC.v;
     var M = rspIdx(), INFO = null, out = { A: A, B: B, isRange: isRange, scope: sc, seg: {} };
     var info = function(c){ if (!INFO) INFO = infoMap(); return INFO[c] || INFO[String(+c)] || {}; };
-    var G = rspAddDays(A, -3);   /* 진척 '분납' 체크 대조 — 기록 전 3일 입금까지 인정 */
+    var G = rspAddDays(A, -7);   /* [v797] 진척 대조 — 체크한 날 앞뒤 7일 입금까지 인정 */
     var snap = rspSnap(G, A, B), pp = (P && P.length) ? rspPayP(G, A, B, sc) : {};
     var one = function(c, nm, segLb, pay){
       var L = M[c] || [], inP = [], i;
@@ -36990,11 +36990,11 @@ function renderExitMgmtView(){
       f.full = f.paid && !(f.cur > 0); f.part = f.paid && !f.full;
       f.pm = rspPromise(L, B);
       f.pdone = f.recv && f.paid; f.fix = f.recv && !f.paid && !!f.pm; f.etc = f.recv && !f.paid && !f.pm;
-      /* [v796] 진척 대조 = 완납·분납을 체크한 날 무렵(3일 전~다음 날) 실제 입금 · 완납 체크는 임대료 미납 0원까지 (기간 끝 미납과 비교하지 않음 — 새 청구 때문에 틀리게 잡히던 것 수정) */
+      /* [v796] 진척 대조 = 완납·분납을 체크한 날 무렵 실제 입금 · 완납 체크는 임대료 미납 0원까지 (기간 끝 미납과 비교하지 않음) · [v797] 무렵 = 앞뒤 7일(늦게 적은 확인·며칠 뒤 입금은 같은 건으로) */
       var ck = '', cy = ''; for (i = inP.length - 1; i >= 0; i--) { if (inP[i].pg === '완납' || inP[i].pg === '분납') { ck = inP[i].pg; cy = inP[i].y; break; } }
       f.chk = ck; f.mis = false; f.misWhy = '';
-      if (ck) {   /* 체크한 날 무렵(3일 전 ~ 다음 날) 실제 입금 — 연체추이 완납·일부 입금 · 입금내역 연체납부 · 그날 회수 */
-        var w0 = rspAddDays(cy, -3), w1 = rspAddDays(cy, 1), s9 = snap[c], p9 = pp[c], sFull = false, sPart = false, byP = false, today9 = !isRange && f.paid && cy === B;
+      if (ck) {   /* 체크한 날 앞뒤 7일 실제 입금 — 연체추이 완납·일부 입금 · 입금내역 연체납부 · 그날 회수 */
+        var w0 = rspAddDays(cy, -7), w1 = rspAddDays(cy, 7), s9 = snap[c], p9 = pp[c], sFull = false, sPart = false, byP = false, today9 = !isRange && f.paid && cy === B;
         if (s9) s9.ev.forEach(function(q){ if (q.d >= w0 && q.d <= w1) { if (q.k === 'paid') sFull = true; else sPart = true; } });
         if (p9) p9.ys.forEach(function(y){ if (y >= w0 && y <= w1) byP = true; });
         var paidAny = sFull || sPart || byP || today9;
@@ -37096,7 +37096,7 @@ function renderExitMgmtView(){
       + row(1, '└', '누락 (' + (spec.a === spec.b ? '그날' : '기간 안') + ' 대응 기록 없음)', 'miss', g.miss);
     h += '<div class="odt-rsp-mis">✔ 진척 완납·분납 체크 <b>' + g.chk + '</b>명 중 실제 입금과 다른 사람 ' + (g.mis > 0 ? '<b class="odt-click" onclick="odt_rspList(\'' + k + '\',\'mis\')" title="클릭하면 명단 — 진척을 고칠 사람">' + g.mis + '명</b>' : '<b>0명</b>')
       + (g.ok ? '' : ' <span style="color:#B91C1C">· 합계 점검 필요</span>') + '</div>';
-    h += '<div class="odt-rsp-note"><b>대응</b> = ' + (spec.a === spec.b ? '그날' : '기간 안') + ' 연체관리·수납관리 기록(KCB 점수 등록·[법조치현황] 가져온 기록·슬랙대응·위임업무 제외) · <b>컨택</b> = 전화·방문·내용증명 이미지·계약 종료자 대응 등 직접 연락(기타·수납 처리 기록은 통화·문자·방문·부재 내용이 있을 때) · <b>수신</b> = 연결된 통화·방문 · <b>미수신</b> = 진척 \'미수신\' 또는 부재·두절·전원 꺼짐 등만 · <b>납부 완료</b> = ' + (spec.a === spec.b ? '그날' : '기간 안') + ' 실제 입금(연체 해소 흐름과 같은 계산) → 기준 시점 미납 0원 완납 · 남으면 분납 · <b>납부일 확정</b> = 입금 없이 기준일 이후 약속(연체관리 표와 같은 판정) · <b>진척과 다름</b> = 완납·분납을 체크한 날 무렵(3일 전~다음 날)에 실제 입금이 없거나, 완납 체크인데 일부만 입금(임대료 미납 남음)'
+    h += '<div class="odt-rsp-note"><b>대응</b> = ' + (spec.a === spec.b ? '그날' : '기간 안') + ' 연체관리·수납관리 기록(KCB 점수 등록·[법조치현황] 가져온 기록·슬랙대응·위임업무 제외) · <b>컨택</b> = 전화·방문·내용증명 이미지·계약 종료자 대응 등 직접 연락(기타·수납 처리 기록은 통화·문자·방문·부재 내용이 있을 때) · <b>수신</b> = 연결된 통화·방문 · <b>미수신</b> = 진척 \'미수신\' 또는 부재·두절·전원 꺼짐 등만 · <b>납부 완료</b> = ' + (spec.a === spec.b ? '그날' : '기간 안') + ' 실제 입금(연체 해소 흐름과 같은 계산) → 기준 시점 미납 0원 완납 · 남으면 분납 · <b>납부일 확정</b> = 입금 없이 기준일 이후 약속(연체관리 표와 같은 판정) · <b>진척과 다름</b> = 완납·분납을 체크한 날 앞뒤 7일 안에 실제 입금이 없거나, 완납 체크인데 일부만 입금(임대료 미납 남음)'
       + (k === 'base' ? ' · <b>08:20 연체자</b> = 연체 해소 흐름의 기준 명단(계약중 · 임대료)' + (spec.a === spec.b ? '' : ', 기간 안 날짜별 명단을 합친 사람') : (spec.a === spec.b ? ' · 대상 = 위 계약상태별 표의 \'연체 계약\'과 같은 사람' : ' · 대상 = ' + mdShort(spec.b) + ' 기준 계약상태별 연체 계약(일 보기 표와 같은 명단)'))
       + ' · 아래 \'담당자 대응 결과\'는 담당자가 적은 진척 기준이라 숫자가 다를 수 있습니다</div>';
     return h;
