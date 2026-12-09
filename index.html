@@ -36869,6 +36869,7 @@ function renderExitMgmtView(){
      · 수신 = 연결된 통화·방문(전화·방문 기록이 미수신이 아님) · 미수신 = 컨택했지만 연결 없음(진척 '미수신' 또는 부재·두절·전원 꺼짐 등)
      · 납부 완료 = 기간 안 입금(연체 해소 흐름과 같은 계산) → 기준 시점 미납 0원 완납 · 남으면 분납 · 납부일 확정 = 입금 없이 기준일 이후 약속(연체관리 표와 같은 판정)
      · [v798] 같은 계약자 = 계약 정보의 임(전)차인 이름(없으면 계약자1)과 연락처가 모두 같은 다른 계약 — 이 계약에 기간 안 기록이 없어도 그 계약 기록이 있으면 대응(컨택·수신은 그 기록으로 · 진척 대조는 이 계약 기록만)
+     · [v799] 이름이 같고 입금내역 상호(괄호 표기 계약자명 '상호(대표자)')가 같은 계약도 같은 계약자(연락처가 다르게 적힌 계약) — 이어진 계약은 모두 한 묶음
      · [v798] 누락 상태(하나만, 앞 순서 우선) = 강제퇴실 → 약속 대기(약속일 전) → 법조치 진행 → 최근 대응(일 보기 · 1~3일 전) → 종료 3개월 초과 → 확인 필요 */
   var RSP_XSUB = { '슬랙대응': 1, '위임업무': 1 };
   var RSP_CALL = { '전화응대': 1, '현장방문': 1, '계약종료자대응': 1, '연체자전화대응': 1, '전화응대(임(전)차인)': 1, '연락불가자방문': 1, '납부일확정받음': 1 };
@@ -36930,16 +36931,32 @@ function renderExitMgmtView(){
   /* [v798] 같은 계약자 — 계약 정보의 임(전)차인 이름(없으면 계약자1)과 연락처(숫자 9자리 이상)가 모두 같은 계약끼리 · 화면 계산만(이름·연락처는 화면에 쓰지 않음) */
   function rspPersons(){
     var V = (typeof vacancyRawData !== 'undefined' && Array.isArray(vacancyRawData)) ? vacancyRawData : [];
-    var key = V.length + '|' + (window.__dataEpoch || 0);
-    if (rspPerC.ref === V && rspPerC.key === key && rspPerC.m) return rspPerC.m;
-    var row = {}, of = {}, grp = {};
+    var P9 = (typeof paymentRawData !== 'undefined' && Array.isArray(paymentRawData)) ? paymentRawData : [];   /* [v799] 상호 */
+    var key = V.length + '|' + P9.length + '|' + (window.__dataEpoch || 0);
+    if (rspPerC.ref === V && rspPerC.pref === P9 && rspPerC.key === key && rspPerC.m) return rspPerC.m;
+    var row = {}, of = {}, grp = {}, biz = {}, par = {}, first = {};
     for (var i = 0; i < V.length; i++) { var v = V[i]; if (!v) continue; var c = _normCno(v.no); if (c) row[c] = v; }
+    /* [v799] 계약별 상호 — 입금내역 계약자명이 괄호 표기일 때만 · 한 계약에 상호가 둘 이상이면 쓰지 않음 */
+    for (i = 0; i < P9.length; i++) {
+      var p = P9[i]; if (!p) continue;
+      var raw = String((p['계약자명'] == null ? p._col_O : p['계약자명']) || ''); if (raw.indexOf('(') < 0) continue;
+      var pc = _normCno(p['계약번호'] == null ? p._col_E : p['계약번호']); if (!pc || biz[pc] === false) continue;
+      var core = raw.replace(/\s/g, '').replace(/\([^)]*\)/g, '').replace(/주식회사|㈜/g, ''); if (core.length < 2) continue;
+      biz[pc] = (biz[pc] && biz[pc] !== core) ? false : core;
+    }
+    var find = function(x){ while (par[x] !== x) { par[x] = par[par[x]]; x = par[x]; } return x; };
     Object.keys(row).forEach(function(c){
       var v = row[c], nm = String(v.tenantName || v.tenant1Name || '').replace(/\s/g, ''), ph = String(v.tenantPhone || '').replace(/\D/g, '');
-      if (!nm || nm === '-' || ph.length < 9 || /^(\d)\1+$/.test(ph.slice(-8))) return;
-      var pk = nm + '|' + ph; of[c] = pk; (grp[pk] || (grp[pk] = [])).push(c);
+      par[c] = c;
+      if (!nm || nm === '-') return;
+      var ks = [];
+      if (ph.length >= 9 && !/^(\d)\1+$/.test(ph.slice(-8))) ks.push('P:' + nm + '|' + ph);   /* 이름 + 연락처 */
+      if (biz[c] && biz[c] !== nm) ks.push('B:' + nm + '|' + biz[c]);                          /* [v799] 이름 + 상호 */
+      ks.forEach(function(k){ if (first[k] == null) first[k] = c; else { var a = find(first[k]), b = find(c); if (a !== b) par[b] = a; } });
     });
-    rspPerC = { ref: V, key: key, m: { row: row, of: of, grp: grp } };
+    Object.keys(par).forEach(function(c){ var r = find(c); (grp[r] || (grp[r] = [])).push(c); });
+    Object.keys(grp).forEach(function(r){ if (grp[r].length > 1) grp[r].forEach(function(c){ of[c] = r; }); else delete grp[r]; });
+    rspPerC = { ref: V, pref: P9, key: key, m: { row: row, of: of, grp: grp } };
     return rspPerC.m;
   }
   function rspSibs(PR, c){ var pk = PR.of[c], g = pk ? PR.grp[pk] : null; return (g && g.length > 1) ? g.filter(function(x){ return x !== c; }) : []; }
@@ -36964,7 +36981,7 @@ function renderExitMgmtView(){
     f.ms = 'none'; f.msWhy = '';
   }
   function rspMsFlag(f){ var m = RSP_MSO[f.ms]; return '<span class="odt-pm past">누락</span>' + (m ? '<span class="odt-pm" style="background:#fff;color:' + m[2] + ';border:1px solid ' + m[2] + '">' + esc(m[3]) + '</span>' : '') + (f.msWhy ? '<br><span style="font-size:10px;color:#64748B;font-weight:700">' + esc(f.msWhy) + '</span>' : ''); }
-  function rspViaFlag(f){ return f.via ? '<span class="odt-pm none" title="이 계약에는 기록이 없고 같은 계약자(이름·연락처 같음)의 다른 계약에 기록이 있어 대응으로 셈">같은 계약자 ' + esc(f.viaCno) + '</span><br>' : ''; }
+  function rspViaFlag(f){ return f.via ? '<span class="odt-pm none" title="이 계약에는 기록이 없고 같은 계약자(이름이 같고 연락처나 상호가 같음)의 다른 계약에 기록이 있어 대응으로 셈">같은 계약자 ' + esc(f.viaCno) + '</span><br>' : ''; }
   /* 연체관리 표와 같은 약속 판정 — 기준일까지의 최근 연체·수납 기록(법적조치·내용증명·지급명령·기타조치·기타집행 하위와 [법조치현황] 제외)의 입금예정일이 기준일 이후 */
   function rspPromise(L, B){
     var best = null;
@@ -37128,7 +37145,7 @@ function renderExitMgmtView(){
     document.head.appendChild(st);
   }
   /* 계약상태별 표 — 대응·누락 열 */
-  function rspThs(dh){ return '<th title="그날 대응 기록(연체관리·수납관리 · KCB 점수 등록·[법조치현황]·슬랙대응·위임업무 제외)이 있는 연체 계약 · 같은 계약자(이름·연락처 같은 다른 계약)에 기록이 있어도 대응 — 숫자 클릭 → 명단">' + (dh || '') + ' 대응</th><th title="연체 계약 중 기준일에 대응 기록이 없는 사람 — 숫자에 마우스를 올리면 누락 상태(강제퇴실·약속 대기·법조치 진행·최근 대응·종료 3개월 초과·확인 필요) · 클릭 → 명단(누락 상태·마지막 대응일·담당자)">누락</th>'; }   /* [v798] */
+  function rspThs(dh){ return '<th title="그날 대응 기록(연체관리·수납관리 · KCB 점수 등록·[법조치현황]·슬랙대응·위임업무 제외)이 있는 연체 계약 · 같은 계약자(이름이 같고 연락처나 상호가 같은 다른 계약)에 기록이 있어도 대응 — 숫자 클릭 → 명단">' + (dh || '') + ' 대응</th><th title="연체 계약 중 기준일에 대응 기록이 없는 사람 — 숫자에 마우스를 올리면 누락 상태(강제퇴실·약속 대기·법조치 진행·최근 대응·종료 3개월 초과·확인 필요) · 클릭 → 명단(누락 상태·마지막 대응일·담당자)">누락</th>'; }   /* [v798] */
   function rspTds(RS, k){
     var g = RS && RS.seg[k]; if (!g) return '<td class="rsp">—</td><td class="rsp miss">—</td>';
     var msT = RSP_MS.map(function(m){ var n = g['ms_' + m[0]] || 0; return n > 0 ? m[3] + ' ' + n : ''; }).filter(Boolean).join(' · ');   /* [v798] 누락 상태 */
@@ -37180,7 +37197,7 @@ function renderExitMgmtView(){
       + (g.ok ? '' : ' <span style="color:#B91C1C">· 합계 점검 필요</span>') + '</div>';
     h += '<div class="odt-rsp-note"><b>대응</b> = ' + (spec.a === spec.b ? '그날' : '기간 안') + ' 연체관리·수납관리 기록(KCB 점수 등록·[법조치현황] 가져온 기록·슬랙대응·위임업무 제외) · <b>컨택</b> = 전화·방문·내용증명 이미지·계약 종료자 대응 등 직접 연락(기타·수납 처리 기록은 통화·문자·방문·부재 내용이 있을 때) · <b>수신</b> = 연결된 통화·방문 · <b>미수신</b> = 진척 \'미수신\' 또는 부재·두절·전원 꺼짐 등만 · <b>납부 완료</b> = ' + (spec.a === spec.b ? '그날' : '기간 안') + ' 실제 입금(연체 해소 흐름과 같은 계산) → 기준 시점 미납 0원 완납 · 남으면 분납 · <b>납부일 확정</b> = 입금 없이 기준일 이후 약속(연체관리 표와 같은 판정) · <b>진척과 다름</b> = 완납·분납을 체크한 날 앞뒤 7일 안에 실제 입금이 없거나, 완납 체크인데 일부만 입금(임대료 미납 남음)'
       + (k === 'base' ? ' · <b>08:20 연체자</b> = 연체 해소 흐름의 기준 명단(계약중 · 임대료)' + (spec.a === spec.b ? '' : ', 기간 안 날짜별 명단을 합친 사람') : (spec.a === spec.b ? ' · 대상 = 위 계약상태별 표의 \'연체 계약\'과 같은 사람' : ' · 대상 = ' + mdShort(spec.b) + ' 기준 계약상태별 연체 계약(일 보기 표와 같은 명단)'))
-      + ' · <b>같은 계약자</b> = 계약 정보의 임(전)차인 이름·연락처가 모두 같은 다른 계약 — 이 계약에 기록이 없어도 그 계약에 기록이 있으면 대응(진척 대조는 이 계약 기록만) · <b>누락 상태</b>(하나만, 앞 순서 우선) = 강제퇴실(공실상태·퇴실구분 강제퇴실 또는 진척 강제퇴실확정) → 약속 대기(기준일 이후 입금 약속 · 같은 계약자 약속 포함) → 법조치 진행(내용증명 발송·지급명령·보정명령·기타집행 · 법조치 초기화 이전 기록 제외) → 최근 대응(일 보기 · 1~3일 전 기록) → 종료 3개월 초과 → 확인 필요'   /* [v798] */
+      + ' · <b>같은 계약자</b> = 계약 정보의 임(전)차인 이름이 같고 연락처 또는 입금내역 상호(괄호 표기 계약자명)가 같은 다른 계약 — 이 계약에 기록이 없어도 그 계약에 기록이 있으면 대응(진척 대조는 이 계약 기록만) · <b>누락 상태</b>(하나만, 앞 순서 우선) = 강제퇴실(공실상태·퇴실구분 강제퇴실 또는 진척 강제퇴실확정) → 약속 대기(기준일 이후 입금 약속 · 같은 계약자 약속 포함) → 법조치 진행(내용증명 발송·지급명령·보정명령·기타집행 · 법조치 초기화 이전 기록 제외) → 최근 대응(일 보기 · 1~3일 전 기록) → 종료 3개월 초과 → 확인 필요'   /* [v798] */
       + ' · 아래 \'담당자 대응 결과\'는 담당자가 적은 진척 기준이라 숫자가 다를 수 있습니다</div>';
     return h;
   }
@@ -37241,7 +37258,7 @@ function renderExitMgmtView(){
         + '<span class="btns"><button class="x" onclick="odt_listExcel()">⬇️ 엑셀</button><button onclick="document.getElementById(\'odtListModal\').remove()">닫기</button></span></div>'
         + '<div class="odt-md-tabs"><span class="lb">구분</span>' + tabs + '</div>'
         + '<div class="odt-md-b"><table class="odt-segtbl"><thead><tr><th>No</th><th>계약번호</th><th class="nm">임(전)차인</th><th>구분</th><th>담당자</th><th class="rc">마지막 대응(결과)</th><th>약속일</th><th class="r">' + (spec.a === spec.b ? '그날' : '기간') + ' 입금액</th><th class="r">현재 미납</th></tr></thead><tbody>' + body + '</tbody></table></div>'
-        + '<div class="odt-md-f"><span>기간 입금액 합 <b style="color:#15803D">' + won(sumAmt) + '</b></span><span>현재 미납 합 <b>' + won(sumCur) + '</b></span><span>담당자 = 기준일까지 마지막 대응 기록의 담당자 · 마지막 대응 = 기준일까지 가장 최근 대응 기록(누락이면 기간 이전 기록) · 약속일 = 연체관리 표와 같은 약속 판정 · 누락 상태 = 강제퇴실 → 약속 대기 → 법조치 진행 → 최근 대응 → 종료 3개월 초과 → 확인 필요 중 앞 순서 하나(누락 명단은 확인 필요부터) · 같은 계약자 = 이름·연락처가 같은 다른 계약(번호 표시) · 계약번호 클릭 → 계약 상세</span></div>'   /* [v798] */
+        + '<div class="odt-md-f"><span>기간 입금액 합 <b style="color:#15803D">' + won(sumAmt) + '</b></span><span>현재 미납 합 <b>' + won(sumCur) + '</b></span><span>담당자 = 기준일까지 마지막 대응 기록의 담당자 · 마지막 대응 = 기준일까지 가장 최근 대응 기록(누락이면 기간 이전 기록) · 약속일 = 연체관리 표와 같은 약속 판정 · 누락 상태 = 강제퇴실 → 약속 대기 → 법조치 진행 → 최근 대응 → 종료 3개월 초과 → 확인 필요 중 앞 순서 하나(누락 명단은 확인 필요부터) · 같은 계약자 = 이름이 같고 연락처나 상호가 같은 다른 계약(번호 표시) · 계약번호 클릭 → 계약 상세</span></div>'   /* [v798] */
         + '</div>';
       document.body.appendChild(ov);
     } catch(e){ console.warn('[v795] 대응 진척 명단', e); }
