@@ -8257,9 +8257,9 @@ function _stlxBuild(){
         if (h.state === '완료' || h.state === '제외') add(o.red, '홈버튼 ' + h.state);
         if (h.done) add(o.red, '홈버튼 정산완료일 있음(' + _stlxMd(h.done) + ')');
         if (h.exec) add(o.red, '홈버튼 정산실행일 있음(' + _stlxMd(h.exec) + ')');
-        if (h.apr === '승인') add(o.red, '홈버튼 승인됨 — ' + (h.meth === '자동정산' ? '자동정산이라 예정일에 홈버튼이 지급' : '홈버튼에서 지급할 수 있음') + (H.src === 'raw' ? '(홈버튼에서 승인 취소 → rawdata 갱신 뒤 창 다시 열기)' : '(승인 취소 → 원본 다시 받기)'));   /* [v804] */
+        if (h.apr === '승인') add(o.info, '홈버튼 승인 상태 — 홈버튼은 정산하지 않음(정산 계좌 미입금)');   /* [v805] 홈버튼 정산 중단 — 승인 취소 불필요 */
         if (h.dupe) add(o.red, (H.src === 'raw' ? 'rawdata' : '원본') + '에 같은 정산서 번호가 두 번');
-        if (h.state === '실패') add(o.yel, '홈버튼 실패 이력 — 계좌 오류 가능');
+        if (h.state === '실패') add(o.info, '홈버튼 지급 실패 이력 — 홈버튼 정산 중단(정산 계좌 미입금)');   /* [v805] 🟡 → 참고 */
         if (h.cno !== o.cno) add(o.red, '계약번호가 대시보드와 다름');
         if (!(h.amt === o.amt)) add(o.red, H.src === 'raw' ? '금액이 바뀜(화면 ' + _stlxWon(o.amt) + ' → 방금 읽은 rawdata ' + (isNaN(h.amt) ? '?' : _stlxWon(h.amt)) + ') — 새로고침 뒤 다시 열기' : '금액이 대시보드와 다름(대시보드 ' + _stlxWon(o.amt) + ' ↔ 원본 ' + (isNaN(h.amt) ? '?' : _stlxWon(h.amt)) + ')');   /* [v804] */
         if (h.dtxt !== o.dtxt && h.dtxt.replace(/\s/g, '') !== String(o.dtxt).replace(/\s/g, '')) add(o.red, '정산서(월)가 대시보드와 다름');
@@ -8460,7 +8460,7 @@ function _stlxReady(){
   if (!X.drOk) why.push(X.drState === 'loading' ? '대응내역 불러오는 중(중도퇴실 점검)' : '대응내역이 없어 중도퇴실 점검을 못 함 — 새로고침 후 다시');
   var S = _stlxSum(); if (!S.n) why.push('포함한 행이 없습니다');
   if (X.human[3] && X.humanSig !== S.sig) { X.human[3] = false; X.humanSig = ''; }
-  if (!(X.human[0] && X.human[1] && X.human[2] && X.human[3])) why.push('확인 체크(홈버튼 승인 취소·해지·보류)');   /* [v804] 확인 1개 */
+  if (!(X.human[0] && X.human[1] && X.human[2] && X.human[3])) why.push('확인 체크(계약해지·정산보류)');   /* [v805] 확인 1개 — 홈버튼 승인 취소 불필요 */
   return why;
 }
 function stlx_copyCno(){
@@ -8521,7 +8521,7 @@ function stlx_list(){
   var S = B ? { n: B.n, amt: B.amt, sub: B.sub } : _stlxSum(), hm = B ? B.human : X.human;
   var sum = [['항목', '값'], ['배치번호', B ? B.id : '(미출력 — 미리보기)'], ['출력 시각', now.toLocaleString()], ['신한 파일', B ? B.file : ''], ['포함 건수', S.n], ['합계', S.amt], ['대위변제 포함액', S.sub],
     ['대상(카드)', X.card ? X.card.n + '건 · ' + X.card.rs + ' ~ ' + X.card.re : ''], ['대조 기준(원본)', (B ? B.hbName : (X.hb && X.hb.name)) || ''], ['기준 시각·조회기간', (B ? B.hbTitle : (X.hb && X.hb.title)) || ''],
-    ['홈버튼: 이번 정산서 승인·예약 안 함(취소함)', hm[0] ? '확인' : ''], ['홈버튼: 계약해지·정산보류 없음', hm[1] ? '확인' : ''], ['슬랙: 해지·보류·계좌변경 확인', hm[2] ? '확인' : ''], ['합계 = 신한 업로드 화면', hm[3] ? '확인' : '']];
+    ['홈버튼: 정산 안 함(정산 계좌 미입금 — 승인 상태 무관)' /* [v805] */, hm[0] ? '확인' : ''], ['홈버튼: 계약해지·정산보류 없음', hm[1] ? '확인' : ''], ['슬랙: 해지·보류·계좌변경 확인', hm[2] ? '확인' : ''], ['합계 = 신한 업로드 화면', hm[3] ? '확인' : '']];
   var wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, '정산대상리스트'); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(sum), '점검 요약');
   var stamp = _stlxYmd(now).replace(/-/g, '') + '-' + ('0' + now.getHours()).slice(-2) + ('0' + now.getMinutes()).slice(-2);
   try { XLSX.writeFile(wb, '정산대상리스트_점검표_' + stamp + (B ? '_' + B.id : '_미리보기') + '.xlsx'); } catch(e){ X.msg = '⛔ 점검표를 만들지 못했습니다: ' + e.message; _stlxRender(); }
@@ -8653,7 +8653,7 @@ function _stlxRender(){   /* [v804] 심플 화면 — 대조 상태 한 줄 · �
     + '</tbody></table></div>';
   /* 확인 1개 + 받기 */
   var allChk = X.human[0] && X.human[1] && X.human[2] && X.human[3];
-  h += '<div class="stlx-go"><label><input type="checkbox" ' + (allChk ? 'checked ' : '') + 'onchange="stlx_humanAll(this.checked)"><span>홈버튼에서 이번 정산서 승인·이체예약을 취소했고, 계약해지·정산보류(홈버튼·슬랙)를 확인했습니다</span></label>'
+  h += '<div class="stlx-go"><label><input type="checkbox" ' + (allChk ? 'checked ' : '') + 'onchange="stlx_humanAll(this.checked)"><span>계약해지·정산보류(홈버튼·슬랙)를 확인했고, 홈버튼 정산 계좌에는 입금하지 않습니다</span></label>'   /* [v805] */
     + '<div class="stlx-row"><button class="stlx-btn pri big" onclick="stlx_bank()" ' + (why.length ? 'disabled' : '') + '>⬇ 신한 대량이체 파일 받기 · ' + S.n + '건 · ' + _stlxWon(S.amt) + '</button>'
     + '<span class="stlx-links"><a onclick="stlx_list()">점검표 받기</a> · <a onclick="stlx_copyCno()">계약번호 복사(슬랙 확인용)</a></span></div>'
     + '<textarea id="stlxCnoBox" style="display:none;width:100%;height:54px;margin-top:6px;font-size:11px"></textarea>'
@@ -8671,7 +8671,7 @@ function _stlxRender(){   /* [v804] 심플 화면 — 대조 상태 한 줄 · �
     + (R ? '<div class="ln" style="margin-top:6px">결과: <b>' + _stlxE(R.name) + '</b> · <span class="stlx-ok">성공 ' + R.ok + '</span> · <span class="stlx-red">실패 ' + R.ng + '</span> · <span class="stlx-warn">미확인 ' + R.un + '</span> <button class="stlx-btn pri2" onclick="stlx_payLog()">KRG 지급 기록 받기</button></div>'
       + (R.ng + R.un ? '<div class="stlx-tw" style="max-height:180px;margin-top:6px"><table class="stlx-t"><thead><tr><th>결과</th><th>계약번호</th><th>정산서</th><th class="r">금액</th><th>사유</th></tr></thead><tbody>' + R.rows.filter(function(r){ return r.res !== '성공'; }).map(function(r){ return '<tr><td class="' + (r.res === '실패' ? 'rs' : 'ys') + '">' + r.res + '</td><td>' + _stlxE(r.cno) + '</td><td>' + _stlxE(r.d) + '</td><td class="r">' + _stlxWon(r.amt) + '</td><td>' + _stlxE(r.why) + '</td></tr>'; }).join('') + '</tbody></table></div>' : '') : '')
     + '</div>'
-    + '<div class="stlx-note" style="margin-top:8px">🔒 대시보드는 파일만 만듭니다(은행 접속·이체·시트 쓰기 없음) · 계좌 앞자리 0은 계약 정보 정산계좌와 숫자가 같을 때만 복원 · 같은 정산서는 이 브라우저에서 두 번 나오지 않음(재출력은 사유 입력) · 이체는 신한 기업뱅킹에서 업로드·결재(작성자·승인자 분리 권장) · 첫 실행은 1~2건 소액 시험</div>'
+    + /* [v805] */ '<div class="stlx-note" style="margin-top:8px">🔒 대시보드는 파일만 만듭니다(은행 접속·이체·시트 쓰기 없음) · 홈버튼은 정산하지 않음(승인·실패 상태는 참고만) · 계좌 앞자리 0은 계약 정보 정산계좌와 숫자가 같을 때만 복원 · 같은 정산서는 이 브라우저에서 두 번 나오지 않음(재출력은 사유 입력) · 이체는 신한 기업뱅킹에서 업로드·결재(작성자·승인자 분리 권장) · 첫 실행은 1~2건 소액 시험</div>'
     + '</details>';
   h += '</div></div>';
   var keepY = ov.scrollTop; ov.innerHTML = h; ov.scrollTop = keepY;
