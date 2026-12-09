@@ -37633,6 +37633,7 @@ function renderExitMgmtView(){
       '.odt-rsp-row.top .lb{color:#0F172A;font-weight:900}.odt-rsp-row.dim{opacity:.55}',
       '.odt-rsp-mis{margin-top:6px;font-size:11px;color:#334155;font-weight:700}.odt-rsp-mis b.odt-click{cursor:pointer;color:#B45309;text-decoration:underline dotted;text-underline-offset:2px}',
       '.odt-rsp-note{margin-top:6px;font-size:10px;color:#94A3B8;line-height:1.6;font-weight:600}.odt-rsp-note b{color:#64748B}',
+      '.odt-rsp-sld{margin-left:auto;border:1px solid #BFDBFE;background:#fff;border-radius:6px;padding:3px 10px;font-size:11px;font-weight:800;color:#1D4ED8;cursor:pointer;font-family:inherit}.odt-rsp-sld:hover{background:#EFF6FF}',   /* [v802] */
       '.odt-segt td.rsp{color:#2563EB;font-weight:800}.odt-segt td.rsp.miss{color:#94A3B8}.odt-segt td.rsp.miss.has{color:#B91C1C}.odt-segt td.k.rsp-k{cursor:pointer}.odt-segt td.k.rsp-k:hover{text-decoration:underline dotted}',
       '@media (max-width:720px){.odt-rsp-row{grid-template-columns:minmax(0,1fr) 52px 44px}.odt-rsp-row .odt-rsp-bar{grid-column:1/-1}.odt-rsp-row .lb{white-space:normal}}'
     ].join('\n');
@@ -37661,6 +37662,7 @@ function renderExitMgmtView(){
     var btns = RSP_SEG.map(function(s){ var gg = RD.seg[s.k], on = (s.k === k);
       return '<button ' + (gg ? 'onclick="odt_rspSeg(\'' + s.k + '\')"' : 'disabled title="' + (s.k === 'base' ? '이 기간 08:20 연체추이 명단 없음' : '입금내역 로드 전') + '"') + (on ? ' class="on" style="background:' + s.col + ';border-color:' + s.col + '"' : '') + '>' + s.lb + (gg ? '<small>' + gg.n + '</small>' : '') + '</button>'; }).join('');
     var head = '<div class="odt-rsp-h">📊 대응 진척 <span class="odt-pill">대응내역 + 입금내역 · ' + esc(rspPerLb(spec)) + '</span>'
+      + (g ? '<button class="odt-rsp-sld" onclick="odt_rspSlide()" title="지금 보고 있는 구분·날짜 그대로 16:9 슬라이드 이미지(PNG) — 저장·복사">🖼 슬라이드</button>' : '')   /* [v802] */
       + '<span class="sub">연체자 중 ' + (spec.a === spec.b ? '그날' : '기간 동안') + ' 누구에게 대응했고, 연락이 닿았는지, 실제로 입금됐는지 — 담당자 진척(완납·분납 체크)이 아니라 <b>실제 입금</b> 기준 · 미납은 ' + (k === 'base' ? '임대료' : (isAll ? '관리비 포함' : '임대료만')) + ' · 단계 숫자 클릭 → 명단</span></div>';
     if (!g) return head + '<div class="odt-rsp-seg">' + btns + '</div><div class="odt-empty">' + (k === 'base' ? '08:20 연체추이 명단이 없는 날입니다.' : '입금내역(Raw DATA) 로드 후 표시됩니다.') + '</div>';
     var pct = function(n){ return g.n ? n / g.n * 100 : 0; };
@@ -37736,6 +37738,127 @@ function renderExitMgmtView(){
     var inner = ''; try { inner = rspInner(spec); } catch(e){ console.warn('[v795] 대응 진척', e); return ''; }
     return '<div class="odt-rsp" id="odtRspBox">' + inner + '</div>';
   }
+  /* [v802] 🖼 대응 진척 슬라이드 — 원그래프(시안 A) · 1920×1080 SVG → PNG */
+  var SLD_RESP = [['recv', '수신(연결)', '#0f4a96', '#fff'], ['nores', '미수신', '#2370cd', '#fff'], ['legal', '법조치만', '#519ced', '#0b1f3a'], ['other', '기타 기록만', '#84b9f3', '#0b1f3a']];
+  var SLD_MISS = [['forced', '강제퇴실', '#f47230', '#191919'], ['promise', '약속 대기', '#00b894', '#191919'], ['legal', '법조치 진행', '#f2a600', '#191919'], ['recent', '최근 대응', '#ee7fac', '#191919'],
+                  ['old', '종료 3개월 초과', '#6a4ce2', '#fff'], ['none', '⚠ 확인 필요', '#dc3c3d', '#fff']];
+  var SLD_FONT = "'Apple SD Gothic Neo','Malgun Gothic','Noto Sans KR','Noto Sans CJK KR',sans-serif";
+  function sldE(t){ return String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+  function sldPct(n, d){ if (!d) return '0%'; var p = Math.round(n / d * 1000) / 10; return (p % 1 ? p.toFixed(1) : String(p)) + '%'; }
+  function sldW(t, size){ var w = 0; t = String(t); for (var i = 0; i < t.length; i++) { var c = t.charCodeAt(i); w += c > 127 ? size * 0.98 : (c === 32 ? size * 0.3 : size * 0.58); } return w; }   /* 대략 너비(한글 ≈ 1em) */
+  function sldFit(t, size, maxW){ var w = sldW(t, size); return w > maxW ? Math.max(16, Math.floor(size * maxW / w)) : size; }
+  function sldParts(defs, g, pre){ return defs.map(function(d){ return { lb: d[1], col: d[2], ink: d[3], n: g[pre + d[0]] || 0 }; }); }
+  function sldDonut(cx, cy, r, ri, parts, total, center, sub){
+    var s = '', a0 = -Math.PI / 2, gapA = 0.012, drawn = 0;
+    parts.forEach(function(p){
+      if (!(p.n > 0) || !(total > 0)) return;
+      var a = Math.PI * 2 * p.n / total, s0 = a0 + gapA / 2, s1 = a0 + a - gapA / 2;
+      if (s1 <= s0) s1 = s0 + 0.004;
+      var big = (s1 - s0) > Math.PI ? 1 : 0, P = function(rr, ang){ return (cx + rr * Math.cos(ang)).toFixed(1) + ' ' + (cy + rr * Math.sin(ang)).toFixed(1); };
+      s += '<path d="M ' + P(r, s0) + ' A ' + r + ' ' + r + ' 0 ' + big + ' 1 ' + P(r, s1) + ' L ' + P(ri, s1) + ' A ' + ri + ' ' + ri + ' 0 ' + big + ' 0 ' + P(ri, s0) + ' Z" fill="' + p.col + '"/>';
+      var mid = (s0 + s1) / 2, rr = (r + ri) / 2;
+      if (a > 0.42) s += '<text x="' + (cx + rr * Math.cos(mid)).toFixed(1) + '" y="' + (cy + rr * Math.sin(mid) + 11).toFixed(1) + '" font-size="30" font-weight="800" fill="' + p.ink + '" text-anchor="middle">' + p.n + '</text>';
+      a0 += a; drawn++;
+    });
+    if (!drawn) s += '<circle cx="' + cx + '" cy="' + cy + '" r="' + ((r + ri) / 2) + '" fill="none" stroke="#eef0f3" stroke-width="' + (r - ri) + '"/>';
+    return s + '<text x="' + cx + '" y="' + (cy + 4) + '" font-size="64" font-weight="800" fill="#191919" text-anchor="middle">' + sldE(center) + '</text>'
+      + '<text x="' + cx + '" y="' + (cy + 48) + '" font-size="26" font-weight="700" fill="#5b6472" text-anchor="middle">' + sldE(sub) + '</text>';
+  }
+  function sldList(x, parts, total, numX){
+    var on = parts.filter(function(p){ return p.n > 0; }), yy = 712 - (on.length - 1) * 29, s = '';
+    on.forEach(function(p){
+      var fs = sldFit(p.lb, 29, numX - 44 - sldW(p.n + '명', 32) - 20);   /* 긴 이름(종료 3개월 초과 등)은 숫자와 겹치지 않게 줄임 */
+      s += '<rect x="' + x + '" y="' + (yy - 24) + '" width="28" height="28" rx="6" fill="' + p.col + '"/><text x="' + (x + 44) + '" y="' + yy + '" font-size="' + fs + '" font-weight="700" fill="#374151">' + sldE(p.lb) + '</text>'
+        + '<text x="' + (x + numX) + '" y="' + yy + '" font-size="32" font-weight="800" fill="#191919" text-anchor="end">' + p.n + '명</text><text x="' + (x + numX + 14) + '" y="' + yy + '" font-size="23" font-weight="700" fill="#8a93a3">' + sldPct(p.n, total) + '</text>';
+      yy += 58;
+    });
+    return s;
+  }
+  function rspSlideSvg(spec, RD, k){
+    var g = RD.seg[k], day = (spec.a === spec.b), dW = day ? '그날' : '기간 안', d0 = dateOf(spec.a), now = new Date();
+    var when = day ? (d0.getMonth() + 1) + '월 ' + d0.getDate() + '일 (' + WD[d0.getDay()] + ')' : (spec.lbl ? spec.lbl + ' ' : '') + mdShort(spec.a) + ' ~ ' + mdShort(spec.b);
+    var who = (k === 'base') ? '08:20 연체자 ' + g.n + '명' : RSP_LB[k] + ' 연체 ' + g.n + '명';
+    var scope = (k === 'base') ? '임대료' : (RD.scope === 'all' ? '관리비 포함' : '임대료만');
+    var tile = function(x, w, col, lb, big, sub, fill, stroke, subCol){
+      var fs = sldFit(lb, 28, w - 64);
+      return '<rect x="' + x + '" y="208" width="' + w + '" height="176" rx="18" fill="' + (fill || '#f8fafc') + '" stroke="' + (stroke || '#e5e7eb') + '" stroke-width="2"/>'
+        + (col ? '<rect x="' + x + '" y="208" width="12" height="176" rx="6" fill="' + col + '"/>' : '')
+        + '<text x="' + (x + 40) + '" y="258" font-size="' + fs + '" font-weight="700" fill="#5b6472">' + sldE(lb) + '</text>'
+        + '<text x="' + (x + 40) + '" y="350" font-size="92" font-weight="800" fill="#191919">' + sldE(big) + '</text>'
+        + '<text x="' + (x + 40 + sldW(big, 92) + 18) + '" y="350" font-size="' + (subCol ? 30 : 34) + '" font-weight="700" fill="' + (subCol || '#5b6472') + '">' + sldE(sub) + '</text>';
+    };
+    var R = sldParts(SLD_RESP, g, ''), M = sldParts(SLD_MISS, g, 'ms_');
+    var n1 = '수신 ' + g.recv + ' = 납부일 확정 ' + g.fix + ' · 납부 완료 ' + g.pdone + '(분납 ' + g.part + '·완납 ' + g.full + ') · 그 외 ' + g.etc;
+    var n2 = '전화대응 ' + g.contact + ' = 수신 ' + g.recv + ' + 미수신 ' + g.nores + (g.sib > 0 ? ' · 같은 계약자 다른 계약 기록 ' + g.sib + '명 포함' : '');
+    var foot = '대응 = ' + dW + ' 연체관리·수납관리 기록(KCB 점수·[법조치현황]·슬랙대응·위임업무 제외, 같은 계약자 다른 계약 기록 포함) · 수신 = 연결된 통화·방문 · 미대응 사유는 앞 순서 하나';
+    var sub = when + ' · ' + who + ' · 대응내역 + 입금내역(실제 입금 기준) · 미납 ' + scope;
+    var x = '<rect width="1920" height="1080" fill="#ffffff"/><rect width="1920" height="10" fill="#0f4a96"/>'
+      + '<text x="96" y="118" font-size="54" font-weight="800" fill="#191919">연체 대응 진척</text>'
+      + '<text x="96" y="168" font-size="' + sldFit(sub, 26, 1400) + '" font-weight="600" fill="#5b6472">' + sldE(sub) + '</text>'
+      + '<text x="1824" y="118" font-size="24" font-weight="700" fill="#8a93a3" text-anchor="end">KRG 개런티즈 운영팀</text>'
+      + tile(96, 560, '#2370cd', '대응 — ' + dW + ' 연체관리·수납관리 기록 있음', g.resp + '명', sldPct(g.resp, g.n))
+      + tile(684, 560, '#94a3b8', '미대응 — ' + dW + ' 대응 기록 없음', g.miss + '명', sldPct(g.miss, g.n))
+      + tile(1272, 552, '', '진척 완납·분납 체크 ' + g.chk + '명 중', g.mis + '명', '실제 입금과 다름', '#fff7ed', '#fed7aa', '#9a3412')
+      + '<text x="96" y="470" font-size="34" font-weight="800" fill="#191919">대응 ' + g.resp + '명 — 연락 결과</text>'
+      + sldDonut(300, 700, 190, 114, R, g.resp, g.resp + '명', '대응') + sldList(548, R, g.resp, 318)
+      + '<text x="96" y="938" font-size="' + sldFit(n1, 21, 840) + '" font-weight="600" fill="#5b6472">' + sldE(n1) + '</text>'
+      + '<text x="96" y="968" font-size="' + sldFit(n2, 21, 840) + '" font-weight="600" fill="#5b6472">' + sldE(n2) + '</text>'
+      + '<line x1="960" y1="440" x2="960" y2="930" stroke="#eef0f3" stroke-width="2"/>'
+      + '<text x="1008" y="470" font-size="34" font-weight="800" fill="#191919">미대응 ' + g.miss + '명 — 사유</text>'
+      + sldDonut(1212, 700, 190, 114, M, g.miss, g.miss + '명', '미대응') + sldList(1460, M, g.miss, 290)
+      + '<line x1="96" y1="984" x2="1824" y2="984" stroke="#e5e7eb" stroke-width="2"/>'
+      + '<text x="96" y="1028" font-size="' + sldFit(foot, 20, 1500) + '" font-weight="600" fill="#8a93a3">' + sldE(foot) + '</text>'
+      + '<text x="1824" y="1028" font-size="20" font-weight="700" fill="#8a93a3" text-anchor="end">' + sldE('생성 ' + (now.getMonth() + 1) + '/' + now.getDate() + ' ' + pad2(now.getHours()) + ':' + pad2(now.getMinutes())) + '</text>';
+    return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" width="1920" height="1080" font-family="' + sldE(SLD_FONT) + '">' + x + '</svg>';
+  }
+  window.odt_rspSlide = function(){
+    try {
+      var spec = window.__odtRspSpec; if (!spec) return;
+      var RD = rspData(spec.a, spec.b, spec.a !== spec.b), k = rspSegKey(RD), g = RD.seg[k]; if (!g) return;
+      var svg = rspSlideSvg(spec, RD, k), fn = '대응진척_' + spec.a + (spec.a !== spec.b ? '~' + spec.b : '') + '_' + RSP_LB[k].replace(/[\s:]/g, '') + '.png';
+      var prev = document.getElementById('odtSldModal'); if (prev && prev.__close) prev.__close(); else if (prev) prev.remove();
+      var ov = document.createElement('div'); ov.id = 'odtSldModal'; ov.className = 'odt-ov';
+      ov.innerHTML = '<div class="odt-md wide" style="max-width:min(1120px,96vw)"><div class="odt-md-h"><b>🖼 대응 진척 슬라이드</b><span class="sub">' + esc(RSP_LB[k] + ' · ' + rspPerLb(spec)) + ' · 16:9 PNG 1920×1080</span>'
+        + '<span class="btns"><button class="x" data-a="save" disabled>⬇️ PNG 저장</button><button data-a="copy" disabled>📋 이미지 복사</button><button data-a="close">닫기</button></span></div>'
+        + '<div class="odt-md-b" style="padding:12px 14px;background:#F1F5F9"><div class="sld-wrap" style="width:100%;aspect-ratio:16/9;background:#fff;border-radius:6px;overflow:hidden;box-shadow:0 1px 3px rgba(15,23,42,.15)">'
+        + svg.replace('<svg ', '<svg style="width:100%;height:100%;display:block" ') + '</div><div class="sld-msg" style="font-size:11px;color:#64748B;font-weight:700;margin-top:8px">이미지 만드는 중…</div></div></div>';
+      var blob = null, burl = '', msg = ov.querySelector('.sld-msg'), bSave = ov.querySelector('[data-a=save]'), bCopy = ov.querySelector('[data-a=copy]');
+      var close = function(){ try { if (burl) URL.revokeObjectURL(burl); } catch(_){ } ov.remove(); document.removeEventListener('keydown', onKey); };
+      var onKey = function(e){ if (e.key === 'Escape') close(); };
+      ov.__close = close;
+      ov.onclick = function(e){ if (e.target === ov) close(); };
+      ov.querySelector('[data-a=close]').onclick = close;
+      document.addEventListener('keydown', onKey);
+      document.body.appendChild(ov);
+      var fail = function(why){ msg.style.color = '#B91C1C'; msg.textContent = '이미지 변환이 안 됩니다(' + why + ') — 미리보기를 캡처해 쓰세요.'; console.warn('[v802] 슬라이드', why); };
+      bSave.onclick = function(){ if (!blob) return; var a = document.createElement('a'); a.href = burl; a.download = fn; document.body.appendChild(a); a.click(); setTimeout(function(){ a.remove(); }, 500); msg.style.color = '#15803D'; msg.textContent = '저장했습니다 — ' + fn; };
+      bCopy.onclick = function(){
+        if (!blob) return;
+        try {
+          if (!(navigator.clipboard && window.ClipboardItem)) throw new Error('이 브라우저는 이미지 복사 미지원');
+          navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]).then(function(){ msg.style.color = '#15803D'; msg.textContent = '복사했습니다 — 슬라이드·슬랙에 바로 붙여넣기(⌘V)'; },
+            function(e){ msg.style.color = '#B45309'; msg.textContent = '복사가 막혔습니다(' + ((e && e.message) || e) + ') — PNG 저장을 쓰세요.'; });
+        } catch(e){ msg.style.color = '#B45309'; msg.textContent = '복사가 안 됩니다(' + e.message + ') — PNG 저장을 쓰세요.'; }
+      };
+      var img = new Image();
+      img.onload = function(){
+        try {
+          var cv = document.createElement('canvas'); cv.width = 1920; cv.height = 1080;
+          var cx = cv.getContext('2d'); cx.fillStyle = '#ffffff'; cx.fillRect(0, 0, 1920, 1080); cx.drawImage(img, 0, 0, 1920, 1080);
+          cv.toBlob(function(b){
+            if (!b) return fail('PNG 변환 실패');
+            if (!document.body.contains(ov)) return;
+            blob = b; burl = URL.createObjectURL(b);
+            ov.querySelector('.sld-wrap').innerHTML = '<img src="' + burl + '" alt="대응 진척 슬라이드" style="width:100%;height:100%;display:block">';   /* 미리보기 = 저장 이미지 그대로 */
+            bSave.disabled = false; bCopy.disabled = false;
+            msg.textContent = '준비됐습니다 · ' + fn + ' · ' + Math.round(b.size / 1024) + 'KB';
+          }, 'image/png');
+        } catch(e){ fail(e.message || String(e)); }
+      };
+      img.onerror = function(){ fail('그림 읽기 실패'); };
+      img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+    } catch(e){ console.warn('[v802] 슬라이드', e); }
+  };
   window.odt_rspSeg = function(k){
     if (!RSP_LB[k]) return;
     window.__odtRspSeg = k; try { localStorage.setItem('odt_rsp_seg', k); } catch(_){ }
