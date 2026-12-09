@@ -6243,6 +6243,8 @@ function _lcPlan(cases){
   var V = (typeof vacancyRawData !== 'undefined' && Array.isArray(vacancyRawData)) ? vacancyRawData : [];
   var D = (typeof daeungRawData !== 'undefined' && Array.isArray(daeungRawData)) ? daeungRawData : [];
   var vmap = {}, recBy = {}, items = [], byC = {}, DAY = 86400000;
+  var nCase = {}, seenC = {};   /* [v794] 계약별 사건 수(이 파일) */
+  cases.forEach(function(c){ if (!c.cno || seenC[c.cno + '|' + c.cn]) return; seenC[c.cno + '|' + c.cn] = 1; nCase[c.cno] = (nCase[c.cno] || 0) + 1; });
   V.forEach(function(v){ var k = _lcS(v && v.no); if (k && !vmap[k]) vmap[k] = v; });
   D.forEach(function(r){
     if (!r) return; var no = _lcS(r.no).replace(/\D/g, ''); if (!no) return;
@@ -6288,7 +6290,10 @@ function _lcPlan(cases){
       if (best[p[3]].cns.length > 1) { it.contested = true; return; }   /* 다른 사건 단계와 똑같이 맞는 기록 — 쓰지 않음 */
       it.act = 'edit'; it.rec = recs[p[3]]; used[p[3]] = 1;
     });
-    its.forEach(function(it){ if (!it.act) { if (it.contested) { it.act = 'chk'; it.why = '같은 날 다른 사건 단계와 겹치는 기록 — 직접 확인'; } else it.act = 'new'; } });
+    its.forEach(function(it){ if (!it.act) { if (it.contested) { it.act = 'chk'; it.why = '같은 날 다른 사건 단계와 겹치는 기록 — 직접 확인'; }
+      else if (_lcNs(it.st.cat) === '소송취하' && ((nCase[cno] || 0) > 1 || recs.some(function(x){ return x.day > it.st.day && /내용증명|지급명령|보정명령|기타집행|기타조치|법적조치/.test(x.sub); }))) {
+        it.act = 'chk'; it.why = '소송취하 — 이 계약에 다른 사건·이후 법조치가 있어 등록하면 법조치 표시가 함께 초기화됨 · 직접 확인'; }   /* [v794] */
+      else it.act = 'new'; } });
   });
   items.forEach(function(it){
     var pre = '사건번호 ' + it.c.cn + (it.c.court ? ', ' + it.c.court : '');
@@ -10389,6 +10394,7 @@ function dpay_resultFor(dayOffset, who, person){
     var LAST = {}, LAW = {}, PAY9 = {};   /* [v617] 수납관리 기록 계약 */
     R.forEach(function(r){
       var ad = _parseAnyDateCell(r.date); if (!ad || dpay_ymd(ad) !== key) return;
+      if (String(r.content || '').indexOf('[법조치현황]') >= 0) return;   /* [v794] 사건번호 등록 기록은 담당자 대응 결과에서 뺌 */
       var jt = String(r.jobType||'').trim();
       if (jt !== '수납관리' && jt !== '연체관리') return;
       var cno = _normCno(r.no != null ? r.no : r.cno); if (!cno) return;
@@ -10625,6 +10631,7 @@ function dpay_personRows(off, person){
       var ad = _parseAnyDateCell(r.date); if (!ad || dpay_ymd(ad) !== key) return;
       var jt = String(r.jobType||'').trim();
       if (jt !== '수납관리' && jt !== '연체관리') return;
+      if (String(r.content || '').indexOf('[법조치현황]') >= 0) return;   /* [v794] */
       if (person && String(r.person||'').trim().indexOf(person) < 0) return;
       rows.push({ cno:_normCno(r.no != null ? r.no : r.cno), date:ad, sub:r.jobSub, content:r.content, prog:r.progress, payDate:_parseAnyDateCell(r.payDate), task:jt });
     });
@@ -10653,7 +10660,7 @@ function dpay_dayPersons(off){
   try {
     var d0 = new Date(); d0.setHours(0,0,0,0); if (off) d0 = new Date(d0.getTime() + off * 86400000);
     var key = dpay_ymd(d0);
-    R.forEach(function(r){ var ad = _parseAnyDateCell(r.date); if (!ad || dpay_ymd(ad) !== key) return; var jt = String(r.jobType||'').trim(); if (jt !== '수납관리' && jt !== '연체관리') return; var p9 = String(r.person||'').trim(); if (p9) out[p9] = 1; });
+    R.forEach(function(r){ var ad = _parseAnyDateCell(r.date); if (!ad || dpay_ymd(ad) !== key) return; var jt = String(r.jobType||'').trim(); if (jt !== '수납관리' && jt !== '연체관리') return; if (String(r.content || '').indexOf('[법조치현황]') >= 0) return; var p9 = String(r.person||'').trim(); if (p9) out[p9] = 1; });   /* [v794] */
   } catch(e){ console.warn('[v704] dayPersons', e); }
   return Object.keys(out);
 }
@@ -11316,6 +11323,7 @@ function parseDailyForPayDate(resp, delinqRows) {
     // [v365] 2차 카테고리 필터 — 법적/내용증명/지급명령 행은 별도 컬럼에서 표시되므로 여기서는 제외
     const jobSub = (jobSubIdx_ >= 0 && c[jobSubIdx_]) ? String(c[jobSubIdx_].f ?? c[jobSubIdx_].v ?? '').trim() : '';
     if (jobSub && EXCLUDED_SUB.has(jobSub)) return;
+    if (contentIdx_ >= 0 && c[contentIdx_] && String(c[contentIdx_].v ?? c[contentIdx_].f ?? '').indexOf('[법조치현황]') >= 0) return;   /* [v794] 사건번호 등록 기록은 최근 대응·입금예정일로 보지 않음 */
 
     // [v278] 대응일 파싱 — 통합 파서 사용 (모든 형식 지원)
     const aCell = dateIdx_ >= 0 ? c[dateIdx_] : null;
@@ -11433,6 +11441,7 @@ function parseDailyForPt(resp) {
       if (m) aDate = new Date(+m[1], +m[2], +m[3]);
     }
     const dContent = (_contentIdx >= 0 && c[_contentIdx]) ? String(c[_contentIdx].v ?? c[_contentIdx].f ?? '') : '';  // [v24] _contentIdx 사용 (v22 누락 수정)
+    if (dContent.indexOf('[법조치현황]') >= 0) return;   /* [v794] */
     if (aDate && (!map[cno] || aDate > map[cno].latestDate)) {
       const mm = String(aDate.getMonth()+1).padStart(2,'0');
       const dd = String(aDate.getDate()).padStart(2,'0');
@@ -12152,7 +12161,7 @@ function _dlqGradeCalc(r, C){   /* [v769] 판정 본체 — C = 판정 컨텍스
   var d = alt ? alt.days : (Number(r.days) || 0);
   var v = C.vac[cno], recs = C.byNo[cno] || [];
   var win = Math.min(Math.max(d, 7), 30), from = C.T - win * 86400000;
-  var recent = recs.filter(function(x){ var t = pd(x.date); return t && t.getTime() >= from; });
+  var recent = recs.filter(function(x){ var t = pd(x.date); return t && t.getTime() >= from && String(x.content || '').indexOf('[법조치현황]') < 0; });   /* [v794] 사건번호 등록 기록은 연락 기록이 아님 */
   /* ① 심사결과 — 거절일수록 감점 */
   var rx = null; try { rx = v ? _dlqRevXInfo(v.reviewResult) : null; } catch(_){}
   var p1 = 0, v1 = v ? '승인' : '계약 정보 없음';
@@ -12240,7 +12249,7 @@ function _dlqGradeCalc(r, C){   /* [v769] 판정 본체 — C = 판정 컨텍스
     var cfE = window._dlqDrCfg || {}, isCom = /상업|상가/.test(String((v && (v.useType || v.housingType)) || ''));
     var evDay = isCom ? (cfE.evictCom || 62) : (cfE.evictRes || 32), rentF = false;
     if (!evc && !mdo && !alt && d >= evDay) {
-      var lr = recs.filter(function(x){ return /연체|수납/.test(String(x.jobType || '')); }).sort(function(a, b){ var dd = (typeof cG_dateNum === 'function') ? (cG_dateNum(b.date) - cG_dateNum(a.date)) : 0; return dd || ((b._idx || 0) - (a._idx || 0)); })[0] || null;   /* = _drLastRec (이 계약 기록만) */
+      var lr = recs.filter(function(x){ return /연체|수납/.test(String(x.jobType || '')) && String(x.content || '').indexOf('[법조치현황]') < 0; })   /* [v794] */.sort(function(a, b){ var dd = (typeof cG_dateNum === 'function') ? (cG_dateNum(b.date) - cG_dateNum(a.date)) : 0; return dd || ((b._idx || 0) - (a._idx || 0)); })[0] || null;   /* = _drLastRec (이 계약 기록만) */
       var bun = String(r.연체구분 || '') === '분납중' || !!(lr && String(lr.progress || '').trim() === '분납');
       var brk = false; try { brk = (typeof _drPromise === 'function') && _drPromise(r).state === 'broken'; } catch(_){}
       rentF = !(bun && !brk);
@@ -12296,6 +12305,7 @@ function _dlqFixRow(r, CF){
   recs.forEach(function(x){
     var jt = String(x.jobType || '').trim(); if (jt !== '수납관리' && jt !== '연체관리') return;
     var sub = String(x.jobSub || '').trim(); if (sub && DLQ_PAYDT_EXSUB[sub]) return;
+    if (String(x.content || '').indexOf('[법조치현황]') >= 0) return;   /* [v794] */
     var d = pdt(x.date), tt = d ? d.getTime() : -1;
     if (!best || tt > bt || (tt === bt && (x._idx || 0) > (best._idx || 0))) { best = x; bt = tt; }
   });
@@ -12755,6 +12765,7 @@ function _dlqRespOf(cno){
     if (!d || _normCno(d.no) !== k) return;
     var jt = String(d.jobType || '').trim(); if (jt !== '수납관리' && jt !== '연체관리') return;
     if (EX[String(d.jobSub || '').replace(/\s/g, '')]) return;
+    if (String(d.content || '').indexOf('[법조치현황]') >= 0) return;   /* [v794] */
     var t = pd(d.date), tt = t ? t.getTime() : 0, ii = (d._idx != null) ? d._idx : i;
     if (tt > bt || (tt === bt && ii >= bi)) { best = d; bt = tt; bi = ii; }
   });
@@ -13792,14 +13803,14 @@ function _drMissedCount(r){
   return n;
 }
 function _drLastRec(r){
-  var rs = _drRecs(r.cno).filter(_drIsDlqRec);
+  var rs = _drRecs(r.cno).filter(function(d){ return _drIsDlqRec(d) && String(d.content || '').indexOf('[법조치현황]') < 0; });   /* [v794] */
   rs.sort(function(a,b){ var dd = (typeof cG_dateNum==='function') ? (cG_dateNum(b.date)-cG_dateNum(a.date)) : 0; if (dd) return dd; return (b._idx||0)-(a._idx||0); });
   return rs[0] || null;
 }
 // 이번 연체 사이클 기록 중 대응 상세내용이 패턴과 맞는 것이 있는지 (KCB 조회 · 연장 의사 확인 등)
 function _drSince(r, re){
   var start = _drCycleStart(r);
-  return _drRecs(r.cno).some(function(d){ var dt = _drParseDt(d.date); if (!dt || dt < start) return false; return re.test(String(d.content||'')); });
+  return _drRecs(r.cno).some(function(d){ var dt = _drParseDt(d.date); if (!dt || dt < start) return false; if (String(d.content||'').indexOf('[법조치현황]') >= 0) return false; return re.test(String(d.content||'')); });   /* [v794] */
 }
 // 법무 상태 — Daily Report 업무하위(내용증명 발송·지급명령·보정명령·도달·확정·기타집행) + 대응내용 키워드(해지 통지·가처분/명도). 소송취하 이후 기록만
 function _drLegal(cno){
@@ -36635,6 +36646,7 @@ function renderExitMgmtView(){
       var r = R[i]; var jt = String(r.jobType || '').trim();
       if (jt !== '수납관리' && jt !== '연체관리') continue;
       if (PM_EXCL[String(r.jobSub || '').trim()]) continue;
+      if (String(r.content || '').indexOf('[법조치현황]') >= 0) continue;   /* [v794] */
       var k = _normCno(r.no != null ? r.no : r.cno); if (!k) continue;
       var ad = pdate(r.date); var at = ad ? ad.getTime() : 0; var ix = (typeof r._idx === 'number') ? r._idx : i;
       var prev = M[k];
@@ -36653,6 +36665,7 @@ function renderExitMgmtView(){
     var M = {};
     for (var i = 0; i < R.length; i++) {
       var r = R[i]; var k = _normCno(r.no != null ? r.no : r.cno); if (!k) continue;
+      if (String(r.content || '').indexOf('[법조치현황]') >= 0) continue;   /* [v794] */
       var ad = pdate(r.date); var at = ad ? ad.getTime() : 0; var ix = (typeof r._idx === 'number') ? r._idx : i;
       var prev = M[k];
       if (prev && (prev.at > at || (prev.at === at && prev.ix > ix))) continue;
