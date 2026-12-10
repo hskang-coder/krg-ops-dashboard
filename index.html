@@ -4420,10 +4420,16 @@ function _crmBadgeLoad(){
   if (window._crmBadgeP && window._crmBadgePDay === today) return window._crmBadgeP;
   window._crmBadgePDay = today;
   window._crmBadgeP = new Promise(function(resolve){
-    var done = false, fin = function(m){ if (done) return; done = true; window._crmBadgeMap = m; window._crmBadgeDay = today; resolve(m); };
+    /* [v807.1] 5초가 지나면 화면은 기다리지 않고 진행(resolve) — 데이터가 늦게 오면 그때 저장하고 열려 있는 표에 배지만 덧붙임 */
+    var resolved = false, timedOut = false;
+    var fin = function(m){
+      if (m || !timedOut) { window._crmBadgeMap = m; window._crmBadgeDay = today; }
+      if (!resolved) { resolved = true; resolve(m); }
+      else if (m) { _crmBadgePatchDom(); }
+    };
     try {
       if (CRM_BADGE_ON !== true || today > CRM_BADGE_END) { fin(null); return; }
-      var to = setTimeout(function(){ console.warn('[v807] CMS 배지 5초 초과 — 배지 없이 표시'); fin(null); }, 5000);
+      var to = setTimeout(function(){ console.warn('[v807] CMS 배지 5초 초과 — 표 먼저 표시 · 도착하면 배지 덧붙임'); timedOut = true; if (!resolved) { resolved = true; resolve(null); } }, 5000);
       fetchSheetByName(CRM_BADGE_TAB).then(function(g){
         clearTimeout(to);
         try {
@@ -4444,6 +4450,24 @@ function _crmBadgeLoad(){
   });
   return window._crmBadgeP;
 }
+/* [v807.1] 늦게 도착한 배지를 이미 그려진 연체관리 표에 덧붙임 — 다시 그리지 않음(필터·스크롤 유지) · 이미 붙은 행은 건너뜀 */
+function _crmBadgePatchDom(){
+  try {
+    var v = document.getElementById('delinquencyView'); if (!v) return;
+    var n = 0;
+    v.querySelectorAll('tr').forEach(function(tr){
+      var c = tr.querySelector('.dlq-tbl-cno'), nm = tr.querySelector('.dlq-tbl-nm');
+      if (!c || !nm || nm.querySelector('.crm-badge')) return;
+      var tag = _crmBadgeTag(String(c.textContent || '').trim()); if (!tag) return;
+      var d = document.createElement('div'); d.style.cssText = 'line-height:1.2;margin-top:2px';
+      d.innerHTML = tag.replace('class="crm-badge"', 'style="margin-left:0" class="crm-badge"');
+      nm.appendChild(d); n++;
+    });
+    if (n) console.log('[v807.1] 늦게 도착한 CMS 배지 ' + n + '개 덧붙임');
+  } catch(_){}
+}
+/* [v807.1] 페이지를 열 때 미리 불러오기 시작 — 연체관리 탭을 누를 때는 대부분 준비 완료 */
+setTimeout(function(){ try { _crmBadgeLoad(); } catch(_){} }, 0);
 function _crmBadgeTag(cno){
   try {
     if (CRM_BADGE_ON !== true || !window._crmBadgeMap || window._crmBadgeDay !== _crmBadgeToday()) return '';
