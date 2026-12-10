@@ -8270,7 +8270,7 @@ var STLX = null;
 function _stlxE(s){ return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
 function _stlxB(s){ s = String(s == null ? '' : s); var n = 0; for (var i = 0; i < s.length; i++) n += s.charCodeAt(i) > 127 ? 2 : 1; return n; }   /* 바이트(한글 2·영숫자 1) */
 function _stlxCut(s, max){ s = String(s == null ? '' : s); var o = '', n = 0; for (var i = 0; i < s.length; i++) { var b = s.charCodeAt(i) > 127 ? 2 : 1; if (n + b > max) break; o += s.charAt(i); n += b; } return o; }
-function _stlxClean(s){ return String(s == null ? '' : s).replace(/㈜/g, '(주)').replace(/[^\x20-\x7E가-힣ㄱ-ㆎ]/g, '').replace(/\s+/g, ' ').trim(); }
+function _stlxClean(s){ return String(s == null ? '' : s).replace(/[\uFF01-\uFF5E]/g, function(c){ return String.fromCharCode(c.charCodeAt(0) - 0xFEE0); }).replace(/\u3000/g, ' ') /* [v810] 전각 → 반각(전각 영문 예금주가 지워져 '예금주 빈칸'이 되던 문제) */.replace(/㈜/g, '(주)').replace(/[^\x20-\x7E가-힣ㄱ-ㆎ]/g, '').replace(/\s+/g, ' ').trim(); }
 function _stlxWon(n){ return '₩' + Math.round(n || 0).toLocaleString(); }
 function _stlxMd(y){ var m = String(y || '').match(/(\d{4})\D+(\d{1,2})\D+(\d{1,2})/); return m ? (+m[2]) + '/' + (+m[3]) : String(y || ''); }
 function _stlxYmd(d){ return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
@@ -8512,7 +8512,7 @@ function _stlxBuild(){
           else if (h.acctHow === 'text') add(o.info, '계약 정보에 정산계좌 없음 — 신한 수취인 조회로 예금주 확인');
           if (h.acctD && (h.acctD.length < 8 || h.acctD.length > 16)) add(o.red, '계좌 자릿수 이상(' + h.acctD.length + '자리)');
           if (h.ll && h.ll.bank && h.bank && _stlxBankN(h.ll.bank) !== _stlxBankN(h.bank)) add(o.red, '은행이 계약 정보 정산계좌와 다름');
-          if (h.ll && h.ll.holder && h.holder && h.ll.holder.replace(/\s/g, '') !== h.holder.replace(/\s/g, '')) add(o.info, '예금주가 계약 정보와 다름 — 신한 수취인 조회로 확인');
+          if (h.ll && h.ll.holder && h.holder && _stlxClean(h.ll.holder).replace(/\s/g, '').toUpperCase() !== _stlxClean(h.holder).replace(/\s/g, '').toUpperCase()) add(o.info, '예금주가 계약 정보와 다름 — 신한 수취인 조회로 확인');   /* [v810] 전각·대소문자 정리 뒤 비교 */
         } else {
           if (h.acctNum) add(o.red, '홈버튼 파일 계좌 칸이 숫자 — 앞자리 0이 빠졌을 수 있음(파일을 열어 저장하지 말고 그대로)');
           if (!h.acctRaw) add(o.red, '계좌 빈칸');
