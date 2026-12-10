@@ -1229,6 +1229,9 @@ body { font-family: 'Apple SD Gothic Neo','Noto Sans KR',sans-serif; background:
 .dlq-revx { display:inline-block; margin-left:3px; padding:0 3px; border-radius:3px; font-size:9px; font-weight:800; line-height:1.5; vertical-align:1px; letter-spacing:-.3px; cursor:help; }
 .dlq-revx-deny { background:#FEF2F2; color:#B91C1C; border:1px solid #FCA5A5; }
 .dlq-revx-ok   { background:#ECFDF5; color:#047857; border:1px solid #6EE7B7; }   /* [v669] 승인 */
+/* [v807] CMS 배지 — 연체팀 담당 계약 '{주차}W&CMS' (한시 운영 · CRM_BADGE_ON) */
+.crm-badge { display:inline-block; flex:none; margin-left:3px; padding:0 4px; border-radius:8px; font-size:9px; font-weight:800; line-height:1.5; vertical-align:1px; letter-spacing:-.3px; background:#EEF2FF; color:#4338CA; border:1px solid #A5B4FC; cursor:pointer; white-space:nowrap; }
+.crm-badge-tip { position:fixed; z-index:99999; background:#1F2937; color:#fff; font-size:11px; line-height:1.4; padding:4px 8px; border-radius:6px; pointer-events:none; white-space:nowrap; box-shadow:0 2px 8px rgba(0,0,0,.25); }
 .dlq-revx-skip { background:#FEFCE8; color:#854D0E; border:1px solid #FDE047; }   /* [v669] 무심사 · [v670] 노란색 */
 .dlq-revx-co   { background:#EFF6FF; color:#1D4ED8; border:1px solid #93C5FD; }   /* [v670] 승인+거절 계열(공동계약 일부 거절) — 파란색 */
 .dlq-revx-etc  { background:#F3F4F6; color:#4B5563; border:1px solid #D1D5DB; }   /* [v669] 기타 */
@@ -4402,6 +4405,69 @@ function _dlqRevXLegend(rows){
     return '<span class="dlq-revx-legend" title="계약관리 R열 계약심사 — 빨강: 거절(일시납·분할 조건부) · 파랑: 승인+거절 계열(실거주대체·3인 공동계약 일부 거절) · 초록: 승인(금액초과·임대료보강) · 노랑: 무심사 승인(실거주추가) · 칩에 마우스를 올리면 원문">심사 ' + c('dlq-revx-deny','거절') + c('dlq-revx-co','승인+거절') + c('dlq-revx-ok','승인') + c('dlq-revx-skip','무심사') + '</span>';
   }catch(_){ return ''; }
 }
+/* [v807] CMS 배지 (한시 운영 · 2026-12-10 ~ CRM_BADGE_END) ─────────────────────────
+   연체팀 담당 계약의 이름 옆에 '{주차}W&CMS' 배지. 데이터 = OD 'CMS배지(Raw DATA)' 탭
+   (맥 자동화 krg-db-sync/crm_badge.py가 매일 08:20 연체 기준값 확정 뒤 통째로 다시 씀 → 어제 배지 소멸 · 오늘 배지 생성)
+   · 탭의 기준일이 오늘(KST)인 행만 표시 — 자동화가 멈춰도 지난 배지를 오늘처럼 보이지 않음
+   · 불러오기 실패·5초 초과·탭 없음 → 배지만 빠지고 나머지 화면은 그대로
+   · 끄기: CRM_BADGE_ON = false  /  종료일(CRM_BADGE_END)이 지나면 자동으로 표시 안 함 */
+var CRM_BADGE_ON = true;
+var CRM_BADGE_END = '2027-01-10';
+var CRM_BADGE_TAB = 'CMS배지(Raw DATA)';
+function _crmBadgeToday(){ var d = new Date(Date.now() + 9 * 3600 * 1000); return d.toISOString().slice(0, 10); }   /* KST 오늘 */
+function _crmBadgeLoad(){
+  var today = _crmBadgeToday();
+  if (window._crmBadgeP && window._crmBadgePDay === today) return window._crmBadgeP;
+  window._crmBadgePDay = today;
+  window._crmBadgeP = new Promise(function(resolve){
+    var done = false, fin = function(m){ if (done) return; done = true; window._crmBadgeMap = m; window._crmBadgeDay = today; resolve(m); };
+    try {
+      if (CRM_BADGE_ON !== true || today > CRM_BADGE_END) { fin(null); return; }
+      var to = setTimeout(function(){ console.warn('[v807] CMS 배지 5초 초과 — 배지 없이 표시'); fin(null); }, 5000);
+      fetchSheetByName(CRM_BADGE_TAB).then(function(g){
+        clearTimeout(to);
+        try {
+          if (!g || !g.table) { fin(null); return; }
+          var map = {}, n = 0;
+          gvizToObjects(g).forEach(function(o){
+            var k = String(o['계약번호'] == null ? '' : o['계약번호']).trim().replace(/\.0$/, '');
+            var b = String(o['배지'] == null ? '' : o['배지']).trim();
+            var day = String(o['기준일'] == null ? '' : o['기준일']).trim();
+            if (!k || !/^[1-5]W&CMS$/.test(b) || day !== today) return;
+            map[k] = { b: b, w: String(o['대응주차'] || ''), src: String(o['근거'] || ''), day: day, at: String(o['생성시각'] || '') }; n++;
+          });
+          console.log('[v807] CMS 배지 ' + n + '건 (기준일 ' + today + ')');
+          fin(n ? map : null);
+        } catch(e){ console.warn('[v807] CMS 배지 해석 실패 — 배지 없이 표시', e); fin(null); }
+      }).catch(function(e){ clearTimeout(to); console.warn('[v807] CMS 배지 불러오기 실패 — 배지 없이 표시', e); fin(null); });
+    } catch(e){ fin(null); }
+  });
+  return window._crmBadgeP;
+}
+function _crmBadgeTag(cno){
+  try {
+    if (CRM_BADGE_ON !== true || !window._crmBadgeMap || window._crmBadgeDay !== _crmBadgeToday()) return '';
+    var x = window._crmBadgeMap[String(cno == null ? '' : cno).trim().replace(/\.0$/, '')];
+    if (!x) return '';
+    var esc = function(s){ return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); };
+    var tip = x.w + ' · 연체팀 담당 · 기준일 ' + x.day + (x.src ? ' (' + x.src + ')' : '');
+    return '<span class="crm-badge" title="' + esc(tip) + '" data-tip="' + esc(tip) + '" onclick="return _crmBadgeTip(event, this)">' + esc(x.b) + '</span>';
+  } catch(_){ return ''; }
+}
+function _crmBadgeTip(ev, el){
+  try {
+    if (ev) { ev.stopPropagation(); ev.preventDefault(); }
+    var old = document.querySelector('.crm-badge-tip'); if (old) old.remove();
+    var d = document.createElement('div'); d.className = 'crm-badge-tip';
+    d.textContent = el.getAttribute('data-tip') || '';
+    var r = el.getBoundingClientRect();
+    d.style.left = Math.max(4, Math.min(window.innerWidth - 240, r.left)) + 'px';
+    d.style.top = (r.bottom + 4) + 'px';
+    document.body.appendChild(d);
+    setTimeout(function(){ try { d.remove(); } catch(_){} }, 2500);
+  } catch(_){}
+  return false;
+}
 /* [v668] 이름 셀 — 거절 칩이 있으면 이름만 말줄임(…)하고 칩은 항상 보이도록 flex 래핑 */
 function _dlqNmCell(nm, cno, tel){
   var name = String(nm == null || nm === '' ? '-' : nm);
@@ -4409,6 +4475,8 @@ function _dlqNmCell(nm, cno, tel){
   /* [v726] 이름 아래 연락처 — 010-0000-0000 형식 · 탭하면 전화 (v631 열 정리로 빠졌던 연락처 복원) */
   var t = (typeof dlqFmtPhone === 'function') ? dlqFmtPhone(tel || '') : String(tel || '').trim();
   var telHtml = t ? '<div class="dlq-tbl-tel" style="line-height:1.15;margin-top:1px"><a href="tel:' + t.replace(/-/g, '') + '" title="전화 걸기" style="color:#6b7280;text-decoration:none">' + t + '</a></div>' : '';
+  var crm = _crmBadgeTag(cno);   /* [v807] CMS 배지 — 이름·연락처 아래 줄 (이름 칸 폭을 건드리지 않음) */
+  if (crm) telHtml += '<div style="line-height:1.2;margin-top:2px">' + crm.replace('class="crm-badge"', 'style="margin-left:0" class="crm-badge"') + '</div>';
   if (!tag) return name + telHtml;
   return '<span style="display:flex;align-items:center;gap:3px;max-width:108px"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0">' + name + '</span>' + tag.replace('class="dlq-revx', 'style="flex:none;margin-left:0" class="dlq-revx') + '</span>' + telHtml;
 }
@@ -12033,6 +12101,8 @@ async function renderDelinquency() {
   if (!wrap) return;
   const inner = wrap.querySelector('.dlq-inner');
   if (!inner) return;
+
+  try { await _crmBadgeLoad(); } catch(_crm) {}   /* [v807] CMS 배지 — 최대 5초 · 실패해도 배지만 빠짐 */
 
   // [v370] 연체관리 탭 진입 시 daeungRawData 자동 로드 (비어있을 때만)
   //        v366/v367 점수+법적진행 컬럼이 daeungRawData를 사용하므로 필수
