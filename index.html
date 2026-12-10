@@ -6002,7 +6002,7 @@ function downloadDlqExcel() {
     '점수':K.ms, '점수(공동계약자)':K.cs,   /* [v758] 사람별 가장 최근 점수 */
     'KCB ID':K.mi, 'KCB ID(공동계약자)':K.ci,   /* [v757] 'KCB 579 KCBID 169072032608' → 169072032608 (글자로 저장) · [v758] 공동계약자 */
     '법적진행':_legalStr(r.cno),
-    '연체현황':_dlqStatusTxt(r)   /* [v781] 최근 대응 내용 → 연체현황: [매월 납부패턴] · [현재 상황] · [납부 예정일] */
+    '지시사항&최근대응내용':_dlqInsXlsTxt(r)   /* [v807.4] 구 '연체현황'(v781) → 화면 '지시사항 · 최근 대응' 열과 같은 내용: [오늘 지시] · [추가 지시] · [미완료 회의 지시] · [최근 대응] */
   }); });
   const ws = XLSX.utils.json_to_sheet(data);
   ws['!cols'] = [{wch:10},{wch:8},{wch:12},{wch:9},{wch:8},{wch:16},{wch:8},{wch:8},{wch:12},{wch:12},{wch:12},{wch:13},{wch:13},{wch:12},{wch:22},{wch:17},{wch:12},{wch:12},{wch:11},{wch:26},{wch:11},{wch:6},{wch:15},{wch:14},{wch:18},{wch:14},{wch:110}];   /* [v783] 생년월일·성별 · 연락처(공동계약자) · [v784] 생년월일 2열 삭제 → 27열 */   /* [v758] 25열 */   /* [v781] 마지막 열 연체현황 — 폭 확대 */   /* [v648] 종료/퇴실일 열 추가 · [v649] 3개월 구분 표기만큼 폭 확대 · [v757] 생년월일·KCB ID (21열) */
@@ -9343,6 +9343,7 @@ function renderContractRecord(c, payments, responses = []) {
           ${crRespGradeBadge(c['계약번호'])}   ${''/* [v747] 구 등급(S~F, 계약관리 등급 열) → 대응등급(A~F) 배지 */}
           ${_statusBadge(c['계약상태'])}
           ${String(c['잔여기간']||'').trim()?`<span class="crx-chip">잔여 ${fmt(c['잔여기간'])}</span>`:''}
+          ${(function(){ try { var t = _crmBadgeTag(c['계약번호']); return t ? t.replace('class="crm-badge"', 'style="font-size:12px;padding:2px 9px;border-radius:10px;margin-left:0;vertical-align:0" class="crm-badge"') : ''; } catch(_){ return ''; } })()}   ${''/* [v807.4] CMS 배지 (주차&CMS) — 연체관리와 같은 데이터 · 오늘 기준일만 */}
         </div>
         <div style="font-size:12px;color:#64748B;margin-top:4px;font-weight:600">${(function(){ /* [v657] 부제 임차인명 — 계약관리 시트 공란이면 공실현황(tenant1Name→tenantName) 폴백 (본문 이름줄과 동일 규칙) */ let n=String(fmt(c['임차인명'])||'').trim(); if(!n||n==='—'||n==='-') n=String(__vacRow.tenant1Name||__vacRow.tenantName||'—').trim()||'—'; return n; })()} · ${fmt(c['건물명'])} ${fmt(c['호수'])}</div>
       </div>
@@ -13427,6 +13428,34 @@ function _dlqStatusTxt(r){
   else if (!ds || ds === '-' || ds === '긴급대응필요' || r.payStatus === 'urgent') due = '미정';
   else due = ds + (r.payStatus === 'past' ? ' (지남)' : (r.payStatus === 'today' ? ' (오늘)' : ''));
   return '[매월 납부패턴] ' + _dlqPayPattern(r.cno) + ' / [현재 상황] ' + nowTxt + ' / [납부 예정일] ' + due;
+}
+/* [v807.4] 엑셀 '지시사항&최근대응내용' 한 칸 — 화면 '지시사항 · 최근 대응' 열과 같은 데이터(_dlqInsAll · 08:20 등록분 포함)를 글로
+   [오늘 지시] 기준/회의 · 담당 · 기한 — 지시 / [추가 지시] … / [미완료 회의 지시] … / [최근 대응] MM.DD 담당 · 내용
+   지시 계산이 꺼졌거나 오류면 [오늘 지시] 없음으로 두고 최근 대응만 (엑셀 저장은 항상 진행) */
+function _dlqInsXlsTxt(r){
+  r = r || {};
+  var one = function(x){ return String(x == null ? '' : x).replace(/[\r\n\t]+/g, ' ').replace(/\s{2,}/g, ' ').trim(); };
+  var parts = [];
+  try {
+    var x = null;
+    if (typeof _dlqInsOn === 'function' && _dlqInsOn()) { var M = _dlqInsAll(); x = M && M.map[String(r.cno).trim()]; }
+    if (x) {
+      var src = x.src === '기준' ? ('기준 ' + one(x.rid) + ((typeof DLQ_INS_SHORT !== 'undefined' && DLQ_INS_SHORT[x.rid]) ? ' ' + one(DLQ_INS_SHORT[x.rid]) : ''))
+              : (x.src === '개별' ? (one(x.mt) + ' 회의 #' + one(x.no)) : one(x.src));
+      var meta = [src, x.owner ? '담당 ' + one(x.owner) : '', x.due ? (/^\d/.test(x.due) ? '기한 ' + one(x.due) : one(x.due)) : ''].filter(Boolean).join(' · ');
+      parts.push('[오늘 지시] ' + [meta, one(x.today)].filter(Boolean).join(' — '));
+      if ((x.extra || []).length) parts.push('[추가 지시] ' + x.extra.map(one).filter(Boolean).join(' ‖ '));
+      if ((x.todos || []).length) parts.push('[미완료 회의 지시] ' + x.todos.map(function(t){ return '#' + one(t.no) + '(' + one(t.mt) + (t.st ? ' · ' + one(t.st) : '') + ') ' + one(t.task); }).join(' ‖ '));
+      if (x.note) parts.push('[비고] ' + one(x.note));
+    }
+  } catch(_){}
+  if (!parts.length) parts.push('[오늘 지시] 없음');
+  var ad = one(r.actionDateStr), am = ad.match(/^\d{4}\.(\d{2})\.(\d{2})$/);
+  var cont = one(r.content); if (cont === '-') cont = '';
+  var who = one(r.contentPerson);
+  var head = [am ? (am[1] + '.' + am[2]) : (ad && ad !== '-' ? ad : ''), who].filter(Boolean).join(' ');
+  parts.push('[최근 대응] ' + ([head, cont].filter(Boolean).join(' · ') || '없음'));
+  return parts.join(' / ');
 }
 /* [v782] 연체관리 표에 없는 계약(계약 조회에서 연 팝업 등) — Daily Report에서 표와 같은 규칙으로 최근 대응 1건
    (업무구분 수납관리·연체관리 · 업무하위 법적조치 검토·내용증명 발송·지급명령 진행·기타조치·기타집행 제외 · 대응일 최신, 같은 날이면 뒤 행) */
