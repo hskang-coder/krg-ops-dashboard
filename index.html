@@ -4464,7 +4464,39 @@ function _crmBadgePatchDom(){
       nm.appendChild(d); n++;
     });
     if (n) console.log('[v807.1] 늦게 도착한 CMS 배지 ' + n + '개 덧붙임');
+    try { _crmBadgeFilterRefresh(); } catch(_f){}   /* [v807.2] 필터 버튼도 함께 표시 */
   } catch(_){}
+}
+/* [v807.2] 배지 1건 조회(오늘 기준일만) · 필터 버튼(전체 · 1W~5W, 누른 버튼을 다시 누르면 해제) */
+function _crmBadgeGet(cno){
+  if (CRM_BADGE_ON !== true || !window._crmBadgeMap || window._crmBadgeDay !== _crmBadgeToday()) return null;
+  return window._crmBadgeMap[String(cno == null ? '' : cno).trim().replace(/\.0$/, '')] || null;
+}
+function _crmBadgeFilterRefresh(){
+  try {
+    var box = document.getElementById('dlqCmsBadgeFilter'); if (!box) return;
+    var rows = window._dlqTableRows || [], cnt = { any: 0, '1': 0, '2': 0, '3': 0, '4': 0, '5': 0 }, seen = {};
+    rows.forEach(function(r){
+      var k = String(r.cno == null ? '' : r.cno).trim(); if (!k || seen[k]) return; seen[k] = 1;
+      var csF = (window._dlqFilterState || {}).contractStatus;   /* 계약상태 필터와 같은 기준으로 셈 */
+      if (csF && csF !== 'all' && (r.contractStatus || '계약중') !== csF) return;
+      var x = _crmBadgeGet(k); if (!x) return;
+      cnt.any++; var w = x.b.charAt(0); if (cnt[w] != null) cnt[w]++;
+    });
+    var st = window._dlqFilterState || {}, cur = st.cmsBadge || 'off';
+    if (!cnt.any && cur === 'off') { box.style.display = 'none'; box.innerHTML = ''; return; }
+    var btn = function(v, label, n){
+      return '<button class="dlq-filter-btn' + (cur === v ? ' active' : '') + '" data-group="cmsBadge" style="color:#4338CA" onclick="dlqCmsBadgeFilter(\'' + v + '\')" title="' + (v === 'any' ? 'CMS 배지 전체' : v + '주차 CMS 배지') + ' — 다시 누르면 해제">' + label + ' ' + n + '</button>';
+    };
+    box.innerHTML = '<span class="dlq-filter-label">CMS배지</span>' + btn('any', '전체', cnt.any)
+      + ['1', '2', '3', '4', '5'].map(function(w){ return btn(w, w + 'W', cnt[w]); }).join('');
+    box.style.display = '';
+  } catch(_){}
+}
+function dlqCmsBadgeFilter(v){
+  if (!window._dlqFilterState) window._dlqFilterState = { days:'all', pay:'all', search:'', delinqType:'all', contractStatus:'계약중', strategyFilter:'all' };
+  window._dlqFilterState.cmsBadge = (window._dlqFilterState.cmsBadge === v) ? 'off' : v;
+  dlqRenderTableRows();
 }
 /* [v807.1] 페이지를 열 때 미리 불러오기 시작 — 연체관리 탭을 누를 때는 대부분 준비 완료 */
 setTimeout(function(){ try { _crmBadgeLoad(); } catch(_){} }, 0);
@@ -12639,6 +12671,7 @@ function buildDlqUI(d1, d2, d3, d4) {
           <button class="dlq-filter-btn" data-group="legalAction" style="color:#D97706" onclick="dlqApplyFilter('legalAction','etc',this)">기타집행</button>
           <button class="dlq-filter-btn" data-group="legalAction" onclick="dlqApplyFilter('legalAction','none',this)">미진행</button>
         </div>
+        <div class="dlq-filter-group" id="dlqCmsBadgeFilter" style="display:none"></div>   <!-- [v807.2] CMS 배지 필터 (배지 있을 때만 표시) -->
       </div>
       <div id="dlqTableContainer"></div>
     </div>
@@ -14298,7 +14331,17 @@ function dlqRenderTableRows() {
 
   // [v374] 법적진행 필터 — daeungRawData의 jobSub 키워드로 매칭
   const legalAction = (window._dlqFilterState||{}).legalAction || 'all';
+  const cmsBadgeF = (window._dlqFilterState||{}).cmsBadge || 'off';   /* [v807.2] CMS 배지 필터 — off · any(전체) · '1'~'5' */
+  try { _crmBadgeFilterRefresh(); } catch(_cb) {}
   let rows = window._dlqTableRows.filter(r => {
+    // [v807.2] CMS 배지 필터 — 오류 시 필터 무시(안전 폴백)
+    if (cmsBadgeF !== 'off') {
+      try {
+        const x = _crmBadgeGet(r.cno);
+        if (!x) return false;
+        if (cmsBadgeF !== 'any' && x.b.charAt(0) !== cmsBadgeF) return false;
+      } catch(_) {}
+    }
     // [v374] 법적진행 필터 (전체/내용증명/지급명령/기타집행/미진행)
     if (legalAction && legalAction !== 'all') {
       try {
