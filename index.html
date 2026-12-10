@@ -8291,7 +8291,7 @@ function _stlxBatches(){ var b = _stlxLS('stlx_batch_v1', []); return Array.isAr
 function stlx_open(){
   try {
     var C = window.__stlxCard;
-    STLX = { card: C, hb: null, hbErr: '', lateOn: false, inc: {}, incSig: {}, why: {}, human: [false, false, false, false], humanSig: '', batch: null, res: null, resErr: '', msg: '', tab: 'all', drState: '', rawState: '', rawErr: '', altOpen: false };   /* [v804] rawState */
+    STLX = { card: C, hb: null, hbErr: '', lateOn: false, inc: {}, incSig: {}, why: {}, human: [false, false, false, false], humanSig: '', batch: null, res: null, resErr: '', msg: '', tab: 'all', drState: '', rawState: '', rawErr: '', altOpen: false, reAdd: false };   /* [v804] rawState · [v808] reAdd(앞서 받음 다시 넣기) */
     _stlxMaps();
     var dr0 = (typeof daeungRawData !== 'undefined' && Array.isArray(daeungRawData)) ? daeungRawData : [];
     if (!dr0.length) {
@@ -8325,14 +8325,81 @@ function _stlxMaps(){
       var L = M.done[s.cno]; if (!L || s.mon > L.mon || (s.mon === L.mon && String(s.v) > String(L.v))) M.done[s.cno] = s;
     }
   });
+  /* [v808] 오입금 점검용 — 계약별 임대료 청구서 납기일(삭제 계약 제외·계약 임대료>0) · 동 · 데이터 건수 */
+  M.inv = {}; M.dong = {}; M.vacN = V.length; M.payN = P.length;
+  P.forEach(function(p){
+    var c = _normCno(p['계약번호'] == null ? p._col_E : p['계약번호']); if (!c) return;
+    var dg = String(p['동'] == null ? '' : p['동']).trim(); if (dg === '-') dg = ''; if (dg && !M.dong[c]) M.dong[c] = dg;
+    if (String(p['납부종류'] || '').trim() !== '임대료' || String(p['계약상태'] || '').trim() === '삭제') return;
+    if (!(_stlxWonN(p['계약 임대료(원)(①)']) > 0)) return;
+    var nd = _bfPd(p['납기일']); if (nd) (M.inv[c] || (M.inv[c] = [])).push(nd);
+  });
   X.maps = M;
 }
 function _stlxPrevMon(mon){ var p = String(mon || '').split('-'); if (p.length < 2) return ''; var d = new Date(+p[0], +p[1] - 2, 1); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2); }
 
-/* ① 대상 + ③ 점검 — 원본(②)이 있으면 원본 값으로 다시 */
+/* [v808] 오입금 판단 — 사전 검토(settle_check.py reason·중복)와 같은 기준 */
+function _stlxIds(t){ return String(t == null ? '' : t).split(', ').map(function(x){ return x.replace(/[,\s]/g, '').replace(/\.0+$/, ''); }).filter(function(x){ return !!x; }); }
+function _stlxPstart(sd, due){   /* 부과기간 시작일 = 계약 시작일의 월 기념일 중 정산 예정일 이전의 가장 가까운 날 */
+  if (!sd || !due) return due;
+  var y = due.getFullYear(), m = due.getMonth();
+  for (var i = 0; i < 3; i++) {
+    var c = new Date(y, m, Math.min(sd.getDate(), new Date(y, m + 1, 0).getDate()));
+    if (c <= due) return c;
+    m--; if (m < 0) { m = 11; y--; }
+  }
+  return due;
+}
+function _stlxPnext(sd, ps){   /* 다음 부과기간 시작일 */
+  if (!ps) return null;
+  var day = sd ? sd.getDate() : ps.getDate(), y = ps.getFullYear(), m = ps.getMonth() + 1; if (m > 11) { m = 0; y++; }
+  return new Date(y, m, Math.min(day, new Date(y, m + 1, 0).getDate()));
+}
+function _stlxHasInv(L, due){   /* 정산 예정일에 맞는 임대료 청구서(납기일이 예정일 14일 전~2일 뒤) */
+  if (!due || !L) return false;
+  for (var i = 0; i < L.length; i++) { var d = Math.round((L[i] - due) / 864e5); if (d >= -14 && d <= 2) return true; }
+  return false;
+}
+function _stlxWonN(x){ var n = parseFloat(String(x == null ? '' : x).replace(/[^\d.\-]/g, '')); return isFinite(n) ? n : 0; }
+/* [v808] 신한 통장표시(한도 14바이트 · 한글 7자) — 입금(임대인 통장) 개런티즈_101호 · 출금(KRG 통장) 계약번호_전차인명 · 넘치면 '_'부터 뺌 */
+function _stlxRoomT(t){   /* 호실 표기 '101호' — 공백·'.0'·뒤 괄호 설명·끝 '호' 정리 · 영문 대문자 */
+  var r = _stlxClean(t).replace(/\s/g, '').replace(/\.0+$/, '').replace(/\([^)]*\)$/, '').replace(/호$/, '').toUpperCase();
+  return r ? r + '호' : '';
+}
+function _stlxInMemo(rmT){   /* 개런티즈_101호 → 넘치면 개런티즈1001호 → 개런티즈B1001 → 숫자 끝 4자리 */
+  if (!rmT) return '개런티즈';
+  var r = rmT.replace(/호$/, ''), c = ['개런티즈_' + rmT, '개런티즈' + rmT, '개런티즈' + r];
+  for (var i = 0; i < c.length; i++) if (_stlxB(c[i]) <= 14) return c[i];
+  var d = r.replace(/\D/g, ''); return d ? '개런티즈' + d.slice(-4) + '호' : _stlxCut('개런티즈' + r, 14);
+}
+function _stlxTnm(t){ return _stlxClean(String(t == null ? '' : t).split(/[,\/·]/)[0]).replace(/\(주\)|주식회사|\(유\)|유한회사/g, '').replace(/\s/g, ''); }   /* 전차인명 — 첫 이름만 · 회사 표기·공백 뺌 */
+function _stlxOutMemo(cno, n){   /* 12345_홍길동 → 넘치면 12345홍길동가(이름은 남는 바이트만큼) */
+  var c = _stlxClean(cno).replace(/\s/g, '');
+  if (!c) return _stlxCut(n, 14);
+  if (!n) return _stlxCut(c, 14);
+  if (_stlxB(c + '_' + n) <= 14) return c + '_' + n;
+  if (_stlxB(c + n) <= 14) return c + n;
+  return _stlxB(c) >= 14 ? _stlxCut(c, 14) : c + _stlxCut(n, 14 - _stlxB(c));
+}
+function _stlxPaidAll(){ var p = _stlxLS('stlx_paid_v1', {}); return (p && typeof p === 'object' && !Array.isArray(p)) ? p : {}; }
+function _stlxPrevT(t){ var d = new Date(t); if (isNaN(d)) return ''; var hm = ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); return _stlxYmd(d) === _stlxYmd(new Date()) ? hm : (d.getMonth() + 1) + '/' + d.getDate() + ' ' + hm; }
+function stlx_reAdd(on){ if (!STLX) return; STLX.reAdd = !!on; _stlxBuild(); _stlxRender(); }
+function _stlxAllT(o, X, on){   /* 전체 선택 대상 — 보이는 행 중 넣을 수 있는 ✅·↩(🟡는 🟡 칸을 눌렀을 때만 · 끌 때는 전부) */
+  var tab = X.tab || 'all', vis = tab === 'all' || (tab === 'inc' ? o.inc : o.cat === tab);
+  return o.canInc && vis && (o.cat === 'in' || o.cat === 'prev' || (o.cat === 'chk' && (tab === 'chk' || on === false)));
+}
+function stlx_incAll(on){
+  var X = STLX; if (!X) return; on = !!on;
+  if ((X.rows || []).some(function(o){ return o.cat === 'prev' && _stlxAllT(o, X, on); })) X.reAdd = on;
+  _stlxBuild();
+  (X.rows || []).forEach(function(o){ if (_stlxAllT(o, X, on)) { X.inc[o.sid] = on; X.incSig[o.sid] = o.sig; } });
+  _stlxBuild(); _stlxRender();
+}
+
+/* ① 대상 + ③ 점검 — [v808] 정산서 = 이체 파일: 기본 전부 포함 · ⛔ 자동 제외(이미 지급·오입금·데이터 오류) · 🟡 확인 후 포함(해지·퇴실 가능성·예정일 경과) · 📝 메모 · ↩ 앞서 받음(기본 빠짐) */
 function _stlxBuild(){
   var X = STLX; if (!X) return;
-  var C = X.card, M = X.maps, H = X.hb, hist = _stlxHist();
+  var C = X.card, M = X.maps, H = X.hb, hist = _stlxHist(), paidAll = _stlxPaidAll();
   var today = new Date(); today.setHours(0, 0, 0, 0);
   X.mismatch = ''; X.rows = [];
   if (!C) { X.mismatch = '정산관리 화면 정보가 없습니다 — 화면을 새로고침한 뒤 다시 여세요.'; return; }
@@ -8348,104 +8415,145 @@ function _stlxBuild(){
     });
     if (n !== C.n) X.mismatch = '카드 숫자(' + C.n + '건)와 지금 데이터(' + n + '건)가 다릅니다 — 데이터가 바뀌었습니다. 창을 닫고 화면을 새로고침한 뒤 다시 여세요.';
   } catch(e){ X.mismatch = '카드 숫자와 맞춰 보지 못했습니다(' + e.message + ') — 진행하지 않습니다.'; }
-  var src = (C.rows || []).map(function(r){ return { s: r.s, rsv: !!r.rsv, sub: r.sub || 0, late: false }; });
-  if (X.lateOn) (C.late || []).forEach(function(s){ var u = (C.unpaid || {})[s.cno + '|' + s.mon] || 0; src.push({ s: s, rsv: false, sub: u > 0 ? Math.min(u, s.amt) : 0, late: true }); });
+  var src = (C.rows || []).map(function(r){ return { s: r.s, sub: r.sub || 0, late: false }; });
+  if (X.lateOn) (C.late || []).forEach(function(s){ var u = (C.unpaid || {})[s.cno + '|' + s.mon] || 0; src.push({ s: s, sub: u > 0 ? Math.min(u, s.amt) : 0, late: true }); });
   var drOk = !!(M && M.drN);
+  var md2 = function(d){ return d ? (d.getMonth() + 1) + '/' + d.getDate() : ''; };
+  /* 같은 호실·같은 달 정산서 묶음 — 완료·미실행·실패(승인상태 무관) · 호실 칸이 비면(글자 호실 'B02호'는 rawdata 숫자 칸에서 빠짐) 계약 정보 호수로 · 그래도 없으면 묶지 않음 */
+  if (H && !H._grp) {
+    var G = {}, rmN = function(t){ return String(t == null ? '' : t).replace(/\s/g, '').toUpperCase().replace(/호$/, ''); };
+    Object.keys(H.map).forEach(function(k){
+      var x = H.map[k]; x.grpKey = '';
+      if (!x.gp || ['미실행', '완료', '실패'].indexOf(x.state) < 0) return;
+      var i0 = _stlxIds(x.idsT)[0] || x.cno, rm = rmN(x.gp[4]) || rmN(M.vac[i0] && M.vac[i0].propRoom);
+      if (!rm) return;
+      x.grpKey = [x.gp[0], x.gp[1], x.gp[2], x.gp[3], rm].join('|');
+      (G[x.grpKey] || (G[x.grpKey] = [])).push(x);
+    });
+    H._grp = G;
+  }
   src.forEach(function(r){
-    var s = r.s, o = { sid: s.sid || '', cno: s.cno, mon: s.mon, dtxt: s.dtxt || '', v: s.v, amt: s.amt, state: s.state, apr: s.apr || '', asig: s.asig || '', landlord: s.landlord || '', room: s.h || '',
-      rsv: r.rsv, sub: r.sub, late: r.late, red: [], yel: [], info: [], histOnly: false, hb: null, out: null };
+    var s = r.s, o = { sid: s.sid || '', cno: s.cno, mon: s.mon, dtxt: s.dtxt || '', v: s.v, amt: s.amt, state: s.state, apr: s.apr || '', asig: s.asig || '', landlord: s.landlord || '', room: s.h || '', tenant: s.tenant || '',
+      sub: r.sub, late: r.late, red: [], yel: [], info: [], prev: null, hb: null, out: null, cat: 'in' };
     var add = function(a, t){ if (a.indexOf(t) < 0) a.push(t); };
-    if (o.rsv) add(o.red, '홈버튼 이체예약 — 홈버튼이 지급 예정(예약 취소 후 다시)');
+    var h0 = (H && o.sid) ? (H.map[o.sid] || null) : null;
+    o.vroom = (M.vac[o.cno] && M.vac[o.cno].propRoom) || '';   /* 화면 표시용(글자 호실은 rawdata에서 빠짐) */
     if (!o.sid) add(o.red, '정산서 고유번호 없음');
-    var dk = M.doneKey[o.cno + '|' + o.mon]; if (dk && dk.some(function(x){ return x !== o.sid; })) add(o.red, '같은 계약·같은 정산월에 이미 완료 지급 있음');
-    var cs = M.cs[o.cno] || '';
-    if (/해지|철회|삭제/.test(cs)) add(o.red, '계약 ' + cs);
-    var v = M.vac[o.cno], xd = null, xk = ''; try { if (v) { xd = krgExitDate(v); var kk = krgExitKind(v); xk = kk ? krgExitKindName(kk) : ''; } } catch(_){ }
-    var mp = String(o.mon || '').split('-'), mst = mp.length > 1 ? new Date(+mp[0], +mp[1] - 1, 1) : null;
-    if (xd && mst && xd < mst) add(o.red, '퇴실(' + _stlxMd(_stlxYmd(xd)) + ') 뒤 정산월');
-    else if (cs === '종료') add(o.yel, '계약 종료' + (xd ? '(퇴실 ' + _stlxMd(_stlxYmd(xd)) + (xk ? ' · ' + xk : '') + ')' : '') + ' — 퇴실월 일할·공제 확인');
-    if (xd && xd >= today) add(o.yel, '퇴실 예정 ' + _stlxMd(_stlxYmd(xd)) + ' — 마지막 달 일할 확인');
-    if (M.dr[o.cno]) add(o.yel, '중도퇴실관리 기록 ' + _stlxMd(_stlxYmd(M.dr[o.cno])) + ' — 계약해지 여부 확인');
-    if (o.late) add(o.yel, '예정일 경과(' + _stlxMd(o.v) + ')');
-    if (o.sub > 0) add(o.yel, '대위변제(임차인 미납 ' + _stlxWon(o.sub) + ') — KRG 선지급');
-    if (!M.done[o.cno]) add(o.yel, '첫 지급(완료 이력 없음) — 계좌 확인');
-    var pa = M.prevAmt[o.cno + '|' + _stlxPrevMon(o.mon)];
-    if (pa > 0 && Math.abs(o.amt - pa) / pa > 0.1) add(o.yel, '금액 변동(직전 달 ' + _stlxWon(pa) + ' → ' + _stlxWon(o.amt) + ')');
-    if (o.sid && hist[o.sid]) { var hh = hist[o.sid]; add(o.red, '이 브라우저에서 이미 출력함(' + (hh.b || '') + ')'); if (o.red.length === 1) o.histOnly = true; }
-    /* ② 홈버튼 원본 대조 */
-    if (H) {
-      var h = o.sid ? H.map[o.sid] : null;
-      if (!h) add(o.red, H.src === 'raw' ? '새로 읽은 rawdata에 없음' : '홈버튼 원본에 없음');   /* [v804] */
+    /* 이미 지급 */
+    var pd = o.sid ? paidAll[o.sid] : null; if (pd) add(o.red, '신한 지급 완료(' + _stlxMd(pd.d) + ')');
+    var dk = M.doneKey[o.cno + '|' + o.mon]; if (dk && dk.some(function(x){ return x !== o.sid; })) add(o.red, '이미 지급 — 같은 계약·같은 정산월 완료 지급 있음');
+    /* 오입금 — 묶인 계약이 모두 '지급하면 안 되는 상태'일 때만 (사전 검토와 같은 문구) */
+    var due = _bfPd(o.v), ids = h0 ? _stlxIds(h0.idsT) : []; if (!ids.length) ids = [o.cno];
+    var bad = [], okAny = false;
+    ids.forEach(function(i){
+      var v = M.vac[i];
+      if (!v) { if (M.vacN) bad.push(i + ' 계약 정보에 없음'); else okAny = true; return; }
+      var stt = String(v.contractKind || '').trim(), ms = String(v.jValue || '').trim(), md = krgPd(v.terminateDate), ed = krgPd(v.endDate), sd = krgPd(v.startDate);
+      var ps = _stlxPstart(sd, due), pe = _stlxPnext(sd, ps), inv = _stlxHasInv(M.inv[i], due);
+      if (stt === '계약 철회') bad.push('계약 철회');
+      else if (ms.indexOf('중도퇴실') === 0 && md && ps && md < ps && !inv) bad.push(ms + ' ' + md2(md) + ' · 부과기간 ' + md2(ps) + '~');
+      else if (stt === '종료' && !ms && ed && ps && ed < ps && !inv) bad.push('만기종료 ' + md2(ed) + ' · 부과기간 ' + md2(ps) + '~');
+      else if ((stt === '예정' || stt === '가계약') && sd && due && sd > due) bad.push(stt + '(시작 ' + md2(sd) + ')');
       else {
-        o.hb = h;
-        if (h.state === '완료' || h.state === '제외') add(o.red, '홈버튼 ' + h.state);
-        if (h.done) add(o.red, '홈버튼 정산완료일 있음(' + _stlxMd(h.done) + ')');
-        if (h.exec) add(o.red, '홈버튼 정산실행일 있음(' + _stlxMd(h.exec) + ')');
-        if (h.apr === '승인') add(o.info, '홈버튼 승인 상태 — 홈버튼은 정산하지 않음(정산 계좌 미입금)');   /* [v805] 홈버튼 정산 중단 — 승인 취소 불필요 */
-        if (h.dupe) add(o.red, (H.src === 'raw' ? 'rawdata' : '원본') + '에 같은 정산서 번호가 두 번');
-        if (h.state === '실패') add(o.info, '홈버튼 지급 실패 이력 — 홈버튼 정산 중단(정산 계좌 미입금)');   /* [v805] 🟡 → 참고 */
-        if (h.cno !== o.cno) add(o.red, '계약번호가 대시보드와 다름');
-        if (!(h.amt === o.amt)) add(o.red, H.src === 'raw' ? '금액이 바뀜(화면 ' + _stlxWon(o.amt) + ' → 방금 읽은 rawdata ' + (isNaN(h.amt) ? '?' : _stlxWon(h.amt)) + ') — 새로고침 뒤 다시 열기' : '금액이 대시보드와 다름(대시보드 ' + _stlxWon(o.amt) + ' ↔ 원본 ' + (isNaN(h.amt) ? '?' : _stlxWon(h.amt)) + ')');   /* [v804] */
-        if (h.dtxt !== o.dtxt && h.dtxt.replace(/\s/g, '') !== String(o.dtxt).replace(/\s/g, '')) add(o.red, '정산서(월)가 대시보드와 다름');
-        var hs = _stlxSig(h.bank, h.acctD || h.rawD || '');   /* [v804] rawdata 계좌는 0 복원 전 숫자로도 비교(지문은 앞자리 0 무시) */
-        if (!o.asig) add(o.yel, H.src === 'raw' ? '화면에 계좌 없음 — 새로고침 뒤 다시 열기' : '대시보드에 계좌 없음 — 원본 계좌 확인');   /* [v804] */
-        else if (hs !== o.asig) add(o.red, H.src === 'raw' ? '계좌가 바뀜(방금 읽은 rawdata와 화면이 다름) — 새로고침 뒤 다시 열기' : '계좌가 대시보드와 다름');
-        var ld = M.done[o.cno]; if (ld && ld.asig && ld.asig !== hs) add(o.yel, '계좌 변경 — 직전 완료 지급(' + _stlxMd(ld.v) + ')과 다름');
+        okAny = true;
+        var xd = (ms.indexOf('중도퇴실') === 0 && md) ? md : (stt === '종료' ? (ed || md) : null);
+        if (xd && ps && pe && xd >= ps && xd < pe) add(o.yel, '퇴실월 일할 확인(퇴실 ' + md2(xd) + ' · 부과기간 ' + md2(ps) + '~)');
+        else if (xd && ps && xd < ps) add(o.info, '퇴실 ' + md2(xd) + ' 뒤 부과기간이지만 그 기간 청구서 있음');
+        if (!xd && M.dr[i]) add(o.yel, '중도퇴실관리 기록 ' + _stlxMd(_stlxYmd(M.dr[i])) + ' — 계약해지 여부 확인');
+      }
+    });
+    if (!okAny && bad.length) add(o.red, '오입금 후보 — ' + bad.join('; '));
+    var cs = M.cs[o.cno] || ''; if (/철회|삭제/.test(cs)) add(o.red, '오입금 후보 — 입금내역 계약 ' + cs);
+    if (h0 && h0.grpKey && H._grp) {   /* 같은 호실·같은 달 다른 계약 정산서(동이 다르면 다른 호실) */
+      var grp = H._grp[h0.grpKey] || [], sets = {};
+      grp.forEach(function(x){ var k = _stlxIds(x.idsT).sort().join('·'); if (k) sets[k] = 1; });
+      var ks = Object.keys(sets);
+      if (ks.length > 1) {
+        var dg = {}; ks.forEach(function(k){ dg[M.dong[k.split('·')[0]] || ''] = 1; });
+        if (Object.keys(dg).length <= 1) add(o.red, '오입금 후보 — 같은 호실·같은 달 정산서 ' + grp.filter(function(x){ return x.sid !== o.sid; }).map(function(x){ return x.sid; }).join('/') + ' 과 중복');
+      }
+    }
+    if (o.late) add(o.yel, '예정일 경과(' + _stlxMd(o.v) + ') — 이미 보냈는지 확인');
+    /* 메모(포함 유지) */
+    if (o.sub > 0) add(o.info, '대위변제(임차인 미납 ' + _stlxWon(o.sub) + ') — KRG 선지급');
+    if (!M.done[o.cno]) add(o.info, '첫 지급(완료 이력 없음) — 계좌 확인');
+    var pa = M.prevAmt[o.cno + '|' + _stlxPrevMon(o.mon)];
+    if (pa > 0 && Math.abs(o.amt - pa) / pa > 0.1) add(o.info, '금액 변동(직전 달 ' + _stlxWon(pa) + ' → ' + _stlxWon(o.amt) + ')');
+    /* 앞서 받음 — 이 브라우저 출력 기록(지급 기록이 있으면 ⛔가 먼저) */
+    if (o.sid && hist[o.sid] && !pd) o.prev = hist[o.sid];
+    /* ② rawdata(또는 홈버튼 파일) 대조 */
+    if (H) {
+      var h = h0;
+      if (!h) add(o.red, H.src === 'raw' ? '새로 읽은 rawdata에 없음' : '홈버튼 파일에 없음');
+      else {
+        o.hb = h; if (h.tenant) o.tenant = h.tenant;
+        if (h.state === '완료') add(o.red, '이미 지급 — 정산상태 완료');
+        if (h.state === '제외') add(o.red, '정산상태 제외');
+        if (h.done) add(o.red, '이미 지급 — 정산완료일 ' + _stlxMd(h.done));
+        if (h.exec) add(o.red, '이미 지급 — 정산실행일 ' + _stlxMd(h.exec));
+        if (h.dupe) add(o.red, (H.src === 'raw' ? 'rawdata' : '홈버튼 파일') + '에 같은 정산서 번호가 두 번');
+        if (h.cno !== o.cno) add(o.red, '계약번호가 화면과 다름');
+        if (!(h.amt === o.amt)) add(o.red, '금액이 바뀜(화면 ' + _stlxWon(o.amt) + ' → ' + (H.src === 'raw' ? '방금 읽은 rawdata ' : '홈버튼 파일 ') + (isNaN(h.amt) ? '?' : _stlxWon(h.amt)) + ') — 새로고침 뒤 다시 열기');
+        if (h.dtxt !== o.dtxt && h.dtxt.replace(/\s/g, '') !== String(o.dtxt).replace(/\s/g, '')) add(o.red, '정산서(월)가 화면과 다름');
+        var hs = _stlxSig(h.bank, h.acctD || h.rawD || '');
+        if (!o.asig) add(o.info, '화면에 계좌 없음 — 방금 읽은 계좌로 넣음');
+        else if (hs !== o.asig) add(o.red, '계좌가 바뀜(방금 읽은 값과 화면이 다름) — 새로고침 뒤 다시 열기');
+        var ld = M.done[o.cno]; if (ld && ld.asig && ld.asig !== hs) add(o.info, '계좌 변경 — 직전 완료 지급(' + _stlxMd(ld.v) + ')과 다름');
         /* 신한 양식 값 */
         var code = STLX_BANK[String(h.bank || '').replace(/\s/g, '')] || '';
         if (!code) add(o.red, '은행 코드 없음(' + (h.bank || '빈칸') + ')');
         else if (STLX_BANK_WARN[h.bank]) add(o.info, '⚠ ' + STLX_BANK_WARN[h.bank]);
-        if (H.src === 'raw') {   /* [v804] rawdata — 계좌는 계약 정보 정산계좌와 맞을 때만 */
+        if (H.src === 'raw') {   /* rawdata — 계좌는 계약 정보 정산계좌와 맞을 때만 */
           if (h.acctHow === 'empty') add(o.red, '계좌 빈칸');
-          else if (h.acctHow === 'mismatch') add(o.red, '정산내역 계좌가 계약 정보 정산계좌와 다름 — 홈버튼에서 확인(홈버튼 파일로 대조하면 풀림)');
+          else if (h.acctHow === 'mismatch') add(o.red, '정산내역 계좌가 계약 정보 정산계좌와 다름(홈버튼 파일로 대조하면 풀림)');
           else if (h.acctHow === 'noll') add(o.red, '계약 정보에 정산계좌 없음 — 계좌 앞자리 0 확인 불가(홈버튼 파일로 대조하면 풀림)');
           else if (h.acctHow === 'big') add(o.red, '계좌 숫자가 너무 김 — 홈버튼 파일로 대조');
           else if (h.acctHow === 'restored') add(o.info, '계좌 앞자리 0 복원 — 계약 정보 정산계좌와 일치');
-          else if (h.acctHow === 'text') add(o.yel, '계약 정보에 정산계좌 없음 — 신한 수취인 조회로 예금주 확인');
+          else if (h.acctHow === 'text') add(o.info, '계약 정보에 정산계좌 없음 — 신한 수취인 조회로 예금주 확인');
           if (h.acctD && (h.acctD.length < 8 || h.acctD.length > 16)) add(o.red, '계좌 자릿수 이상(' + h.acctD.length + '자리)');
           if (h.ll && h.ll.bank && h.bank && _stlxBankN(h.ll.bank) !== _stlxBankN(h.bank)) add(o.red, '은행이 계약 정보 정산계좌와 다름');
-          if (h.ll && h.ll.holder && h.holder && h.ll.holder.replace(/\s/g, '') !== h.holder.replace(/\s/g, '')) add(o.yel, '예금주가 계약 정보와 다름 — 신한 수취인 조회로 확인');
+          if (h.ll && h.ll.holder && h.holder && h.ll.holder.replace(/\s/g, '') !== h.holder.replace(/\s/g, '')) add(o.info, '예금주가 계약 정보와 다름 — 신한 수취인 조회로 확인');
         } else {
-        if (h.acctNum) add(o.red, '원본 계좌 칸이 숫자 — 앞자리 0이 빠졌을 수 있음(원본을 열어 저장하지 말고 그대로)');
-        if (!h.acctRaw) add(o.red, '계좌 빈칸');
-        else if (/[^0-9\-\s]/.test(h.acctRaw)) add(o.red, '계좌에 숫자 아닌 글자');
-        else if (h.acctD.length < 8 || h.acctD.length > 16) add(o.red, '계좌 자릿수 이상(' + h.acctD.length + '자리)');
+          if (h.acctNum) add(o.red, '홈버튼 파일 계좌 칸이 숫자 — 앞자리 0이 빠졌을 수 있음(파일을 열어 저장하지 말고 그대로)');
+          if (!h.acctRaw) add(o.red, '계좌 빈칸');
+          else if (/[^0-9\-\s]/.test(h.acctRaw)) add(o.red, '계좌에 숫자 아닌 글자');
+          else if (h.acctD.length < 8 || h.acctD.length > 16) add(o.red, '계좌 자릿수 이상(' + h.acctD.length + '자리)');
         }
         var holder = _stlxClean(h.holder);
         if (!holder) add(o.red, '예금주 빈칸');
         if (!(h.amt > 0) || Math.round(h.amt) !== h.amt || String(Math.round(h.amt)).length > 15) add(o.red, '금액 이상(0 이하·소수·15자리 초과)');
         var key = _stlxClean(h.dtxt); if (!key) add(o.red, '정산서(월) 빈칸'); else if (_stlxB(key) > 20) add(o.red, '업체사용key 20바이트 초과');
-        var room = _stlxClean(h.room), land = _stlxClean(h.landlord), outM, inM;
-        if (_stlxB(land + room) <= 14) outM = land + room;
-        else if (_stlxB(room) >= 14) outM = _stlxCut(room, 14);
-        else outM = _stlxCut(land, 14 - _stlxB(room)) + room;
-        if (outM !== land + room) add(o.info, '출금통장표시 줄임');
-        if (!room) inM = '개런티즈';
-        else if (_stlxB('개런티즈_' + room) <= 14) inM = '개런티즈_' + room;
-        else if (_stlxB('개런티즈' + room) <= 14) inM = '개런티즈' + room;
-        else { var rd = room.replace(/\D/g, ''); inM = rd ? '개런티즈' + rd.slice(-4) : _stlxCut('개런티즈' + room, 14); }
-        if (inM !== '개런티즈_' + room && room) add(o.info, '입금통장표시 줄임');
+        /* [v808] 통장표시 — 입금(임대인 통장): 개런티즈_101호 · 출금(KRG 통장): 계약번호_전차인명 (호실 칸이 비면 계약 정보 호수) */
+        var land = _stlxClean(h.landlord), rmT = _stlxRoomT(h.room || o.vroom), cnoM = _stlxIds(h.idsT)[0] || _stlxClean(h.cno);
+        var vt = M.vac[cnoM] || M.vac[o.cno] || {}, tnm = _stlxTnm(o.tenant || h.tenant || vt.tenantName || vt.tenant1Name || '');
+        var inM = _stlxInMemo(rmT), outM = _stlxOutMemo(cnoM, tnm);
+        if (!rmT) add(o.info, '호실 빈칸 — 입금통장표시는 "개런티즈"만');
+        else if (inM !== '개런티즈_' + rmT) add(o.info, '입금통장표시 줄임 ' + inM);
+        if (!tnm) add(o.info, '전차인명 없음 — 출금통장표시는 계약번호만');
+        else if (outM !== cnoM + '_' + tnm) add(o.info, '출금통장표시 줄임 ' + outM);
         if (holder && land && holder.replace(/\s/g, '') !== land.replace(/\s/g, '')) add(o.info, '예금주≠임대인');
         var cnoOut = _stlxClean(h.cno); if (!cnoOut) add(o.red, '계약번호 없음'); else if (_stlxB(cnoOut) > 32) add(o.red, '계약번호 32바이트 초과');
         o.out = { bank: code, acct: h.acctD, holder: _stlxCut(holder, 20), amt: String(Math.round(h.amt || 0)), outM: outM, inM: inM, code: cnoOut, memo: '정산서', key: key, bankName: h.bank, holderFull: holder };
       }
     }
-    if (o.histOnly && o.red.length > 1) o.histOnly = false;
     X.rows.push(o);
   });
   /* 같은 파일 안 중복 — 같은 계좌+금액+계약 */
   if (H) {
-    var cnt = {}; X.rows.forEach(function(o){ if (!o.out) return; var k = o.out.acct + '|' + o.out.amt + '|' + o.cno; cnt[k] = (cnt[k] || 0) + 1; });
-    X.rows.forEach(function(o){ if (o.out && cnt[o.out.acct + '|' + o.out.amt + '|' + o.cno] > 1) { o.red.push('같은 계좌·금액·계약이 두 번 — 중복'); o.histOnly = false; } });
+    var cnt = {}, ck = function(o){ return o.out.acct + '|' + o.out.amt + '|' + o.cno + '|' + o.mon; };
+    X.rows.forEach(function(o){ if (o.out) cnt[ck(o)] = (cnt[ck(o)] || 0) + 1; });
+    X.rows.forEach(function(o){ if (o.out && cnt[ck(o)] > 1) o.red.push('같은 계좌·금액·계약·정산월이 두 번 — 중복'); });
   }
+  /* 포함 기본값 — 포함 ✅·앞서 받음은 '다시 넣기'일 때만·🟡는 사람이 체크 · 분류가 바뀌면 다시 기본값 */
   X.rows.forEach(function(o){
-    o.canInc = !!H && !X.mismatch && (o.red.length === 0 || (o.histOnly && String(X.why[o.sid] || '').trim().length >= 2)) && !!o.out;
-    /* 포함 기본값 — 원본을 넣은 뒤 🔴·🟡 없는 행만 · 🔴·🟡 내용이 바뀌면(새 원본·경과 건 등) 다시 기본값 → 🟡는 늘 사람이 직접 체크해야 포함 */
-    o.sig = (H ? 'H' + (H.src || '') : '-') + '|' + o.red.length + '|' + o.yel.join('|');   /* [v804] 원본 출처가 바뀌면 포함 기본값 다시 */
-    if (!(o.sid in X.inc) || X.incSig[o.sid] !== o.sig) { X.inc[o.sid] = !!H && o.red.length === 0 && o.yel.length === 0; X.incSig[o.sid] = o.sig; }
+    o.cat = o.red.length ? 'out' : (o.prev ? 'prev' : (o.yel.length ? 'chk' : 'in'));
+    o.canInc = !!H && !X.mismatch && o.red.length === 0 && !!o.out;
+    o.sig = (H ? 'H' + (H.src || '') : '-') + '|' + o.cat + '|' + (o.cat === 'prev' ? (X.reAdd ? 'r1' : 'r0') : '') + '|' + o.yel.join('|');
+    if (!(o.sid in X.inc) || X.incSig[o.sid] !== o.sig) { X.inc[o.sid] = !!H && (o.cat === 'in' || (o.cat === 'prev' && !!X.reAdd)); X.incSig[o.sid] = o.sig; }
     o.inc = o.canInc && !!X.inc[o.sid];
   });
-  X.rows.sort(function(a, b){ var ra = a.red.length ? 0 : (a.yel.length ? 1 : 2), rb = b.red.length ? 0 : (b.yel.length ? 1 : 2); return ra - rb || String(a.v).localeCompare(String(b.v)) || String(a.cno).localeCompare(String(b.cno)); });
+  var ord = { chk: 0, 'in': 1, prev: 2, out: 3 };
+  X.rows.sort(function(a, b){ return ord[a.cat] - ord[b.cat] || String(a.v).localeCompare(String(b.v)) || String(a.cno).localeCompare(String(b.cno)); });
   X.drOk = drOk;
 }
 
@@ -8468,6 +8576,7 @@ function stlx_hbFile(inp){
       Object.keys(STLX_HBCOL).forEach(function(k){ var nm = STLX_HBCOL[k], js = []; hdr.forEach(function(h, j){ if (h === nm) js.push(j); }); if (!js.length) miss.push(nm); else if (js.length > 1) dup.push(nm); else col[k] = js[0]; });
       if (miss.length) throw new Error('원본에 없는 열: ' + miss.join(', '));
       if (dup.length) throw new Error('같은 이름 열이 두 번: ' + dup.join(', '));
+      var oLb = hdr.indexOf('임대인(건물)'), oBd = hdr.indexOf('건물명'), oFl = hdr.indexOf('층'), oTn = hdr.indexOf('임차인');   /* [v808] 같은 호실 중복 점검·전차인(열이 있으면) */
       var title = ''; for (var t = 0; t < hi; t++) { var tt = (A[t] || []).filter(function(x){ return x != null && String(x).trim(); }).join(' '); if (/조회기간/.test(tt)) title = tt; }
       var map = {}, n = 0, dupSid = 0, ref = XLSX.utils.decode_range(ws['!ref']);
       for (var r = hi + 1; r < A.length; r++) {
@@ -8479,7 +8588,9 @@ function stlx_hbFile(inp){
           state: String(row[col.state] == null ? '' : row[col.state]).trim(), meth: String(row[col.meth] == null ? '' : row[col.meth]).trim(), apr: String(row[col.apr] == null ? '' : row[col.apr]).trim(),
           amt: _stlxNum(row[col.amt]), v: String(row[col.v] == null ? '' : row[col.v]).trim(), done: String(row[col.done] == null ? '' : row[col.done]).trim(), exec: String(row[col.exec] == null ? '' : row[col.exec]).trim(),
           bank: String(row[col.bank] == null ? '' : row[col.bank]).trim(), acctRaw: acRaw, acctD: acRaw.replace(/\D/g, ''), acctNum: !!(acCell && acCell.t === 'n') || typeof row[col.acct] === 'number',
-          holder: String(row[col.holder] == null ? '' : row[col.holder]).trim() };
+          holder: String(row[col.holder] == null ? '' : row[col.holder]).trim(), idsT: String(row[col.cno] == null ? '' : row[col.cno]).trim(),
+          gp: (oLb >= 0 && oBd >= 0 && oFl >= 0) ? [String(row[col.dtxt] == null ? '' : row[col.dtxt]).trim(), String(row[oLb] == null ? '' : row[oLb]).trim(), String(row[oBd] == null ? '' : row[oBd]).trim(), _stlxId(row[oFl]), _stlxId(row[col.room])] : null,
+          tenant: oTn >= 0 ? String(row[oTn] == null ? '' : row[oTn]).trim() : '' };   /* [v808] */
       }
       if (!n) throw new Error('원본에 정산서 행이 없습니다');
       Object.keys(map).forEach(function(k){ if (map[k].dupe) map[k].state = '중복'; });
@@ -8498,7 +8609,7 @@ function stlx_hbFile(inp){
    · 계좌: 미러는 숫자 칸이라 앞자리 0이 빠짐 → 계약 정보 정산계좌('은행/계좌/예금주' 글자)와 숫자가 같을 때만 그 계좌(0 포함)를 씀 · 다르거나 없으면 차단
    · 열: 머리글 줄의 글자 칸이 제자리인지 확인 — 다르면 쓰지 않음(숫자 칸 머리글은 gviz가 지워서 위치로 읽음) */
 var STLX_RAWCOL = { sid: 2, dtxt: 3, room: 7, cno: 9, landlord: 10, state: 13, meth: 14, apr: 15, amt: 19, v: 21, done: 23, exec: 24, bank: 26, acct: 27, holder: 28 };
-var STLX_RAWHDR = { 3: '정산서', 10: '수분양자(임대인)', 13: '정산상태', 14: '정산방식', 15: '승인상태', 26: '정산계좌은행', 28: '정산계좌주명' };
+var STLX_RAWHDR = { 3: '정산서', 4: '임대인(건물)', 5: '건물명', 10: '수분양자(임대인)', 13: '정산상태', 14: '정산방식', 15: '승인상태', 26: '정산계좌은행', 28: '정산계좌주명' };   /* [v808] 4·5 추가(같은 호실 중복) */
 function _stlxLL(cno){
   var m = (typeof landlordAccountMap !== 'undefined' && landlordAccountMap) ? landlordAccountMap : {};
   var t = m[cno] || m[String(+cno)] || ''; if (!t) return null;
@@ -8550,7 +8661,7 @@ function _stlxRawLoad(force){
         var am = c[K.amt];
         map[sid] = { sid: sid, dtxt: g(K.dtxt), room: rv(K.room), cno: cno, landlord: g(K.landlord), state: g(K.state), meth: g(K.meth), apr: g(K.apr),
           amt: (am && typeof am.v === 'number') ? am.v : _stlxNum(g(K.amt)), v: g(K.v), done: g(K.done), exec: g(K.exec), bank: g(K.bank),
-          acctRaw: acctD, acctD: acctD, rawD: aD, acctNum: false, acctHow: how, holder: g(K.holder), ll: ll };
+          acctRaw: acctD, acctD: acctD, rawD: aD, acctNum: false, acctHow: how, holder: g(K.holder), ll: ll, idsT: g(K.cno), gp: [g(K.dtxt), g(4), g(5), rv(6), rv(K.room)], tenant: g(8) };   /* [v808] 묶인 계약·같은 호실·전차인 */
       }
       if (!n) throw new Error('정산내역에 정산서 행이 없습니다');
       var at = new Date();
@@ -8584,7 +8695,9 @@ function _stlxReady(){
   if (!X.drOk) why.push(X.drState === 'loading' ? '대응내역 불러오는 중(중도퇴실 점검)' : '대응내역이 없어 중도퇴실 점검을 못 함 — 새로고침 후 다시');
   var S = _stlxSum(); if (!S.n) why.push('포함한 행이 없습니다');
   if (X.human[3] && X.humanSig !== S.sig) { X.human[3] = false; X.humanSig = ''; }
-  if (!(X.human[0] && X.human[1] && X.human[2] && X.human[3])) why.push('확인 체크(계약해지·정산보류)');   /* [v805] 확인 1개 — 홈버튼 승인 취소 불필요 */
+  if (!(X.maps && X.maps.vacN)) why.push('계약 정보(오입금 점검)를 아직 못 읽음 — 새로고침 후 다시');   /* [v808] */
+  if (!(X.maps && X.maps.payN)) why.push('입금내역(청구서 점검)을 아직 못 읽음 — 새로고침 후 다시');
+  if (!(X.human[0] && X.human[1] && X.human[2] && X.human[3])) why.push('확인 체크(사전 검토 DM)');
   return why;
 }
 function stlx_copyCno(){
@@ -8604,8 +8717,8 @@ function stlx_bank(){
   if (!_stlxLSset('stlx_probe', { t: Date.now() })) { X.msg = '⛔ 이 브라우저에 출력 기록을 남길 수 없어 출력하지 않습니다(시크릿 창·저장 차단) — 같은 정산서 이중 출력을 막을 수 없기 때문'; _stlxRender(); return; }
   try { localStorage.removeItem('stlx_probe'); } catch(_){ }
   var rows = X.rows.filter(function(o){ return o.inc; });
-  /* 마지막 확인 — 포함 행은 🔴 없음(재출력 사유 제외)·원본 값 있음 */
-  var bad = rows.filter(function(o){ return !o.out || !o.hb || (o.red.length && !o.histOnly) || !o.out.bank || !o.out.acct || !(+o.out.amt > 0); });
+  /* 마지막 확인 — 포함 행은 ⛔ 없음·대조 값 있음 [v808] */
+  var bad = rows.filter(function(o){ return !o.out || !o.hb || o.red.length || !o.out.bank || !o.out.acct || !(+o.out.amt > 0); });
   if (bad.length) { X.msg = '⛔ 점검을 통과하지 못한 행이 ' + bad.length + '건 있어 출력하지 않습니다'; _stlxRender(); return; }
   var now = new Date(), stamp = _stlxYmd(now).replace(/-/g, '') + '-' + ('0' + now.getHours()).slice(-2) + ('0' + now.getMinutes()).slice(-2);
   var S = _stlxSum(), batch = 'S' + stamp + '-' + S.n;
@@ -8626,9 +8739,10 @@ function stlx_bank(){
   var bl = _stlxBatches(); bl.push({ id: batch, t: t0, n: S.n, amt: S.amt, file: fname, rows: rows.map(function(o){ return { sid: o.sid, cno: o.out.code, key: o.out.key, amt: +o.out.amt, d: o.dtxt }; }) });
   if (!_stlxLSset('stlx_hist_v1', hist) || !_stlxLSset('stlx_batch_v1', bl.slice(-30))) { X.msg = '⛔ 출력 기록을 저장하지 못해 출력하지 않습니다'; _stlxRender(); return; }
   try { XLSX.writeFile(wb, fname, { bookType: 'xlsx' }); }
-  catch(e){ X.msg = '⛔ 파일을 만들지 못했습니다: ' + e.message + ' — 기록은 남았으니, 다시 받으려면 행마다 재출력 사유를 적어 주세요'; _stlxRender(); return; }
-  X.batch = { id: batch, file: fname, n: S.n, amt: S.amt, sub: S.sub, at: now, snap: X.rows.map(function(o){ return o; }), human: X.human.slice(), hbName: X.hb.name, hbTitle: X.hb.title };
+  catch(e){ X.msg = '⛔ 파일을 만들지 못했습니다: ' + e.message + ' — 기록은 남았으니, 다시 받으려면 앞서 받음에서 [다시 넣기]'   /* [v808] */; _stlxRender(); return; }
+  X.batch = { id: batch, file: fname, n: S.n, amt: S.amt, sub: S.sub, at: now, snap: X.rows.map(function(o){ return o; }), human: X.human.slice(), hbName: X.hb.name, hbTitle: X.hb.title, reAdd: !!X.reAdd };   /* [v808] */
   X.msg = '✅ ' + fname + ' — 신한 기업뱅킹 대량이체에 올린 뒤 건수 ' + S.n + '건 · 합계 ' + _stlxWon(S.amt) + '가 같은지 확인하고 결재하세요. 첫 실행은 1~2건 소액 시험 권장.';
+  X.reAdd = false;   /* [v808] 받은 건은 다시 '앞서 받음'(기본 빠짐) — 두 번 받기 방지 */
   _stlxBuild(); _stlxRender();
 }
 
@@ -8636,16 +8750,16 @@ function stlx_bank(){
 function stlx_list(){
   var X = STLX; if (!X || typeof XLSX === 'undefined') return;
   var B = X.batch, rows = B ? B.snap : X.rows, now = B ? B.at : new Date();
-  var head = ['배치번호', '포함', '차단 사유(🔴)', '확인 필요(🟡)', '참고', '정산서 고유번호', '계약번호', '정산서', '정산 예정일', '정산금(대시보드)', '정산금(원본)', '대위변제', '은행', '은행코드', '계좌(뒤 4자리)', '예금주', '임대인', '호실', '출금통장표시', '입금통장표시', '원본 정산상태', '원본 승인상태', '재출력 사유'];
+  var head = ['배치번호', '포함', '제외 사유(⛔)', '확인 후 포함(🟡)', '메모', /* [v808] */ '정산서 고유번호', '계약번호', '정산서', '정산 예정일', '정산금(대시보드)', '정산금(원본)', '대위변제', '은행', '은행코드', '계좌(뒤 4자리)', '예금주', '임대인', '호실', '출금통장표시', '입금통장표시', '정산상태(대조)', '승인상태(참고)', '앞서 받음(배치)', '전차인'];
   var aoa = [head];
   rows.forEach(function(o){ var h = o.hb || {}, u = o.out || {};
     aoa.push([B ? B.id : '(미출력)', o.inc ? 'O' : '', o.red.join(' / '), o.yel.join(' / '), o.info.join(' / '), o.sid, o.cno, o.dtxt, o.v, o.amt, (h.amt == null || isNaN(h.amt)) ? '' : h.amt, o.sub || 0,
-      h.bank || '', u.bank || '', h.acctD ? '****' + h.acctD.slice(-4) : '', u.holder || '', h.landlord || o.landlord || '', h.room || o.room || '', u.outM || '', u.inM || '', h.state || '', h.apr || '', X.why[o.sid] || '']); });
+      h.bank || '', u.bank || '', h.acctD ? '****' + h.acctD.slice(-4) : '', u.holder || '', h.landlord || o.landlord || '', h.room || o.room || '', u.outM || '', u.inM || '', h.state || '', h.apr || '', (o.prev ? (o.prev.b || '') : ''), o.tenant || '']); });
   var ws = XLSX.utils.aoa_to_sheet(aoa); ws['!cols'] = head.map(function(_, i){ return { wch: [16, 5, 40, 40, 24][i] || 13 }; });
   var S = B ? { n: B.n, amt: B.amt, sub: B.sub } : _stlxSum(), hm = B ? B.human : X.human;
   var sum = [['항목', '값'], ['배치번호', B ? B.id : '(미출력 — 미리보기)'], ['출력 시각', now.toLocaleString()], ['신한 파일', B ? B.file : ''], ['포함 건수', S.n], ['합계', S.amt], ['대위변제 포함액', S.sub],
     ['대상(카드)', X.card ? X.card.n + '건 · ' + X.card.rs + ' ~ ' + X.card.re : ''], ['대조 기준(원본)', (B ? B.hbName : (X.hb && X.hb.name)) || ''], ['기준 시각·조회기간', (B ? B.hbTitle : (X.hb && X.hb.title)) || ''],
-    ['홈버튼: 정산 안 함(정산 계좌 미입금 — 승인 상태 무관)' /* [v805] */, hm[0] ? '확인' : ''], ['홈버튼: 계약해지·정산보류 없음', hm[1] ? '확인' : ''], ['슬랙: 해지·보류·계좌변경 확인', hm[2] ? '확인' : ''], ['합계 = 신한 업로드 화면', hm[3] ? '확인' : '']];
+    ['확인 체크 — 오늘 사전 검토 DM의 해지·보류 건' /* [v808] */, (hm[0] && hm[3]) ? '확인' : ''], ['앞서 받은 건 다시 넣기', (B ? B.reAdd : X.reAdd) ? '예' : '아니요']];
   var wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, '정산대상리스트'); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(sum), '점검 요약');
   var stamp = _stlxYmd(now).replace(/-/g, '') + '-' + ('0' + now.getHours()).slice(-2) + ('0' + now.getMinutes()).slice(-2);
   try { XLSX.writeFile(wb, '정산대상리스트_점검표_' + stamp + (B ? '_' + B.id : '_미리보기') + '.xlsx'); } catch(e){ X.msg = '⛔ 점검표를 만들지 못했습니다: ' + e.message; _stlxRender(); }
@@ -8675,16 +8789,22 @@ function stlx_resFile(inp){
         var row = A[r] || []; var code = _normCno(_stlxId(row[c.code])); if (!code) continue;
         var key = String(row[c.key] == null ? '' : row[c.key]).trim(), amt = _stlxNum(row[c.amt]), stt = String(row[c.st] == null ? '' : row[c.st]).trim(), wy = c.why >= 0 ? String(row[c.why] == null ? '' : row[c.why]).trim() : '';
         var cand = pool.filter(function(p){ return !p.used && p.cno === code && p.key === key && p.amt === amt; });
+        if (cand.length > 1) { var cs1 = {}; cand.forEach(function(p){ cs1[p.sid] = 1; }); if (Object.keys(cs1).length === 1) { cand.forEach(function(p){ p.used = true; }); cand = [cand[cand.length - 1]]; } }   /* [v808] 다시 받은 같은 정산서 */
         var tx = stt + ' ' + wy, res = /불능|오류|실패|에러|거절|취소/.test(tx) ? '실패' : (/정상|성공|완료/.test(tx) ? '성공' : '미확인');
         if (cand.length !== 1) res = '미확인';
         if (cand.length === 1) cand[0].used = true;
         if (res === '성공') ok++; else if (res === '실패') ng++; else un++;
         out.push({ b: cand.length === 1 ? cand[0].b : '', sid: cand.length === 1 ? cand[0].sid : '', cno: code, key: key, amt: amt, d: cand.length === 1 ? cand[0].d : key, res: res, why: (cand.length !== 1 ? (cand.length ? '같은 조건 ' + cand.length + '건 — 직접 확인' : '출력 기록에 없음') + ' · ' : '') + (wy || stt) });
       }
-      X.res = { name: f.name, rows: out, ok: ok, ng: ng, un: un };
+      /* [v808] 지급 기록 — 성공 건(출력 기록과 1:1로 맞은 것만)을 이 브라우저에 남겨 다음부터 자동 제외 */
+      var paid = _stlxPaidAll(), pday = _stlxYmd(new Date()), pn = 0, plim = Date.now() - 400 * 864e5;
+      Object.keys(paid).forEach(function(k){ var d0 = _bfPd(paid[k] && paid[k].d); if (!d0 || d0.getTime() < plim) delete paid[k]; });
+      out.forEach(function(r2){ if (r2.res === '성공' && r2.sid) { paid[r2.sid] = { d: pday, b: r2.b, a: r2.amt }; pn++; } });
+      var psv = pn ? _stlxLSset('stlx_paid_v1', paid) : true;
+      X.res = { name: f.name, rows: out, ok: ok, ng: ng, un: un, paidN: pn, paidSaved: psv };
     } catch(err){ X.resErr = err && err.message || String(err); }
     try { inp.value = ''; } catch(_){ }
-    _stlxRender();
+    _stlxBuild(); _stlxRender();   /* [v808] 지급 기록 반영 */
   };
   rd.readAsArrayBuffer(f);
 }
@@ -8730,26 +8850,29 @@ function _stlxCss(){
     '.stlx-go{margin-top:12px;border-top:1px solid #E2E8F0;padding-top:12px}.stlx-go>label{display:flex;gap:8px;align-items:flex-start;font-size:12.5px;font-weight:800;color:#0F172A;cursor:pointer;margin-bottom:10px;line-height:1.5}.stlx-go>label input{margin-top:3px}',
     '.stlx-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.stlx-btn.big{padding:10px 18px;font-size:13.5px}.stlx-links{font-size:11.5px;color:#94A3B8}.stlx-links a{color:#1D4ED8;cursor:pointer;font-weight:800;text-decoration:underline}',
     '.stlx-more{margin-top:14px}.stlx-more>summary{cursor:pointer;font-size:12px;font-weight:800;color:#475569}.stlx-more .stlx-sec{margin-top:8px}',
-    '@media (max-width:720px){.stlx-sum{grid-template-columns:1fr}}'
+    '@media (max-width:720px){.stlx-sum{grid-template-columns:1fr}}',
+    /* [v808] 요약 4칸 · 앞서 받음 한 줄 · 메모 */
+    '.stlx-sum.q4{grid-template-columns:repeat(4,minmax(0,1fr))}.stlx-sum .inc b{color:#166534}.stlx-sum .chk b{color:#B45309}.stlx-sum .prev b{color:#1D4ED8}.stlx-sum .out b{color:#B91C1C}',
+    '.stlx-prev{background:#EFF6FF;border:1px solid #BFDBFE;color:#1E3A8A;border-radius:8px;padding:8px 10px;font-size:12px;font-weight:800;margin:0 0 10px;line-height:1.6}.stlx-t .ps{color:#1D4ED8;font-weight:700}.stlx-t tr.prev td{background:#F8FAFF}.stlx-t tr.chk td{background:#FFFBEB}.stlx-t tr.out td{background:#FFF7F7}.stlx-t .memo{color:#64748B;font-weight:600}.stlx-all{display:inline-flex;gap:4px;align-items:center;cursor:pointer;font-weight:800}',
+    '@media (max-width:720px){.stlx-sum.q4{grid-template-columns:repeat(2,minmax(0,1fr))}}'
   ].join('\n');
   document.head.appendChild(st);
 }
-function _stlxRender(){   /* [v804] 심플 화면 — 대조 상태 한 줄 · 요약 3칸 · 표 하나 · 확인 체크 1개 · 받기 버튼 · 나머지는 '더보기' */
+function _stlxRender(){   /* [v808] 정산서 = 이체 파일 — 대조 상태 · 앞서 받음 한 줄 · 요약 4칸 · 표 · 확인 체크 1개 · 받기 · 더보기 */
   var X = STLX; if (!X) return;
   _stlxCss();
   var ov = document.getElementById('stlxOv');
   if (!ov) { ov = document.createElement('div'); ov.id = 'stlxOv'; ov.className = 'stlx-ov'; ov.onclick = function(e){ if (e.target === ov) stlx_close(); }; document.body.appendChild(ov); }
   var C = X.card || {}, rows = X.rows || [], H = X.hb, S = _stlxSum(), why = _stlxReady();
-  var cat = function(o){ if (o.histOnly) return 'yel'; if (o.red.length) return 'red'; if (!H || !o.out) return 'wait'; return o.yel.length ? 'yel' : 'ok'; };
-  var N = { ok: 0, yel: 0, red: 0, wait: 0 }, okAmt = 0;
-  rows.forEach(function(o){ var c = cat(o); N[c]++; if (c === 'ok') okAmt += Math.round(o.amt || 0); });
-  var tab = X.tab || 'all'; if (tab !== 'all' && !N[tab]) tab = 'all';
-  var ord = { yel: 0, ok: 1, wait: 1, red: 2 };
-  var vis = rows.filter(function(o){ return tab === 'all' || cat(o) === tab; }).slice().sort(function(a, b){ return ord[cat(a)] - ord[cat(b)] || String(a.v).localeCompare(String(b.v)) || String(a.cno).localeCompare(String(b.cno)); });
+  var cat = function(o){ return (!H && !o.red.length) ? 'wait' : o.cat; };
+  var N = { 'in': 0, chk: 0, prev: 0, out: 0, wait: 0 }, chkInc = 0;
+  rows.forEach(function(o){ var c = cat(o); N[c]++; if (c === 'chk' && o.inc) chkInc++; });
+  var tab = X.tab || 'all';
+  var vis = rows.filter(function(o){ return tab === 'all' || (tab === 'inc' ? o.inc : cat(o) === tab); });
   var hm2 = function(d){ return (d instanceof Date) ? ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2) : ''; };
   var lk = function(t, js){ return '<a class="stlx-lk" onclick="' + js + '">' + t + '</a>'; };
   var src = X.rawState === 'loading' ? '⏳ 정산관리 rawdata를 새로 읽는 중…'
-    : H ? ('<span class="stlx-ok">✓</span> ' + (H.src === 'raw' ? '정산관리 rawdata 자동 대조 · ' + hm2(H.at) + ' 기준' : '홈버튼 파일로 대조 · ' + _stlxE(H.name)) + ' ' + lk(H.src === 'raw' ? '다시 읽기' : 'rawdata로 대조', '_stlxRawLoad(1)')
+    : H ? ('<span class="stlx-ok">✓</span> ' + (H.src === 'raw' ? '정산관리 rawdata 자동 대조 · ' + hm2(H.at) + ' 기준' : '홈버튼 파일로 계좌 대조 · ' + _stlxE(H.name)) + ' ' + lk(H.src === 'raw' ? '다시 읽기' : 'rawdata로 대조', '_stlxRawLoad(1)')
           + (H.only ? ' · <span class="stlx-warn">새로 생긴 미지급 ' + H.only + '건 — 화면 새로고침 뒤 다시 열면 들어옴</span>' : '')
           + (H.dupSid ? ' · <span class="stlx-red">같은 정산서 번호 두 번 ' + H.dupSid + '건</span>' : ''))
     : X.rawState === 'fail' ? '<span class="stlx-red">⛔ rawdata를 읽지 못했습니다 — ' + _stlxE(X.rawErr) + '</span> ' + lk('다시 읽기', '_stlxRawLoad(1)') : '';
@@ -8758,44 +8881,63 @@ function _stlxRender(){   /* [v804] 심플 화면 — 대조 상태 한 줄 · �
     + '<div class="stlx-b"><div class="stlx-src">' + src + '</div>'
     + (X.mismatch ? '<div class="stlx-bad">⛔ ' + _stlxE(X.mismatch) + '</div>' : '')
     + (X.hbErr ? '<div class="stlx-bad">⛔ ' + _stlxE(X.hbErr) + '</div>' : '');
-  /* 요약 3칸 — 누르면 그 행만 보기 */
-  h += '<div class="stlx-sum">' + [['ok', '✅ 이체 가능', N.ok, N.ok ? _stlxWon(okAmt) : '—'], ['yel', '🟡 확인 필요', N.yel, N.yel ? '확인한 뒤 체크하면 포함' : '—'], ['red', '⛔ 제외', N.red, N.red ? '사유는 표에' : '—']].map(function(t){
-      return '<button class="' + t[0] + (tab === t[0] ? ' on' : '') + '" onclick="stlx_tab(\'' + (tab === t[0] ? 'all' : t[0]) + '\')"><span>' + t[1] + '</span><b>' + t[2] + '<small>건</small></b><span>' + t[3] + '</span></button>'; }).join('') + '</div>';
+  /* 앞서 받음 — 한 줄로 한 번에 넣고 빼기(재출력 사유 없음) */
+  if (N.prev) {
+    var tset = {}; rows.forEach(function(o){ if (cat(o) === 'prev' && o.prev && o.prev.t) tset[_stlxPrevT(o.prev.t)] = o.prev.t; });
+    var tl = Object.keys(tset).sort(function(a, b){ return tset[a] - tset[b]; }), tt = tl.slice(0, 3).join('·') + (tl.length > 3 ? ' 외' : '');
+    h += '<div class="stlx-prev">↩ 앞서 받은 정산서 ' + N.prev + '건' + (tt ? '(' + _stlxE(tt) + ')' : '')
+      + (X.reAdd ? ' — 다시 넣었습니다. 그 파일을 신한에 올렸다면 ' + lk('다시 빼기', 'stlx_reAdd(false)') : ' — 기본으로 뺐습니다. 그 파일을 신한에 올리지 않았다면 ' + lk('다시 넣기', 'stlx_reAdd(true)')) + '</div>';
+  }
+  /* 요약 4칸 — 누르면 그 행만 보기 */
+  h += '<div class="stlx-sum q4">' + [
+      ['inc', '⬇ 파일에 들어감', S.n, S.n ? _stlxWon(S.amt) : '—'],
+      ['chk', '🟡 확인 후 포함', N.chk, N.chk ? (chkInc ? chkInc + '건 넣음' : '확인한 뒤 체크하면 들어감') : '—'],
+      ['prev', '↩ 앞서 받음', N.prev, N.prev ? (X.reAdd ? '다시 넣음' : '기본으로 뺌') : '—'],
+      ['out', '⛔ 제외', N.out, N.out ? '사유는 표에' : '—']
+    ].map(function(t){ return '<button class="' + t[0] + (tab === t[0] ? ' on' : '') + '" onclick="stlx_tab(\'' + (tab === t[0] ? 'all' : t[0]) + '\')"><span>' + t[1] + '</span><b>' + t[2] + '<small>건</small></b><span>' + t[3] + '</span></button>'; }).join('') + '</div>';
   /* 표 — 상태는 첫 사유 한 줄(마우스를 올리면 전체) */
-  h += '<div class="stlx-tw"><table class="stlx-t"><thead><tr><th>포함</th><th>계약번호</th><th>임대인 · 호실</th><th class="r">정산금</th><th>은행 · 계좌</th><th>상태</th></tr></thead><tbody>'
+  var TRIV = /통장표시 줄임|예금주≠임대인|앞자리 0 복원/;
+  var allT = vis.filter(function(o){ return _stlxAllT(o, X, true); }), allOn = allT.length > 0 && allT.every(function(o){ return o.inc; });
+  h += '<div class="stlx-tw"><table class="stlx-t"><thead><tr><th><label class="stlx-all" title="보이는 행 전체 선택 · 🟡 확인 후 포함은 행마다(🟡 칸을 누른 뒤 전체 선택하면 🟡만)"><input type="checkbox" ' + (allOn ? 'checked ' : '') + (allT.length ? '' : 'disabled ') + 'onchange="stlx_incAll(this.checked)"> 전체</label></th><th>계약번호</th><th>임대인 · 호실</th><th>전차인</th><th class="r">정산금</th><th>은행 · 계좌</th><th>상태</th></tr></thead><tbody>'
     + (vis.map(function(o){
         var hb = o.hb || {}, sq = _stlxE(o.sid).replace(/'/g, ''), c = cat(o);
-        var tip = o.red.map(function(t){ return '⛔ ' + t; }).concat(o.yel.map(function(t){ return '🟡 ' + t; }), o.info.map(function(t){ return 'ⓘ ' + t; })).join('\n') || '점검 통과';
-        var first = o.red.length ? o.red[0] : (o.yel[0] || ''), more = o.red.length + o.yel.length - 1;
-        var st = c === 'ok' ? '<span class="stlx-ok">✅ 이체 가능</span>' : (c === 'wait' ? '⏳ 대조 중' : '<span class="' + (c === 'red' ? 'rs' : 'ys') + '">' + (c === 'red' ? '⛔ ' : '🟡 ') + _stlxE(first) + (more > 0 ? ' <small>외 ' + more + '</small>' : '') + '</span>');
-        var box = c === 'red' ? '<span class="stlx-no">—</span>' : '<input type="checkbox" ' + (o.inc ? 'checked ' : '') + (o.canInc ? '' : 'disabled ') + 'onchange="stlx_inc(\'' + sq + '\',this.checked)">'
-          + (o.histOnly ? '<br><input type="text" id="stlxWhy_' + sq + '" placeholder="재출력 사유" value="' + _stlxE(X.why[o.sid] || '') + '" onchange="stlx_why(\'' + sq + '\',this)">' : '');
-        return '<tr class="' + (c === 'ok' ? '' : c) + '"><td>' + box + '</td><td>' + _stlxE(o.cno) + '</td><td>' + _stlxE(hb.landlord || o.landlord || '') + ' ' + _stlxE(hb.room || o.room || '') + '</td>'
+        var memo = o.info.filter(function(t){ return !TRIV.test(t); });
+        var tip = o.red.map(function(t){ return '⛔ ' + t; }).concat(o.yel.map(function(t){ return '🟡 ' + t; }), o.prev ? ['↩ 앞서 받음 ' + (o.prev.b || '')] : [], o.info.map(function(t){ return '📝 ' + t; })).join('\n') || '점검 통과';
+        var st;
+        if (c === 'wait') st = '⏳ 대조 중';
+        else if (c === 'out') st = '<span class="rs">⛔ ' + _stlxE(o.red[0]) + (o.red.length > 1 ? ' <small>외 ' + (o.red.length - 1) + '</small>' : '') + '</span>';
+        else if (c === 'chk') st = '<span class="ys">🟡 ' + _stlxE(o.yel[0]) + (o.yel.length > 1 ? ' <small>외 ' + (o.yel.length - 1) + '</small>' : '') + '</span>';
+        else if (c === 'prev') st = '<span class="ps">↩ 앞서 받음' + (o.prev && o.prev.t ? '(' + _stlxE(_stlxPrevT(o.prev.t)) + ')' : '') + '</span>';
+        else st = '<span class="stlx-ok">✅ 이체</span>';
+        if (c !== 'out' && c !== 'wait' && memo.length) st += ' <span class="memo">📝 ' + _stlxE(memo[0]) + (memo.length > 1 ? ' 외 ' + (memo.length - 1) : '') + '</span>';
+        var box = c === 'out' ? '<span class="stlx-no">—</span>' : '<input type="checkbox" ' + (o.inc ? 'checked ' : '') + (o.canInc ? '' : 'disabled ') + 'onchange="stlx_inc(\'' + sq + '\',this.checked)">';
+        return '<tr class="' + (c === 'in' ? '' : c) + '"><td>' + box + '</td><td>' + _stlxE(o.cno) + '</td><td>' + _stlxE(hb.landlord || o.landlord || '') + ' ' + _stlxE(hb.room || o.room || o.vroom || '') + '</td><td>' + _stlxE(o.tenant || '') + '</td>'
           + '<td class="r">' + _stlxWon(o.amt) + '</td><td>' + _stlxE(String(hb.bank || '').replace(/은행$/, '')) + (hb.acctD ? ' ••' + _stlxE(hb.acctD.slice(-4)) : '') + '</td>'
           + '<td class="st" title="' + _stlxE(tip) + '">' + st + '</td></tr>';
-      }).join('') || '<tr><td colspan="6" class="stlx-empty">' + (X.rawState === 'loading' ? 'rawdata 읽는 중…' : '해당 행이 없습니다') + '</td></tr>')
+      }).join('') || '<tr><td colspan="7" class="stlx-empty">' + (X.rawState === 'loading' ? 'rawdata 읽는 중…' : '해당 행이 없습니다') + '</td></tr>')
     + '</tbody></table></div>';
   /* 확인 1개 + 받기 */
   var allChk = X.human[0] && X.human[1] && X.human[2] && X.human[3];
-  h += '<div class="stlx-go"><label><input type="checkbox" ' + (allChk ? 'checked ' : '') + 'onchange="stlx_humanAll(this.checked)"><span>계약해지·정산보류(홈버튼·슬랙)를 확인했고, 홈버튼 정산 계좌에는 입금하지 않습니다</span></label>'   /* [v805] */
+  h += '<div class="stlx-go"><label><input type="checkbox" ' + (allChk ? 'checked ' : '') + 'onchange="stlx_humanAll(this.checked)"><span>오늘 사전 검토 DM의 해지·보류 건을 확인했습니다</span></label>'
     + '<div class="stlx-row"><button class="stlx-btn pri big" onclick="stlx_bank()" ' + (why.length ? 'disabled' : '') + '>⬇ 신한 대량이체 파일 받기 · ' + S.n + '건 · ' + _stlxWon(S.amt) + '</button>'
     + '<span class="stlx-links"><a onclick="stlx_list()">점검표 받기</a> · <a onclick="stlx_copyCno()">계약번호 복사(슬랙 확인용)</a></span></div>'
     + '<textarea id="stlxCnoBox" style="display:none;width:100%;height:54px;margin-top:6px;font-size:11px"></textarea>'
     + (why.length ? '<div class="stlx-why">받기 전에: ' + why.map(_stlxE).join(' · ') + '</div>' : '<div class="stlx-why">받은 파일을 신한 기업뱅킹 대량이체에 올리고, 업로드 화면의 건수·합계가 같은지 본 뒤 결재하세요.</div>')
     + (X.msg ? '<div class="stlx-msg">' + _stlxE(X.msg) + '</div>' : '') + '</div>';
-  /* 더보기 — 예정일 지난 건 · 홈버튼 파일(선택) · 이체 결과 대사 */
+  /* 더보기 — 예정일 지난 건 · 홈버튼 파일(계좌 대조) · 이체 결과 대사(지급 기록) */
   var lateN = (C.late || []).length, lateAmt = (C.late || []).reduce(function(a, s){ return a + (s.amt || 0); }, 0), R = X.res;
   var drop = function(id, fn, txt, acc){ return '<div class="stlx-drop" onclick="document.getElementById(\'' + id + '\').click()" ondragover="event.preventDefault();this.classList.add(\'on\')" ondragleave="this.classList.remove(\'on\')" ondrop="event.preventDefault();this.classList.remove(\'on\');' + fn + '({files:event.dataTransfer.files})">' + txt + '<input type="file" id="' + id + '" accept="' + acc + '" style="display:none" onchange="' + fn + '(this)"></div>'; };
-  h += '<details class="stlx-more"' + (X.moreOpen ? ' open' : '') + ' ontoggle="if(window.STLX)STLX.moreOpen=this.open"><summary>더보기 — 예정일 지난 건 · 홈버튼 파일로 대조 · 이체 결과 대사</summary>'
-    + (lateN ? '<div class="stlx-sec"><label class="ln" style="display:inline-flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" ' + (X.lateOn ? 'checked ' : '') + 'onchange="stlx_late(this.checked)"> 예정일 지난 미지급 <b>' + lateN + '건 · ' + _stlxWon(lateAmt) + '</b>도 표에 넣기 (행마다 🟡 확인)</label></div>' : '')
-    + '<div class="stlx-sec"><h4>홈버튼 파일로 대조 (선택)</h4><div class="ln" style="color:#64748B">rawdata가 늦게 반영됐거나 ⛔ 계좌 건을 풀 때 — 홈버튼 → 정산서 목록 → 엑셀 내려받기 → 그 파일을 열지 말고 아래에 놓기 (브라우저 안에서만 읽음)</div>'
+  h += '<details class="stlx-more"' + (X.moreOpen ? ' open' : '') + ' ontoggle="if(window.STLX)STLX.moreOpen=this.open"><summary>더보기 — 예정일 지난 건 · 홈버튼 파일로 계좌 대조 · 이체 결과 대사(지급 기록)</summary>'
+    + (lateN ? '<div class="stlx-sec"><label class="ln" style="display:inline-flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" ' + (X.lateOn ? 'checked ' : '') + 'onchange="stlx_late(this.checked)"> 예정일 지난 미지급 <b>' + lateN + '건 · ' + _stlxWon(lateAmt) + '</b>도 표에 넣기 — 🟡 확인 후 포함(앞서 받은 건·지급 기록은 자동으로 빠짐)</label></div>' : '')
+    + '<div class="stlx-sec"><h4>홈버튼 파일로 계좌 대조 (선택)</h4><div class="ln" style="color:#64748B">⛔ 계좌 건(앞자리 0 확인 불가·계약 정보와 다름)을 풀 때 — 홈버튼 → 정산서 목록 → 엑셀 내려받기 → 그 파일을 열지 말고 아래에 놓기 (브라우저 안에서만 읽음)</div>'
     + drop('stlxHbIn', 'stlx_hbFile', '홈버튼 정산서 목록 엑셀을 끌어다 놓거나 눌러서 선택', '.xlsx,.xls') + '</div>'
-    + '<div class="stlx-sec"><h4>이체 후 — 결과 대사</h4>' + drop('stlxResIn', 'stlx_resFile', '신한 이체결과 파일을 끌어다 놓거나 눌러서 선택 — 입금인코드·업체사용key·금액으로 출력 기록과 맞춤', '.xlsx,.xls,.csv')
+    + '<div class="stlx-sec"><h4>이체 후 — 결과 대사 · 지급 기록</h4>' + drop('stlxResIn', 'stlx_resFile', '신한 이체결과 파일을 끌어다 놓거나 눌러서 선택 — 성공 건은 \'신한 지급 완료\'로 기록돼 다음부터 자동 제외', '.xlsx,.xls,.csv')
     + (X.resErr ? '<div class="stlx-bad">⛔ ' + _stlxE(X.resErr) + '</div>' : '')
-    + (R ? '<div class="ln" style="margin-top:6px">결과: <b>' + _stlxE(R.name) + '</b> · <span class="stlx-ok">성공 ' + R.ok + '</span> · <span class="stlx-red">실패 ' + R.ng + '</span> · <span class="stlx-warn">미확인 ' + R.un + '</span> <button class="stlx-btn pri2" onclick="stlx_payLog()">KRG 지급 기록 받기</button></div>'
+    + (R ? '<div class="ln" style="margin-top:6px">결과: <b>' + _stlxE(R.name) + '</b> · <span class="stlx-ok">성공 ' + R.ok + '</span> · <span class="stlx-red">실패 ' + R.ng + '</span> · <span class="stlx-warn">미확인 ' + R.un + '</span>'
+        + (R.paidN ? ' · <b>' + (R.paidSaved ? '지급 기록 ' + R.paidN + '건 저장' : '⛔ 지급 기록 저장 실패') + '</b>' : '') + ' <button class="stlx-btn pri2" onclick="stlx_payLog()">KRG 지급 기록 받기</button></div>'
       + (R.ng + R.un ? '<div class="stlx-tw" style="max-height:180px;margin-top:6px"><table class="stlx-t"><thead><tr><th>결과</th><th>계약번호</th><th>정산서</th><th class="r">금액</th><th>사유</th></tr></thead><tbody>' + R.rows.filter(function(r){ return r.res !== '성공'; }).map(function(r){ return '<tr><td class="' + (r.res === '실패' ? 'rs' : 'ys') + '">' + r.res + '</td><td>' + _stlxE(r.cno) + '</td><td>' + _stlxE(r.d) + '</td><td class="r">' + _stlxWon(r.amt) + '</td><td>' + _stlxE(r.why) + '</td></tr>'; }).join('') + '</tbody></table></div>' : '') : '')
     + '</div>'
-    + /* [v805] */ '<div class="stlx-note" style="margin-top:8px">🔒 대시보드는 파일만 만듭니다(은행 접속·이체·시트 쓰기 없음) · 홈버튼은 정산하지 않음(승인·실패 상태는 참고만) · 계좌 앞자리 0은 계약 정보 정산계좌와 숫자가 같을 때만 복원 · 같은 정산서는 이 브라우저에서 두 번 나오지 않음(재출력은 사유 입력) · 이체는 신한 기업뱅킹에서 업로드·결재(작성자·승인자 분리 권장) · 첫 실행은 1~2건 소액 시험</div>'
+    + '<div class="stlx-note" style="margin-top:8px">🔒 대시보드는 파일만 만듭니다(은행 접속·이체·시트 쓰기 없음) · 오입금 판단은 사전 검토와 같은 기준 · 계좌 앞자리 0은 계약 정보 정산계좌와 숫자가 같을 때만 복원 · 앞서 받은 정산서는 기본으로 빠짐 · 지급 기록은 이 브라우저에 남음 · 이체는 신한 기업뱅킹에서 업로드·결재(작성자·승인자 분리 권장)</div>'
     + '</details>';
   h += '</div></div>';
   var keepY = ov.scrollTop; ov.innerHTML = h; ov.scrollTop = keepY;
