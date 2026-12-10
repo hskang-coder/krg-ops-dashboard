@@ -13822,7 +13822,8 @@ function _dlqInsAll(){
   var rows = window._dlqTableRows || [];
   var C = _dlqGradeCtx(), T = new Date(C.T);
   var todo = _dlqInsTodoRows();
-  var key = C.key + '|' + rows.length + '|' + (todo ? (todo.length + ':' + ((window._ytd && window._ytd.at) || 0) + ':' + ((window.__dlqInsTodo && window.__dlqInsTodo.at) || 0)) : 'none');
+  var REG = null; if (DLQ_INS_REG_ON === true) { try { REG = _dlqInsRegData(); } catch(e){ REG = null; } }   /* [v806] 오늘 지시 등록 */
+  var key = C.key + '|' + rows.length + '|' + (todo ? (todo.length + ':' + ((window._ytd && window._ytd.at) || 0) + ':' + ((window.__dlqInsTodo && window.__dlqInsTodo.at) || 0)) : 'none') + (DLQ_INS_REG_ON === true ? '|reg:' + _dlqInsRegSig(REG) : '');
   var M = window.__dlqInsMemo;
   if (M && M.key === key) return M;
   var names = {};
@@ -13838,6 +13839,7 @@ function _dlqInsAll(){
     var k = String(r.cno).trim();
     try { M.map[k] = _dlqInsOne(r, C, T, TI); } catch(e){ M.err++; if (M.err <= 3) console.warn('[v791] 지시 계산 오류 — 예전 칸으로 표시:', k, e); }
   });
+  if (REG) { try { _dlqInsRegOverlay(M, rows, REG, T); } catch(e){ console.warn('[v806] 지시 등록 표시 오류 — 열 때마다 계산으로 표시:', e); } }
   window.__dlqInsMemo = M;
   return M;
 }
@@ -13945,11 +13947,12 @@ function _dlqInsCss(){
 }
 function _dlqInsTh(){
   if (!_dlqInsOn()) return '<th>최근 대응 내용</th>';
-  return '<th class="dlq-ins-th" title="지시사항(B안) — 오늘 지시: 대표 지시 기준표(' + _dlqInsEsc(DLQ_INS_VER) + ')를 오늘 데이터에 적용해 자동 생성(대시보드를 열 때마다 다시 계산) · 그 아래: 안 끝난 회의 지시(To-do, 참고) · 맨 아래: 최근 대응 내용 · 문구를 누르면 추가 지시">지시사항 · 최근 대응</th>';
+  return '<th class="dlq-ins-th" title="지시사항(B안) — 오늘 지시: 대표 지시 기준표(' + _dlqInsEsc(DLQ_INS_VER) + ')를 오늘 데이터에 적용해 자동 생성(' + (DLQ_INS_REG_ON === true ? '매일 08:20 연체 인원 확정 뒤 자동 등록해 그날 고정 · 등록 전에는 대시보드를 열 때마다 계산' : '대시보드를 열 때마다 다시 계산') + ') · 그 아래: 안 끝난 회의 지시(To-do, 참고) · 맨 아래: 최근 대응 내용' + (DLQ_INS_REG_ON === true ? '(등록 때 기준 + 그 뒤 새 대응)' : '') + ' · 문구를 누르면 추가 지시">지시사항 · 최근 대응</th>';
 }
 function _dlqInsBar(rows){
   if (DLQ_INS_ON !== true) return '';
   try { _dlqInsCss(); } catch(_){}
+  if (DLQ_INS_REG_ON === true) { try { _dlqInsRegCss(); } catch(_){} }
   if (!_dlqInsOn()) return '<div class="dlq-ins-bar off">📋 지시사항 열이 꺼져 있습니다 — 마지막 열은 예전처럼 최근 대응 내용만 보입니다<button onclick="event.stopPropagation();dlqInsSetView(\'b\')">지시사항 보기</button></div>';
   var nR = 0, nT = 0, err = 0, M = null;
   try {
@@ -13958,7 +13961,7 @@ function _dlqInsBar(rows){
   } catch(e){ console.warn('[v791] 지시사항 집계 오류:', e); }
   var todoTxt = (M && M.todo) ? '' : ' <span class="sub">· 회의 To-do 불러오는 중</span>';
   return '<div class="dlq-ins-bar">📋 <b>지시사항(B안)</b> <span>오늘 지시 <span class="n">' + nR + '</span>건 · 미완료 회의 지시 있는 계약 <span class="n">' + nT + '</span>건</span>'
-    + '<span class="sub">— 대표 지시 ' + _dlqInsEsc(DLQ_INS_VER) + '를 오늘 데이터에 적용해 자동 생성(열 때마다 다시 계산) · 문구를 누르면 추가 지시</span>' + todoTxt
+    + _dlqInsBarHow(M) + todoTxt
     + (err ? ' <span class="sub">· 계산 못 한 ' + err + '건은 예전 내용</span>' : '')
     + '<button onclick="event.stopPropagation();dlqInsSetView(\'cur\')" title="마지막 열을 예전처럼 최근 대응 내용만 보이게 (이 브라우저에만 적용 · 다시 켤 수 있음)">예전 화면으로</button></div>';
 }
@@ -13975,7 +13978,7 @@ function _dlqInsCellHtml(x, r){
   var tg = "event.stopPropagation();var p=this.closest('.dlq-ins');if(p)p.classList.toggle('open')";
   if (x.src === '기준') {
     var R = (typeof DLQ_INS_RULES !== 'undefined' && DLQ_INS_RULES[x.rid]) || {};
-    chips.push('<span class="dlq-ic dlq-ic-rule" title="' + E('대표 지시 기준 ' + x.rid + ' — ' + (R.sit || '') + ' / 데이터 조건: ' + (R.dc || '')) + '">오늘 · 기준 ' + E(x.rid) + (DLQ_INS_SHORT[x.rid] ? ' ' + E(DLQ_INS_SHORT[x.rid]) : '') + '</span>');
+    chips.push('<span class="dlq-ic dlq-ic-rule" title="' + E((x.reg ? '오늘 지시 ' + x.reg.at + ' 자동 등록 — ' : '') + '대표 지시 기준 ' + x.rid + ' — ' + (R.sit || '') + ' / 데이터 조건: ' + (R.dc || '')) + '">오늘 · 기준 ' + E(x.rid) + (DLQ_INS_SHORT[x.rid] ? ' ' + E(DLQ_INS_SHORT[x.rid]) : '') + '</span>');
     st = /^이행/.test(done) ? ['done', '오늘 대응함'] : /^일부/.test(done) ? ['part', '일부 대응'] : /^미이행/.test(done) ? ['open', '오늘 대응 전'] : null;
   } else if (x.src === '개별') {
     chips.push('<span class="dlq-ic dlq-ic-src" title="' + E(x.basis) + '">' + E(x.mt) + ' 회의 · #' + E(x.no) + '</span>');
@@ -13983,6 +13986,7 @@ function _dlqInsCellHtml(x, r){
   if (x.owner) chips.push('<span class="dlq-ic dlq-ic-who" title="' + E(x.owner) + '">' + E(_dlqInsOshort(x.owner)) + '</span>');
   if (x.due) chips.push('<span class="dlq-ic dlq-ic-due">' + E(/^\d/.test(x.due) ? ('기한 ' + x.due) : x.due) + '</span>');
   if (st) chips.push('<span class="dlq-ic dlq-ic-st-' + st[0] + '" title="' + E(done) + '">' + E(st[1]) + '</span>');
+  if (x.regNew) chips.unshift('<span class="dlq-ic dlq-ic-new" title="오늘 지시 등록 뒤에 연체 목록에 새로 잡힌 계약 — 지금 데이터로 계산(등록되지 않음)">등록 뒤 추가 · 실시간</span>');   /* [v806] */
   var ex = x.extra || [];
   if (ex.length) chips.push('<span class="dlq-ic dlq-ic-more" onclick="' + tg + '" title="같은 계약에 해당하는 다른 기준 지시 펼치기/접기">추가 ' + ex.length + '</span>');
   if (/자문 변호사|문 개방/.test(x.note || '')) chips.push('<span class="dlq-ic dlq-ic-warn" title="' + E(x.note) + '">확인 필요</span>');
@@ -14007,7 +14011,7 @@ function _dlqInsCellHtml(x, r){
   var rec = (cont || who) ? ('<b>최근 대응' + (am ? ' ' + am[1] + '.' + am[2] : (ad && ad !== '-' ? ' ' + E(ad) : '')) + '</b> ' + (who ? E(who) + ' · ' : '') + E(cont))
                           : '<b>최근 대응 없음</b>';
   return '<div class="' + cls + '"><div class="dlq-ins-meta">' + chips.join('') + '</div><div class="dlq-ins-txt" onclick="' + tg + '" title="누르면 추가 지시·비고 펼치기">' + E(x.today) + '</div>' + todo + more + '</div>'
-    + '<div class="dlq-ins-rec" title="' + E(cont) + '">' + rec + '</div>';
+    + (x.reg ? _dlqInsRegRecHtml(x.reg, r) : '<div class="dlq-ins-rec" title="' + E(cont) + '">' + rec + '</div>');   /* [v806] 등록분: 등록 때 최근 대응 + 그 뒤 새 대응 */
 }
 function _dlqInsTd(r, shortContent){   /* 끄면 예전 칸 그대로 (같은 HTML) */
   var orig = '<td class="dlq-tbl-content">' + _dlqPersonChip(r.contentPerson) + shortContent + '</td>';
@@ -14019,6 +14023,179 @@ function _dlqInsTd(r, shortContent){   /* 끄면 예전 칸 그대로 (같은 HT
   } catch(e){ console.warn('[v791] 지시사항 칸 오류 — 예전 칸으로 표시:', r && r.cno, e); return orig; }
 }
 /* ═══════════ [v791] 지시사항 열 끝 ═══════════ */
+/* ══════════════════════════════════════════════════════════════
+   [v806] 오늘 지시 자동 등록 — 매일 연체 인원 확정(08:20 당일 기준값) 뒤 맥 자동화(krg-db-sync/ins_register.py)가
+   이 대시보드를 헤드리스로 열어 dlqInsRegExport() 결과를 OD '지시사항 등록(Raw DATA)' 탭에 계약당 1줄로 기록한다.
+   · 표: 오늘 등록이 있으면 그 지시를 그날 하루 고정으로 보여 줌(이행 여부·오늘 새 대응은 실시간)
+   · 등록 전·읽기 실패·탭 없음이면 v791과 같이 열 때마다 계산 · 끄기: DLQ_INS_REG_ON = false (v791 화면과 같은 HTML)
+   ══════════════════════════════════════════════════════════════ */
+var DLQ_INS_REG_ON = true;
+var DLQ_INS_REG_TAB = '지시사항 등록(Raw DATA)';
+var DLQ_INS_REG_BUILD = 'v806';
+var DLQ_INS_REG_SEP = ' ‖ ';
+function _dlqInsRegYmdOf(s){   /* '2026.12.09' · '2026-12-09' · '-' → 'YYYY-MM-DD' 또는 '' */
+  var m = String(s == null ? '' : s).trim().match(/^(\d{4})[.\-\/](\d{1,2})[.\-\/](\d{1,2})/);
+  return m ? (m[1] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[3]).slice(-2)) : '';
+}
+function _dlqInsRegCut(s, n){ s = String(s == null ? '' : s); return s.length > n ? s.slice(0, n - 1) + '…' : s; }
+/* 등록용 내보내기 — 지금 화면과 같은 계산(등록분이 덮여 있어도 지금 계산값). 준비가 안 됐으면 { ok:false, why } */
+window.dlqInsRegExport = function(){
+  try {
+    if (DLQ_INS_ON !== true) return { ok: false, why: '지시사항 꺼짐(DLQ_INS_ON)' };
+    var rows = window._dlqTableRows || [], need = [];
+    if (!rows.length) need.push('연체 목록');
+    if (!(typeof daeungRawData !== 'undefined' && Array.isArray(daeungRawData) && daeungRawData.length)) need.push('대응내역');
+    if (!(typeof vacancyRawData !== 'undefined' && Array.isArray(vacancyRawData) && vacancyRawData.length)) need.push('계약');
+    if (!(typeof paymentRawData !== 'undefined' && Array.isArray(paymentRawData) && paymentRawData.length)) need.push('입금');
+    if (!_dlqInsTodoRows()) need.push('회의 To-do');
+    if (need.length) return { ok: false, why: '불러오는 중 — ' + need.join('·') };
+    var M = _dlqInsAll(), C = _dlqGradeCtx(), T = new Date(C.T), out = [], seen = {};
+    rows.forEach(function(r){
+      var k = String(r.cno == null ? '' : r.cno).trim(); if (!k || seen[k]) return; seen[k] = 1;
+      var y = M.map[k]; if (!y) return;
+      var x = y.live || y, a0 = (x.acts && x.acts[0]) || null;
+      var cont = String(r.content == null ? '' : r.content).trim(); if (cont === '-') cont = '';
+      out.push({
+        cno: k, cs: String(r.contractStatus || ''), src: String(x.src || ''),
+        rid: x.src === '기준' ? String(x.rid || '') : (x.src === '개별' ? ('To-do #' + (x.no || '') + (x.mt ? ' · ' + x.mt + ' 회의' : '')) : ''),
+        owner: String(x.owner || ''), due: String(x.due || ''), today: _dlqInsRegCut(x.today || '', 400),
+        extra: _dlqInsRegCut((x.extra || []).join(DLQ_INS_REG_SEP), 900),
+        tys: (x.src === '기준' && a0 && Array.isArray(a0[5])) ? a0[5].join(',') : '',
+        recD: _dlqInsRegYmdOf(r.actionDateStr), recWho: _dlqInsSan(String(r.contentPerson == null ? '' : r.contentPerson).trim()),
+        rec: _dlqInsRegCut(_dlqInsSan(cont), 160),
+        todos: (x.todos || []).map(function(t){ return '#' + t.no + '(' + t.mt + (t.st ? ' · ' + t.st : '') + ')'; }).join(', '),
+        note: _dlqInsRegCut(x.note || '', 300)
+      });
+    });
+    return { ok: true, date: _dlqInsYmd(T), ver: DLQ_INS_VER, build: DLQ_INS_REG_BUILD, err: M.err || 0, todo: !!M.todo, n: out.length, rows: out };
+  } catch(e){ return { ok: false, why: '오류 — ' + String((e && e.message) || e).slice(0, 200) }; }
+};
+/* 등록 탭 응답(gviz JSON) → 오늘 일자 행만 { map: 계약번호 → 행 }. 탭이 없거나 머리글이 다르면 ok:false(등록 없음으로 취급) */
+function _dlqInsRegParse(text, ymd){
+  var m = String(text || '').match(/setResponse\((\{[\s\S]+\})\)/); if (!m) throw new Error('응답 형식이 다름');
+  var J = JSON.parse(m[1]);
+  if (J.status === 'error') return { date: ymd, ok: false, why: '탭 없음·조회 오류', map: {}, n: 0 };
+  var tb = J.table || {}, ix = {};
+  (tb.cols || []).forEach(function(c, i){ var l = String((c && c.label) || '').trim(); if (l && ix[l] == null) ix[l] = i; });
+  if (['일자', '등록시각', '계약번호', '출처', '오늘 지시'].some(function(l){ return ix[l] == null; })) return { date: ymd, ok: false, why: '머리글이 다름', map: {}, n: 0 };
+  var val = function(c, l){ var i = ix[l]; if (i == null) return ''; var z = c[i]; if (!z) return ''; var v = (z.v != null) ? z.v : z.f; return v == null ? '' : String(v); };
+  var map = {}, n = 0, at = '', base = '';
+  (tb.rows || []).forEach(function(rw){
+    var c = (rw && rw.c) || []; if (val(c, '일자').trim() !== ymd) return;
+    var k = val(c, '계약번호').trim(); if (!k) return;
+    var g = { cno: k, at: val(c, '등록시각'), base: val(c, '기준시각'), cs: val(c, '계약상태'), src: val(c, '출처'), rid: val(c, '기준'), owner: val(c, '담당'), due: val(c, '기한'),
+              today: val(c, '오늘 지시'), extra: val(c, '추가 지시'), tys: val(c, '유형'), recD: val(c, '최근대응일'), recWho: val(c, '최근대응 담당'), rec: val(c, '최근대응 내용'),
+              todos: val(c, '미완료 To-do'), note: val(c, '비고') };
+    var o = map[k]; if (o && String(o.at) > String(g.at)) return;   /* 같은 날 두 번 등록됐으면 나중 것 */
+    if (!o) n++;
+    map[k] = g; if (String(g.at) > at) { at = String(g.at); base = g.base; }
+  });
+  return { date: ymd, ok: true, map: map, n: n, at: at, base: base };
+}
+function _dlqInsRegSig(R){ return R ? (R.date + ':' + R.n + ':' + R.at) : ''; }
+/* 오늘 등록 — 있으면 그 묶음, 없으면 null. 읽기는 뒤에서(등록 전 3분 · 등록 뒤 30분마다), 바뀌면 표를 다시 그림 */
+function _dlqInsRegData(){
+  if (DLQ_INS_REG_ON !== true) return null;
+  var t0 = new Date(); t0.setHours(0, 0, 0, 0); var ymd = _dlqInsYmd(t0);
+  var R = window.__dlqInsReg; if (R && R.date !== ymd) R = null;
+  var F = window.__dlqInsRegFail; if (F && F.date !== ymd) F = null;
+  var age = R ? (Date.now() - (R.at0 || 0)) : Infinity, wait = (R && R.ok && R.n) ? 30 * 60000 : 3 * 60000;
+  if (age > wait && !window.__dlqInsRegBusy && !(F && Date.now() - F.t < 5 * 60000)) {
+    window.__dlqInsRegBusy = true;
+    var url = 'https://docs.google.com/spreadsheets/d/' + SHEET_ID + '/gviz/tq?tqx=out:json&sheet=' + encodeURIComponent(DLQ_INS_REG_TAB)
+            + '&headers=1&tq=' + encodeURIComponent("select * where A = '" + ymd + "'") + '&_t=' + Date.now();
+    var redraw = function(){ try { if (DLQ_INS_ON === true && _dlqInsView() === 'b' && document.getElementById('dlqTableContainer') && window._dlqTableRows) dlqRenderTableRows(); } catch(_){} };
+    fetch(url, { cache: 'no-store' }).then(function(res){ return res.text(); }).then(function(text){
+      var P = _dlqInsRegParse(text, ymd), old = window.__dlqInsReg;
+      P.at0 = Date.now(); window.__dlqInsReg = P; window.__dlqInsRegBusy = false;
+      var hadF = !!window.__dlqInsRegFail; window.__dlqInsRegFail = null;
+      var on = function(z){ return (z && z.ok && z.n) ? _dlqInsRegSig(z) : ''; };
+      if (on(old) !== on(P) || hadF || !old) { window.__dlqInsMemo = null; redraw(); }   /* 처음 확인(등록 전 포함)·바뀜·실패 뒤 회복 때만 */
+    }).catch(function(e){
+      window.__dlqInsRegBusy = false;
+      var first = !window.__dlqInsRegFail;
+      window.__dlqInsRegFail = { t: Date.now(), date: ymd, why: String((e && e.message) || e).slice(0, 120) };
+      console.warn('[v806] 지시 등록 읽기 실패 — 열 때마다 계산으로 표시:', e);
+      if (first) redraw();
+    });
+  }
+  return (R && R.ok && R.n) ? R : null;
+}
+/* 등록 1건을 지금 계산 위에 덮음 — 오늘 지시·담당·기한·추가 지시·비고 = 등록값 / 이행 여부·회의 To-do·오늘 새 대응 = 실시간 */
+function _dlqInsRegApply(live, g, T){
+  var x = {}; Object.keys(live).forEach(function(p){ x[p] = live[p]; });
+  x.live = live; x.reg = g;
+  x.src = g.src || live.src; x.today = g.today || live.today; x.owner = g.owner; x.due = g.due; x.note = g.note;
+  x.extra = g.extra ? String(g.extra).split(DLQ_INS_REG_SEP).filter(function(s){ return String(s).trim(); }) : [];
+  var todos = (live.todos || []).slice();
+  if (live.src === '개별' && live.no) todos.unshift({ no: String(live.no), mt: live.mt || '', who: live.owner || '', task: live.today || '', due: live.due || '', st: '진행 중' });
+  if (x.src === '기준') {
+    x.rid = g.rid; x.basis = '기준 ' + g.rid;
+    try { x.done = _dlqInsDoneRule(g.rid, g.tys ? String(g.tys).split(',') : [], live.f, T); } catch(_){ x.done = '확인 불가'; }
+  } else if (x.src === '개별') {
+    var mn = String(g.rid || '').match(/#\s*([^\s·()]+)/), mm = String(g.rid || '').match(/(\d{1,2}\/\d{1,2})\s*회의/);
+    x.no = mn ? mn[1] : ''; x.mt = mm ? mm[1] : ''; x.rid = ''; x.done = '';
+    x.basis = '회의 지시 ' + x.mt + ' · To-do #' + x.no;
+  } else { x.rid = ''; x.basis = '—'; x.done = '확인 불가'; }
+  x.todos = todos.filter(function(t){ return !(x.src === '개별' && String(t.no) === String(x.no)); });
+  return x;
+}
+function _dlqInsRegOverlay(M, rows, REG, T){   /* 다 성공했을 때만 바꿔 끼움 — 중간 오류면 M은 그대로(열 때마다 계산) */
+  if (!REG) return;
+  var map2 = {}, inT = {}, hit = 0, gone = 0, newK = [];
+  Object.keys(M.map).forEach(function(k){ map2[k] = M.map[k]; });
+  rows.forEach(function(r){
+    var k = String(r.cno).trim(), live = M.map[k]; inT[k] = 1;
+    if (!live) return;
+    var g = REG.map[k];
+    if (!g) { newK.push(k); return; }
+    map2[k] = _dlqInsRegApply(live, g, T); hit++;
+  });
+  Object.keys(REG.map).forEach(function(k){ if (!inT[k]) gone++; });
+  newK.forEach(function(k){ map2[k].regNew = true; });
+  M.map = map2;
+  M.reg = { at: REG.at, base: REG.base, date: REG.date, n: REG.n, hit: hit, add: newK.length, gone: gone };
+}
+/* 표 위 막대 설명 — 끄면 v791 문구 그대로 */
+function _dlqInsBarHow(M){
+  var E = _dlqInsEsc, v = E(DLQ_INS_VER);
+  if (DLQ_INS_REG_ON !== true) return '<span class="sub">— 대표 지시 ' + v + '를 오늘 데이터에 적용해 자동 생성(열 때마다 다시 계산) · 문구를 누르면 추가 지시</span>';
+  var G = M && M.reg;
+  if (G) {
+    var md = String(G.date || '').replace(/^\d{4}-0?(\d{1,2})-0?(\d{1,2})$/, '$1/$2');
+    return '<span class="sub">— <b class="reg">' + E(md + ' ' + G.at) + ' 자동 등록</b>(' + E(G.base || '08:20') + ' 연체 인원 확정 기준 · 그날 고정 · 대표 지시 ' + v + ')'
+      + (G.add ? ' · 등록 뒤 새로 잡힌 ' + G.add + '건은 실시간' : '') + (G.gone ? ' · 등록 ' + G.n + '건 중 ' + G.gone + '건은 그 뒤 목록에서 빠짐' : '')
+      + ' · 문구를 누르면 추가 지시</span>';
+  }
+  var F = window.__dlqInsRegFail, R = window.__dlqInsReg;
+  var st = F ? '등록 기록을 못 읽어 지금은 열 때마다 계산'
+             : (!R ? '오늘 등록 확인 중 — 지금은 열 때마다 계산' : '<b class="wait">오늘 등록 전</b> — 08:20 연체 인원 확정 뒤 자동 등록(보통 08:30 전) · 지금은 열 때마다 계산');
+  return '<span class="sub">— ' + st + '(대표 지시 ' + v + ') · 문구를 누르면 추가 지시</span>';
+}
+/* 등록분의 맨 아래 줄 — 등록 때의 최근 대응 + 그 뒤 새로 들어온 대응(실시간) */
+function _dlqInsRegRecHtml(g, r){
+  var E = _dlqInsEsc;
+  var md = function(ymd){ var m = String(ymd || '').match(/^\d{4}-(\d{2})-(\d{2})$/); return m ? m[1] + '.' + m[2] : ''; };
+  var h = (g.rec || g.recWho) ? ('<b>최근 대응' + (g.recD ? ' ' + md(g.recD) : '') + '</b> ' + (g.recWho ? E(g.recWho) + ' · ' : '') + E(g.rec)) : '<b>최근 대응 없음</b>';
+  var out = '<div class="dlq-ins-rec" title="' + E('오늘 지시 등록(' + g.at + ') 때의 최근 대응 — ' + (g.rec || '없음')) + '">' + h + '</div>';
+  var ld = _dlqInsRegYmdOf(r && r.actionDateStr), cont = String((r && r.content) == null ? '' : r.content).trim(); if (cont === '-') cont = '';
+  var who = String((r && r.contentPerson) == null ? '' : r.contentPerson).trim();
+  if (ld && (!g.recD || ld > g.recD) && (cont || who)) {
+    var t0 = new Date(); t0.setHours(0, 0, 0, 0);
+    out += '<div class="dlq-ins-rec dlq-ins-rec-new" title="' + E(cont) + '"><b>' + (ld === _dlqInsYmd(t0) ? '오늘 대응' : '새 대응') + ' ' + md(ld) + '</b> ' + (who ? E(who) + ' · ' : '') + E(cont) + '</div>';
+  }
+  return out;
+}
+function _dlqInsRegCss(){
+  if (document.getElementById('dlqInsRegCss')) return;
+  var s = document.createElement('style'); s.id = 'dlqInsRegCss';
+  s.textContent = ''
+    + '.dlq-ic-new{background:#FEF9C3;color:#854D0E;border:1px solid #FDE68A;line-height:1.45;cursor:help}'
+    + '.dlq-ins-bar .reg{color:#065F46}.dlq-ins-bar .wait{color:#92400E}'
+    + '.dlq-ins-rec.dlq-ins-rec-new{border-top:none;margin-top:0;padding-top:0;color:#065F46}.dlq-ins-rec.dlq-ins-rec-new b{color:#047857}';
+  document.head.appendChild(s);
+}
+/* ═══════════ [v806] 오늘 지시 자동 등록 끝 ═══════════ */
 function dlqRenderTableRows() {
   const container = document.getElementById('dlqTableContainer');
   if (!container || !window._dlqTableRows) return;
