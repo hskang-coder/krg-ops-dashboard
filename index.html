@@ -1569,10 +1569,9 @@ body { font-family: 'Apple SD Gothic Neo','Noto Sans KR',sans-serif; background:
         <button class="cr-contract-pdf-btn" id="crSubAgreementBtn" onclick="generateSubAgreement(window._crCurrentNo)" disabled title="계약 검색 후 사용 가능 (부속합의)" style="white-space:nowrap">📋 부속합의</button>
         <button class="cr-contract-pdf-btn" id="crIncomeReceiptBtn" onclick="openIncomeReceiptModal(window._crCurrentNo)" disabled title="계약 검색 후 사용 가능 (납부증빙)" style="background:#059669;color:#fff;border-color:#059669;white-space:nowrap">💰 납부증빙</button>
         <button class="cr-contract-pdf-btn" id="crFullPayBtn" onclick="openFullPayModal(window._crCurrentNo)" disabled title="계약 검색 후 사용 가능 (완납증명서)" style="background:#0F766E;color:#fff;border-color:#0F766E;white-space:nowrap">✅ 완납증명</button><!-- [v644] -->
+        <button class="cr-contract-pdf-btn" id="crLegalBtn" onclick="crLegalOpen()" disabled title="계약 검색 후 사용 가능 (법무대응 — 연체독촉안내문 · 내용증명 문자)" style="background:#7F1D1D;color:#fff;border-color:#7F1D1D;white-space:nowrap">⚖️ 법무대응</button><!-- [v813.1] 모달에서 문서 고르기 -->
         <button class="cr-contract-pdf-btn" id="crFeeCalcBtn" onclick="openFeeCalcModal(window._crCurrentNo)" title="카드 수수료 / 일할 임대료 / 중개 보수료 계산기" style="background:#4F46E5;color:#fff;border-color:#4F46E5">🧮 계산기</button><!-- [v567] 수수료 → 계산기 -->
         <button class="cr-contract-pdf-btn" id="crDelqReportBtn" onclick="openReportChooser(window._crCurrentNo)" disabled title="계약 검색 후 사용 가능 (연체 대응 REPORT)" style="background:#DC2626;color:#fff;border-color:#DC2626">📊 리포트</button>
-        <button class="cr-contract-pdf-btn" id="crDlqNoticeBtn" onclick="crDlqDoc('notice')" disabled title="계약 검색 후 사용 가능 (연체독촉안내문)" style="background:#B45309;color:#fff;border-color:#B45309;white-space:nowrap">📄 연체독촉안내문</button><!-- [v813] 연체관리와 같은 문서 · 검색한 계약 1건 -->
-        <button class="cr-contract-pdf-btn" id="crDlqSmsBtn" onclick="crDlqDoc('sms')" disabled title="계약 검색 후 사용 가능 (내용증명 문자)" style="background:#7F1D1D;color:#fff;border-color:#7F1D1D;white-space:nowrap">📩 내용증명 문자</button><!-- [v813] 문서 창만 — 발송 없음 -->
       </div>
       <div id="crListBox" style="display:none">
         <div class="cr-list-filter">
@@ -5386,6 +5385,39 @@ async function crDlqDoc(type){
   }
 }
 
+/* [v813.1] ⚖️ 법무대응 — 버튼 하나 → 모달에서 문서 고르기 · 고르면 모달을 닫고 바로 crDlqDoc(type) (같은 클릭 안에서 문서 창을 열어 팝업 차단 방지) */
+function crLegalOpen(){
+  var no = _normCno(window._crCurrentNo || '');
+  if (!no) { alert('계약을 먼저 검색해 주세요.'); return; }
+  crLegalClose();
+  var esc = function(t){ return String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); };
+  var sv = function(v){ v = String(v == null ? '' : v).trim(); return (v && v !== '-' && v !== 'NaN' && v !== 'undefined' && v !== 'null') ? v : ''; };
+  var c = (Array.isArray(contractRawData) ? contractRawData : []).find(function(r){ return _normCno(r['계약번호']) === no; }) || {};
+  var who = [sv(c['임차인명']) || sv(c['임차인']), '계약 #' + no, [sv(c['건물명']), sv(c['호수'])].filter(Boolean).join(' ')].filter(Boolean).join(' · ');
+  var opt = function(type, icon, title, sub, color, bg){
+    return '<button type="button" class="cr-legal-opt" data-type="' + type + '" onclick="crLegalGo(\'' + type + '\')" style="display:flex;align-items:flex-start;gap:11px;width:100%;text-align:left;background:' + bg + ';border:1.5px solid ' + color + ';border-radius:8px;padding:12px 14px;margin-bottom:9px;cursor:pointer;font-family:inherit">'
+      + '<span style="font-size:20px;line-height:1.1">' + icon + '</span><span style="flex:1;min-width:0"><b style="display:block;font-size:13.5px;color:' + color + '">' + title + '</b>'
+      + '<span style="display:block;font-size:11.5px;color:#6B7280;margin-top:3px;line-height:1.5">' + sub + '</span></span></button>';
+  };
+  var ov = document.createElement('div'); ov.id = 'crLegalModal';
+  ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:9999;display:flex;align-items:center;justify-content:center;padding:20px';
+  ov.addEventListener('click', function(e){ if (e.target === ov) crLegalClose(); });
+  ov.innerHTML = '<div style="background:#fff;border-radius:10px;width:100%;max-width:460px;max-height:92vh;overflow-y:auto;box-shadow:0 10px 40px rgba(0,0,0,.18)">'
+    + '<div style="padding:13px 18px;background:#7F1D1D;color:#fff;display:flex;align-items:center;gap:10px;border-radius:10px 10px 0 0"><div style="font-size:15.5px;font-weight:700;flex:1">⚖️ 법무대응</div><button type="button" onclick="crLegalClose()" title="닫기" style="background:transparent;border:none;width:26px;height:26px;color:#fff;font-size:18px;cursor:pointer;opacity:.75">✕</button></div>'
+    + '<div style="padding:16px 18px 12px">'
+    +   '<div style="margin-bottom:12px;padding:8px 11px;background:#FEF2F2;border-left:3px solid #7F1D1D;border-radius:4px;font-size:12px;color:#450A0A">' + esc(who) + '</div>'
+    +   '<div style="font-size:11.5px;font-weight:700;color:#475569;margin-bottom:7px">문서 종류 <span style="font-weight:500;color:#94A3B8">— 누르면 바로 만들어집니다</span></div>'
+    +   opt('notice', '📄', '연체독촉안내문', '연체 금액·연체일수 안내 — 연체관리 「연체독촉안내문」과 같은 문서', '#B45309', '#FFFBEB')
+    +   opt('sms', '📩', '내용증명 문자', '문자에 붙여 넣을 글 + 정식 내용증명 양식 — 연체관리 「내용증명 문자 발송」과 같은 문서', '#7F1D1D', '#FEF2F2')
+    +   '<div style="font-size:10.5px;color:#94A3B8;line-height:1.6;margin-top:2px">문서 창만 열립니다 — 발송·대응 기록·시트 저장 없음 (대응 기록은 빠른 메모로) · 연체 중인 계약이 아니면 만들지 않습니다</div>'
+    + '</div>'
+    + '<div style="padding:10px 18px 14px;display:flex;justify-content:flex-end"><button type="button" onclick="crLegalClose()" style="background:#fff;border:1px solid #CBD5E1;color:#475569;padding:7px 16px;border-radius:5px;font-size:12.5px;cursor:pointer">취소</button></div>'
+    + '</div>';
+  document.body.appendChild(ov);
+}
+function crLegalClose(){ var m = document.getElementById('crLegalModal'); if (m) m.remove(); }
+function crLegalGo(type){ crLegalClose(); return crDlqDoc(type); }   /* [v813.1] 모달 닫고 같은 클릭 안에서 바로 문서 */
+
 function buildDlqNoticeHtml(rows, contractDetails) {
   var now = new Date();
   var yy = now.getFullYear();
@@ -7162,9 +7194,8 @@ function selectContractRow(no) {
   if (feeCalcBtn) { feeCalcBtn.disabled = false; feeCalcBtn.title = '수수료계산 (계약번호: ' + no + ')'; }
   var delqRptBtn = document.getElementById('crDelqReportBtn');
   if (delqRptBtn) { delqRptBtn.disabled = false; delqRptBtn.title = '연체 대응 REPORT (계약번호: ' + no + ')'; }
-  var dlqNtBtn = document.getElementById('crDlqNoticeBtn'), dlqSmBtn = document.getElementById('crDlqSmsBtn');   /* [v813] 연체 문서 — 검색한 계약 1건 */
-  if (dlqNtBtn) { dlqNtBtn.disabled = false; dlqNtBtn.title = '연체독촉안내문 (계약번호: ' + no + ') — 연체관리와 같은 문서 · 문서 창만 열림'; }
-  if (dlqSmBtn) { dlqSmBtn.disabled = false; dlqSmBtn.title = '내용증명 문자 (계약번호: ' + no + ') — 연체관리와 같은 문서 · 문서 창만 열림(발송 없음)'; }
+  var legalBtn = document.getElementById('crLegalBtn');   /* [v813.1] ⚖️ 법무대응 — 검색한 계약 1건 */
+  if (legalBtn) { legalBtn.disabled = false; legalBtn.title = '법무대응 (계약번호: ' + no + ') — 연체독촉안내문 · 내용증명 문자 · 문서 창만 열림'; }
   const _noNorm = _normCno(no);
   const contract = contractRawData.find(r => _normCno(r['계약번호']) === _noNorm);
   if (!contract) return;
