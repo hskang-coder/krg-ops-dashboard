@@ -503,6 +503,16 @@ body { font-family: 'Apple SD Gothic Neo','Noto Sans KR',sans-serif; background:
 .cr-delinq-title.safe { color: #16A34A; }
 .cr-delinq-amount { font-size: 22px; font-weight: 900; color: #DC2626; }
 .cr-delinq-amount.safe { color: #16A34A; }
+/* [v816] 현재 연체 현황 — 제목 옆 [연체 총액 | 위약금 포함] 버튼 · 위약 청구 상태 표시 · 카드 보기 전환 */
+.crx-pentog { display:inline-flex; margin-left:10px; border:1px solid #FCA5A5; border-radius:7px; overflow:hidden; vertical-align:1px; }
+.crx-pentog button { border:0; background:#fff; color:#991B1B; font:inherit; font-size:12px; font-weight:800; padding:3px 11px; cursor:pointer; line-height:1.5; }
+.crx-pentog button + button { border-left:1px solid #FCA5A5; }
+.crx-pentog button.on { background:#B91C1C; color:#fff; }
+.crx-pentog button:focus-visible { outline:2px solid #1D4ED8; outline-offset:-2px; }
+.crx-penchip { display:inline-flex; margin-left:10px; padding:2px 10px; border-radius:999px; background:#FEF2F2; border:1px solid #FCA5A5; font-size:12px; font-weight:800; color:#991B1B; vertical-align:1px; }
+#crxSecDelinq .crx-pv-p { display:none; }
+#crxSecDelinq.crx-penmode .crx-pv-p { display:inline; }
+#crxSecDelinq.crx-penmode .crx-pv-b { display:none; }
 .cr-delinq-breakdown { margin-top: 8px; display: flex; flex-direction: column; gap: 3px; flex: 1; } /* [v340] flex:1로 카드 높이 채움 */
 .cr-delinq-row { display: flex; justify-content: space-between; font-size: 11px; }
 .cr-delinq-row-label { color: #94A3B8; }
@@ -9487,6 +9497,17 @@ function crT1NameHtml(vac, c) {
     return fmt(n1) + '<span style="color:#9CA3AF;margin:0 6px">/</span><span title="계약관리 AU열(임차인) — C열 이름과 달라 함께 표시">' + esc(au) + '</span>';
   } catch (e) { return fmt(n1 || au); }
 }
+/* [v816] 현재 연체 현황 — [연체 총액 | 위약금 포함] 보기 전환 (화면만 · 같은 계약을 다시 그려도 유지 · 다른 계약을 열면 연체 총액) */
+function crxPenView(mode){
+  try {
+    var s = document.getElementById('crxSecDelinq'); if (!s) return;
+    var tog = s.querySelector('.crx-pentog'); if (!tog) return;
+    var pen = (mode === 'pen');
+    s.classList.toggle('crx-penmode', pen);
+    tog.querySelectorAll('button').forEach(function(b){ var on = (b.getAttribute('data-k') === (pen ? 'pen' : 'base')); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); });
+    window.__crxPenMode = { cno: String(tog.getAttribute('data-cno') || ''), mode: pen ? 'pen' : 'base' };
+  } catch(_e){}
+}
 function renderContractRecord(c, payments, responses = []) {
   // vacancyRawData에서 매칭 행 찾기 (없으면 빈 객체)
   const __vacRow = (Array.isArray(vacancyRawData) ? vacancyRawData.find(v => String(v.no).trim() === String(c['계약번호']||'').trim()) : null) || {};
@@ -9761,6 +9782,16 @@ function renderContractRecord(c, payments, responses = []) {
     R.rowSub = R.state === 'incl' ? '청구분 이미 포함 (연체 총액에 있음)' : (R.state === 'sched' ? '청구됨(납기 전) — 위약금 포함에 더함' : (R.state === 'paid' ? '납부됨' : ''));
     return R;
   })();
+  /* [v816] 제목 옆 버튼 — 위약금 포함 금액이 연체 총액과 다를 때만 · 같은 계약을 다시 그릴 때만 고른 보기 유지(다른 계약 = 연체 총액) */
+  const __penTog = !!(__penV815.on && __penV815.add > 0);
+  const __penCnoTag = __cnoKey.replace(/[^0-9A-Za-z\-]/g, '');
+  if (window.__crxPenMode && window.__crxPenMode.cno !== __penCnoTag) window.__crxPenMode = null;   /* 다른 계약 → 연체 총액으로 */
+  const __penKeep = __penTog && !!(window.__crxPenMode && window.__crxPenMode.cno === __penCnoTag && window.__crxPenMode.mode === 'pen');
+  const __penHead = __penTog
+    ? '<span class="crx-pentog" role="group" aria-label="연체 금액 보기" data-cno="' + __penCnoTag + '">'
+      + '<button type="button" data-k="base" class="' + (__penKeep ? '' : 'on') + '" aria-pressed="' + (__penKeep ? 'false' : 'true') + '" onclick="crxPenView(\'base\')" title="입금내역 연체중·분납중 미납 합계(지연금 포함)">연체 총액</button>'
+      + '<button type="button" data-k="pen" class="' + (__penKeep ? 'on' : '') + '" aria-pressed="' + (__penKeep ? 'true' : 'false') + '" onclick="crxPenView(\'pen\')" title="' + __penV815.tip + '">위약금 포함</button></span>'
+    : (__penV815.on ? '<span class="crx-penchip" title="' + __penV815.tip + '">' + __penV815.calc + '</span>' : '');
 
   document.getElementById('crResult').innerHTML = `
   <div class="cr-header-card">
@@ -9978,8 +10009,8 @@ function renderContractRecord(c, payments, responses = []) {
     </div>
   </div>
 
-  <div class="cr-card" id="crxSecDelinq">
-    <div class="cr-card-title" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap"><span>${hasDelinq?'⚠️':'✅'} 현재 연체 현황</span>${hasDelinq&&effectiveDelinqTotal>0?`<span style="font-size:15px;font-weight:800;color:#A32D2D" title="카드의 연체 총액과 같은 기준(입금내역 연체중·분납중 미납)">총 ${fmtMoney(effectiveDelinqTotal)}${__penV815.on?` <span style="color:#7F1D1D">· ${__penV815.add > 0 ? '위약금 포함 ' + fmtMoney(__penV815.total) : (__penV815.state === 'paid' ? '위약금 납부됨' : '위약금 청구분 포함')}</span>`:''}</span>`:''}<!-- [v815] 머리글 = 카드 연체 총액 --></div>
+  <div class="cr-card${__penKeep ? ' crx-penmode' : ''}" id="crxSecDelinq"><!-- [v816] crx-penmode = 위약금 포함 보기 -->
+    <div class="cr-card-title" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap"><span>${hasDelinq?'⚠️':'✅'} 현재 연체 현황${__penHead}</span><!-- [v816] 머리글 오른쪽 '총' 삭제 · 제목 옆 버튼 --></div>
     <div class="cr-delinq-grid">
       ${(function(){
         // [v328] 위약금 산정 (재사용) — 시작일 25.6.1 이후, 임대료 × 4개월
@@ -10006,13 +10037,13 @@ function renderContractRecord(c, payments, responses = []) {
         return '';
       })()}
       <div class="cr-delinq-card ${hasDelinq?'':'safe'}">
-        <div class="cr-delinq-title ${hasDelinq?'':'safe'}">${hasDelinq?'연체 총액':'연체 없음'}${masterDelinqOnly?` <span style="background:#DC2626;color:#fff;font-size:9px;font-weight:700;padding:1px 6px;border-radius:3px;margin-left:5px;letter-spacing:0.3px" title="마스터 시트(gid=418937767)에 연체 마킹이 있으나 입금내역(paymentRawData)에는 연체 행 미발견 — 시트 동기화 확인 필요. 연체관리 탭에 노출됨.">⚠ 마스터 연체 감지</span>`:''}${tabMismatch?` <span style="background:#F59E0B;color:#fff;font-size:9px;font-weight:700;padding:1px 6px;border-radius:3px;margin-left:5px;letter-spacing:0.3px" title="입금내역 기준 ${fmtMoney(delinqTotal)} · 연체관리 탭 집계 ${fmtMoney(dlqTabAmtAll)} — 시트 동기화 시점 차이 가능. 점검 권장.">⚠ 탭 집계 ${fmtMoney(dlqTabAmtAll)}</span>`:''}</div>
+        <div class="cr-delinq-title ${hasDelinq?'':'safe'}">${hasDelinq?(__penTog?'<span class="crx-pv-b">연체 총액</span><span class="crx-pv-p">위약금 포함 총액</span>':'연체 총액'):'연체 없음'}${masterDelinqOnly?` <span style="background:#DC2626;color:#fff;font-size:9px;font-weight:700;padding:1px 6px;border-radius:3px;margin-left:5px;letter-spacing:0.3px" title="마스터 시트(gid=418937767)에 연체 마킹이 있으나 입금내역(paymentRawData)에는 연체 행 미발견 — 시트 동기화 확인 필요. 연체관리 탭에 노출됨.">⚠ 마스터 연체 감지</span>`:''}${tabMismatch?` <span style="background:#F59E0B;color:#fff;font-size:9px;font-weight:700;padding:1px 6px;border-radius:3px;margin-left:5px;letter-spacing:0.3px" title="입금내역 기준 ${fmtMoney(delinqTotal)} · 연체관리 탭 집계 ${fmtMoney(dlqTabAmtAll)} — 시트 동기화 시점 차이 가능. 점검 권장.">⚠ 탭 집계 ${fmtMoney(dlqTabAmtAll)}</span>`:''}</div>
         <div style="display:flex;align-items:baseline;gap:12px;flex-wrap:wrap">
-          <div class="cr-delinq-amount ${hasDelinq?'':'safe'}">${masterDelinqOnly?'<span style="color:#DC2626">확인 필요</span>':fmtMoney(effectiveDelinqTotal)}</div>
+          <div class="cr-delinq-amount ${hasDelinq?'':'safe'}">${masterDelinqOnly?'<span style="color:#DC2626">확인 필요</span>':(__penTog?'<span class="crx-pv-b">'+fmtMoney(effectiveDelinqTotal)+'</span><span class="crx-pv-p" style="color:#991B1B">'+fmtMoney(__penV815.total)+'</span>':fmtMoney(effectiveDelinqTotal))}</div>
           ${longestCurrentDelinq>0 && hasDelinq?`<div style="display:flex;align-items:baseline;gap:3px">
             <span style="font-size:26px;font-weight:900;color:#DC2626">${longestCurrentDelinq}</span>
             <span style="font-size:13px;font-weight:700;color:#DC2626">일 연체</span>
-            ${window._cr_penalty>0?`<span style="font-size:11px;font-weight:600;color:#9CA3AF;margin-left:3px">${(__penV815.on && __penV815.incl > 0) ? '(위약금 청구분 포함)' : '(위약금 별도)'}</span>`:''}<!-- [v815] -->
+            ${window._cr_penalty>0?`<span style="font-size:11px;font-weight:600;color:#9CA3AF;margin-left:3px">${__penTog ? '<span class="crx-pv-b">' + (__penV815.incl > 0 ? '(위약금 청구분 포함)' : '(위약금 별도)') + '</span><span class="crx-pv-p">(' + __penV815.calc + ')</span>' : ((__penV815.on && __penV815.incl > 0) ? '(위약금 청구분 포함)' : '(위약금 별도)')}</span>`:''}<!-- [v815] -->
           </div>`:''}
           ${(function(){
             // [v361] BT열 연체외주 표시 — gid=1953907648
@@ -10022,7 +10053,6 @@ function renderContractRecord(c, payments, responses = []) {
               return '<div style="display:inline-flex;align-items:center;gap:5px;background:#FEF3C7;color:#92400E;border:1px solid #FCD34D;border-radius:6px;padding:3px 10px;font-size:11px;font-weight:700" title="gid=1953907648 BT열 — 연체외주">🏷️ 연체외주 · ' + os + '</div>';
             } catch(_) { return ''; }
           })()}
-          ${__penV815.on?`<div class="crx-penincl" style="margin-left:auto;text-align:right;line-height:1.2" title="${__penV815.tip}"><div style="font-size:11px;font-weight:800;color:#7F1D1D">위약금 포함</div><div class="cr-delinq-amount" style="color:#991B1B">${fmtMoney(__penV815.total)}</div><div style="font-size:10px;color:#9CA3AF;font-weight:600;margin-top:1px">${__penV815.calc}</div></div>`:''}<!-- [v815] 위약금 포함 -->
         </div>
         <div class="cr-delinq-breakdown">
           <div class="cr-delinq-row"><span class="cr-delinq-row-label">임대료 연체</span><span class="cr-delinq-row-val ${delinqRent>0?'red':''}">${fmtMoney(delinqRent)}<span style="font-size:10px;color:#9CA3AF;font-weight:500;margin-left:4px">(지연금 ${fmtMoney(lateFeeRent)} 포함)</span></span></div>
