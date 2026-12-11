@@ -222,6 +222,7 @@ body { font-family: 'Apple SD Gothic Neo','Noto Sans KR',sans-serif; background:
   .cr-mode-tabs { flex-wrap: wrap; }
   .cr-mode-tab { flex: 1 1 33%; font-size: 11.5px; padding: 9px 4px; }
 }
+@media (min-width: 701px) { .cr-search-bar { flex-wrap: wrap; } .cr-search-bar input { flex: 1 1 220px; } }   /* [v813] 연체 문서 버튼 2개 추가 — 입력창 220px 아래로 줄면 버튼이 다음 줄로 (넓은 창은 한 줄 그대로) */
 .cr-search-btn { background: #0F172A; color: #fff; border: none; cursor: pointer; padding: 7px 8px; border-radius: 6px; font-size: 11.5px; font-weight: 700; white-space: nowrap; flex-shrink: 0; min-width: 84px; text-align: center; }
 .cr-search-btn:hover { background: #4F46E5; }
 .cr-contract-pdf-btn { background: #fff; color: #4F46E5; border: 1.5px solid #4F46E5; cursor: pointer; padding: 7px 8px; border-radius: 6px; font-size: 11px; font-weight: 700; white-space: nowrap; transition: all .2s; flex-shrink: 0; min-width: 84px; text-align: center; }
@@ -1570,6 +1571,8 @@ body { font-family: 'Apple SD Gothic Neo','Noto Sans KR',sans-serif; background:
         <button class="cr-contract-pdf-btn" id="crFullPayBtn" onclick="openFullPayModal(window._crCurrentNo)" disabled title="계약 검색 후 사용 가능 (완납증명서)" style="background:#0F766E;color:#fff;border-color:#0F766E;white-space:nowrap">✅ 완납증명</button><!-- [v644] -->
         <button class="cr-contract-pdf-btn" id="crFeeCalcBtn" onclick="openFeeCalcModal(window._crCurrentNo)" title="카드 수수료 / 일할 임대료 / 중개 보수료 계산기" style="background:#4F46E5;color:#fff;border-color:#4F46E5">🧮 계산기</button><!-- [v567] 수수료 → 계산기 -->
         <button class="cr-contract-pdf-btn" id="crDelqReportBtn" onclick="openReportChooser(window._crCurrentNo)" disabled title="계약 검색 후 사용 가능 (연체 대응 REPORT)" style="background:#DC2626;color:#fff;border-color:#DC2626">📊 리포트</button>
+        <button class="cr-contract-pdf-btn" id="crDlqNoticeBtn" onclick="crDlqDoc('notice')" disabled title="계약 검색 후 사용 가능 (연체독촉안내문)" style="background:#B45309;color:#fff;border-color:#B45309;white-space:nowrap">📄 연체독촉안내문</button><!-- [v813] 연체관리와 같은 문서 · 검색한 계약 1건 -->
+        <button class="cr-contract-pdf-btn" id="crDlqSmsBtn" onclick="crDlqDoc('sms')" disabled title="계약 검색 후 사용 가능 (내용증명 문자)" style="background:#7F1D1D;color:#fff;border-color:#7F1D1D;white-space:nowrap">📩 내용증명 문자</button><!-- [v813] 문서 창만 — 발송 없음 -->
       </div>
       <div id="crListBox" style="display:none">
         <div class="cr-list-filter">
@@ -5281,8 +5284,8 @@ function dlqGenerateMidExitNotice(){
   win.document.write(html); win.document.close();
 }
 
-async function dlqGenerateDoc(type) {
-  var sel = Array.from(window._dlqSelectedCnos);
+async function dlqGenerateDoc(type, onlyCnos, preWin) {   /* [v813] onlyCnos = 입주관리에서 검색한 계약 · preWin = 미리 연 문서 창 — 둘 다 없으면 기존 그대로 */
+  var sel = Array.isArray(onlyCnos) ? onlyCnos.map(String) : Array.from(window._dlqSelectedCnos);
   if (!sel.length) { alert('연체자를 먼저 체크박스로 선택해주세요.'); return; }
   var rows = (window._dlqTableRows||[]).filter(function(r){ return sel.includes(String(r.cno)); });
   if (!rows.length) { alert('선택된 연체자 데이터를 찾을 수 없습니다.'); return; }
@@ -5320,7 +5323,7 @@ async function dlqGenerateDoc(type) {
       // 'sms' — 상단 단순 텍스트(복사용) + 하단 정식 내용증명 양식
       html = buildDlqSmsNoticeHtml(rows, contractDetails, {includeTextPrefix: true});
     }
-    var win = window.open('', '_blank', 'width=920,height=900,scrollbars=yes');
+    var win = (preWin && !preWin.closed) ? preWin : window.open('', '_blank', 'width=920,height=900,scrollbars=yes');   /* [v813] */
     if (!win) { alert('팝업이 차단되었습니다. 브라우저에서 팝업 허용 후 다시 시도해주세요.'); return; }
     win.document.write(html);
     win.document.close();
@@ -5329,6 +5332,57 @@ async function dlqGenerateDoc(type) {
   } finally {
     var el = document.getElementById('dlqDocLoader');
     if (el) el.remove();
+  }
+}
+
+/* [v813] 입주관리(계약 검색) → 📄 연체독촉안내문 · 📩 내용증명 문자 — 검색한 계약 1건만으로 연체관리와 같은 문서
+ *   · 연체관리 표(_dlqTableRows)가 없거나 만든 지 10분(DLQ_CACHE_TTL)이 지났으면 화면 전환 없이 renderDelinquency()로 불러온 뒤 만듦
+ *     (연체관리 탭에 들어갈 때와 같은 불러오기 · 최대 CR_DLQ_WAIT_MS) — 그동안 문서 창을 먼저 열어 '불러오는 중' 표시(팝업 차단 방지)
+ *   · 연체관리 목록에 없거나 미납 0원이면 문서를 만들지 않음 · 불러오기 실패·시간 초과도 알림만 · 연체관리 체크 선택은 건드리지 않음
+ *   · 문서 창만 엶 — 발송·대응 기록·시트 쓰기 없음 */
+var CR_DLQ_WAIT_MS = 30000;
+async function crDlqDoc(type){
+  if (type !== 'notice' && type !== 'sms') return;
+  var no = _normCno(window._crCurrentNo || '');
+  if (!no) { alert('계약을 먼저 검색해 주세요.'); return; }
+  if (window.__crDlqBusy) return;
+  window.__crDlqBusy = true;
+  var ov = null, pw = null;
+  var dropPw = function(){ try { if (pw && !pw.closed) pw.close(); } catch(_c){} pw = null; };
+  try {
+    var ttl = (typeof DLQ_CACHE_TTL === 'number' && DLQ_CACHE_TTL > 0) ? DLQ_CACHE_TTL : 600000;
+    var fresh = Array.isArray(window._dlqTableRows) && window._dlqTableRowsAt > 0 && (Date.now() - window._dlqTableRowsAt) < ttl;
+    if (!fresh) {
+      try {
+        pw = window.open('', '_blank', 'width=920,height=900,scrollbars=yes');
+        if (pw) { pw.document.write('<!DOCTYPE html><html><head><meta charset="utf-8"><title>연체 데이터 불러오는 중…</title></head><body data-krg-ph="1" style="font-family:sans-serif;display:flex;align-items:center;justify-content:center;height:90vh;margin:0;color:#7C2D12;font-size:15px;font-weight:700">⏳ 연체 데이터 불러오는 중… (계약 ' + no + ')</body></html>'); pw.document.close(); }
+      } catch(_w){ pw = null; }
+      ov = document.createElement('div'); ov.id = 'crDlqLoader';
+      ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:9999;display:flex;align-items:center;justify-content:center';
+      ov.innerHTML = '<div style="background:#fff;padding:22px 34px;border-radius:12px;font-size:14px;color:#7C2D12;font-weight:700;box-shadow:0 10px 30px rgba(0,0,0,.18)">⏳ 연체 데이터 불러오는 중…</div>';
+      document.body.appendChild(ov);
+      var t0 = Date.now(), wait = (typeof CR_DLQ_WAIT_MS === 'number' && CR_DLQ_WAIT_MS > 0) ? CR_DLQ_WAIT_MS : 30000, tmr = null;
+      var res = await Promise.race([
+        Promise.resolve().then(function(){ return renderDelinquency(); }).then(function(){ return 'ok'; }, function(){ return 'err'; }),
+        new Promise(function(r){ tmr = setTimeout(function(){ r('timeout'); }, wait); })
+      ]);
+      clearTimeout(tmr);
+      if (res === 'timeout') { dropPw(); alert('연체 데이터 불러오기가 ' + Math.round(wait / 1000) + '초를 넘었습니다. 잠시 후 다시 눌러 주세요.\n(문서를 만들지 않았습니다)'); return; }
+      if (res !== 'ok' || !(Array.isArray(window._dlqTableRows) && (window._dlqTableRowsAt || 0) >= t0)) { dropPw(); alert('연체 데이터를 불러오지 못했습니다. 연체관리 탭에서 확인 후 다시 시도해 주세요.\n(문서를 만들지 않았습니다)'); return; }
+    }
+    var rows = (window._dlqTableRows || []).filter(function(r){ return r && _normCno(r.cno) === no; });
+    var amt = rows.reduce(function(a, r){ return a + (parseFloat(String(r.amt == null ? '' : r.amt).replace(/[^0-9.\-]/g, '')) || 0); }, 0);
+    if (!rows.length || !(amt > 0)) { dropPw(); alert('연체 중인 계약이 아닙니다(미납 0원).\n' + (rows.length ? '연체관리 기준 미납 금액이 0원이라' : '연체관리 연체자 목록에 계약 ' + no + ' 이(가) 없어') + ' 문서를 만들지 않았습니다.'); return; }
+    var cnos = rows.map(function(r){ return String(r.cno); }).filter(function(c, i, a){ return a.indexOf(c) === i; });
+    if (ov) { ov.remove(); ov = null; }
+    await dlqGenerateDoc(type, cnos, pw);
+    try { if (pw && !pw.closed && pw.document.body && pw.document.body.getAttribute('data-krg-ph') === '1') dropPw(); } catch(_p){}   /* 문서를 못 쓰고 끝났으면 빈 창 닫기 */
+  } catch(e) {
+    dropPw();
+    alert('연체 문서를 만들지 못했습니다: ' + ((e && e.message) || e));
+  } finally {
+    if (ov) ov.remove();
+    window.__crDlqBusy = false;
   }
 }
 
@@ -7108,6 +7162,9 @@ function selectContractRow(no) {
   if (feeCalcBtn) { feeCalcBtn.disabled = false; feeCalcBtn.title = '수수료계산 (계약번호: ' + no + ')'; }
   var delqRptBtn = document.getElementById('crDelqReportBtn');
   if (delqRptBtn) { delqRptBtn.disabled = false; delqRptBtn.title = '연체 대응 REPORT (계약번호: ' + no + ')'; }
+  var dlqNtBtn = document.getElementById('crDlqNoticeBtn'), dlqSmBtn = document.getElementById('crDlqSmsBtn');   /* [v813] 연체 문서 — 검색한 계약 1건 */
+  if (dlqNtBtn) { dlqNtBtn.disabled = false; dlqNtBtn.title = '연체독촉안내문 (계약번호: ' + no + ') — 연체관리와 같은 문서 · 문서 창만 열림'; }
+  if (dlqSmBtn) { dlqSmBtn.disabled = false; dlqSmBtn.title = '내용증명 문자 (계약번호: ' + no + ') — 연체관리와 같은 문서 · 문서 창만 열림(발송 없음)'; }
   const _noNorm = _normCno(no);
   const contract = contractRawData.find(r => _normCno(r['계약번호']) === _noNorm);
   if (!contract) return;
@@ -13044,6 +13101,7 @@ function buildDlqUI(d1, d2, d3, d4) {
     };
   }).filter(Boolean);
   window._dlqTableRows = [...activeRows, ...terminatedRows];
+  window._dlqTableRowsAt = Date.now();   /* [v813] 만든 시각 — 입주관리 연체 문서(crDlqDoc)가 10분 넘은 표면 새로 불러옴 */
   /* [v576] 오늘 입금예정 타임라인 · [v577] 계약정보(_dlqTableRows) 확정 후에 그려야 이름·금액·연락처가 붙는다 */
   try { dpay_refresh(); dpay_checkAlarms(); } catch(_v576){}
   try { if (typeof odt_fillAll === 'function') odt_fillAll(); } catch(_v673){}   /* [v673] 오늘 연체 인원 한 줄 */
