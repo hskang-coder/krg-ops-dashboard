@@ -6084,7 +6084,7 @@ function downloadDlqExcel() {
       if(rs.some(d=>String(d.jobSub||'').replace(/\s/g,'').indexOf('지급명령도달')>=0))arr.push('도달');   /* [v600] */
       if(rs.some(d=>String(d.jobSub||'').replace(/\s/g,'').indexOf('지급명령확정')>=0))arr.push('확정');   /* [v600] */
       if(rs.some(d=>/민사\((선고|변론)기일\)/.test(String(d.jobSub||'').replace(/\s/g,''))))arr.push('민사');   /* [v820] */
-      if(rs.some(d=>String(d.jobSub||'').replace(/\s/g,'').indexOf('내용증명이미지')>=0))arr.unshift('내용증명이미지');   /* [v821] */
+      if(arr.indexOf('내용증명')<0&&rs.some(d=>String(d.jobSub||'').replace(/\s/g,'').indexOf('내용증명이미지')>=0))arr.unshift('내용증명');   /* [v821] · [v822] 이미지 = 내용증명 */
       const cut=_dlqLegalCut(c);   /* [v790] 법조치 초기화 */
       return (arr.length?arr.join(', '):(cut?'':'-'))+(cut?(arr.length?' ':'')+'(법조치 초기화 '+(cut.md||'')+')':'');
     } catch(_) { return '-'; }
@@ -9860,7 +9860,7 @@ function renderContractRecord(c, payments, responses = []) {
       <div class="cr-tl-row">
         <div class="cr-tl-item"><span class="cr-tl-item-label">현재 프로세스</span><span class="cr-tl-item-val ${curStep>0?'warn':''}">${curStepLabel}</span></div>
         <div class="cr-tl-item"><span class="cr-tl-item-label">첫 연체</span><span class="cr-tl-item-val">${fmt(c['첫 연체'])}</span></div>
-        <div class="cr-tl-item"><span class="cr-tl-item-label" title="gid=554798125 F열 — 내용증명 이미지/내용증명/지급명령/기타조치">법조치</span><span class="cr-tl-item-val">${(function(){
+        <div class="cr-tl-item"><span class="cr-tl-item-label" title="gid=554798125 F열 — 내용증명(이미지 발송 포함)/지급명령/기타조치">법조치</span><!-- [v822] --><span class="cr-tl-item-val">${(function(){
           // [v372] 법조치 점등 — 연체관리 테이블과 동일 로직 (내용증명/지급명령/기타조치 또는 기타집행)
           try {
             if (!Array.isArray(daeungRawData)) return '<span style="color:#D1D5DB">-</span>';
@@ -9873,7 +9873,7 @@ function renderContractRecord(c, payments, responses = []) {
             var pill = function(label, active, tip) {
               return '<span style="display:inline-block;font-size:10px;font-weight:700;padding:2px 6px;border-radius:3px;background:' + (active ? '#16A34A' : '#F3F4F6') + ';color:' + (active ? '#fff' : '#9CA3AF') + ';margin-right:2px;letter-spacing:-0.3px" title="' + (tip || label) + '">' + (active ? '●' : '○') + label + '</span>';
             };
-            return pill('이미지', hasImg, '내용증명 이미지 발송') + pill('내용', hasContent) + pill('지급', hasPayment) + pill('기타', hasEtc);
+            return pill('내용', hasContent || hasImg, hasImg ? (hasContent ? '내용증명 발송 · 내용증명 이미지 발송' : '내용증명 이미지 발송') : '') + pill('지급', hasPayment) + pill('기타', hasEtc);   /* [v822] 이미지 = 내용증명 */
           } catch(_) { return '<span style="color:#D1D5DB">-</span>'; }
         })()}</span></div>
       </div>
@@ -13357,8 +13357,7 @@ function buildDlqUI(d1, d2, d3, d4) {
         <div class="dlq-filter-group">
           <span class="dlq-filter-label">법적진행</span>
           <button class="dlq-filter-btn active" data-group="legalAction" onclick="dlqApplyFilter('legalAction','all',this)">전체</button>
-          <button class="dlq-filter-btn" data-group="legalAction" onclick="dlqApplyFilter('legalAction','image',this)" title="내용증명 이미지 발송 기록이 있는 계약">이미지</button><!-- [v821] -->
-          <button class="dlq-filter-btn" data-group="legalAction" onclick="dlqApplyFilter('legalAction','content',this)">내용증명</button>
+          <button class="dlq-filter-btn" data-group="legalAction" onclick="dlqApplyFilter('legalAction','content',this)" title="내용증명 발송·내용증명 이미지 발송 기록이 있는 계약">내용증명</button><!-- [v822] 이미지 포함 -->
           <button class="dlq-filter-btn" data-group="legalAction" onclick="dlqApplyFilter('legalAction','payment',this)">지급명령</button>
           <button class="dlq-filter-btn" data-group="legalAction" onclick="dlqApplyFilter('legalAction','amend',this)">보정명령</button>
           <button class="dlq-filter-btn" data-group="legalAction" style="color:#0284C7" onclick="dlqApplyFilter('legalAction','dodal',this)">도달</button>
@@ -15083,15 +15082,14 @@ function dlqRenderTableRows() {
         const hasHwak    = subRows.some(d => String(d.jobSub||'').replace(/\s/g,'').indexOf('지급명령확정') >= 0);   /* [v600] */
         const hasMinsa   = subRows.some(d => /민사\((선고|변론)기일\)/.test(String(d.jobSub||'').replace(/\s/g,'')));   /* [v820] */
         const hasImg     = subRows.some(d => String(d.jobSub||'').replace(/\s/g,'').indexOf('내용증명이미지') >= 0);   /* [v821] 내용증명이미지발송 */
-        if (legalAction === 'content' && !hasContent) return false;
+        if (legalAction === 'content' && !hasContent && !hasImg) return false;   /* [v822] 이미지 = 내용증명 */
         if (legalAction === 'payment' && !hasPayment) return false;
         if (legalAction === 'amend'   && !hasAmend)   return false;
         if (legalAction === 'etc'     && !hasEtc)     return false;
         if (legalAction === 'dodal'   && !hasDodal)   return false;
         if (legalAction === 'hwak'    && !hasHwak)    return false;
         if (legalAction === 'minsa'   && !hasMinsa)   return false;   /* [v820] */
-        if (legalAction === 'image'   && !hasImg)     return false;   /* [v821] (미진행은 그대로 — 이미지는 법적 절차 전 단계) */
-        if (legalAction === 'none'    && (hasContent || hasPayment || hasEtc || hasAmend || hasDodal || hasHwak || hasMinsa)) return false;   /* [v820] 민사 포함 */
+        if (legalAction === 'none'    && (hasContent || hasImg || hasPayment || hasEtc || hasAmend || hasDodal || hasHwak || hasMinsa)) return false;   /* [v820] 민사 포함 · [v822] 내용증명 이미지 포함 */
       } catch(_) { /* 안전 폴백 — 필터 무시 */ }
     }
     // 연체구분 필터 (임대료/변동관리비)
@@ -15274,7 +15272,7 @@ function dlqRenderTableRows() {
                 var pill = function(label, active, col, tip) {
                   return '<span style="display:inline-block;font-size:9px;font-weight:700;padding:1px 4px;border-radius:3px;background:' + (active ? (col||'#16A34A') : '#F3F4F6') + ';color:' + (active ? '#fff' : '#9CA3AF') + ';margin-right:1px;letter-spacing:-0.3px" title="' + (tip || label) + '">' + (active ? '●' : '○') + label + '</span>';
                 };
-                return pill('이미지', hasImg, '', '내용증명 이미지 발송 (법적 절차 전 단계 — 미진행 필터에는 그대로 남음)') + pill('내용', hasContent) + pill('지급', hasPayment) + pill('도달', hasDodal, '#0284C7') + pill('확정', hasHwak, '#7C3AED') + pill('민사', hasMinsa, '#DB2777') + pill('기타', hasEtc, '#D97706') + _dlqCutPill(cno);   /* [v820] 민사 */   /* [v790] ↺ 법조치 초기화 */   /* [v602] 절차 순 · [v603] 기타=주황 */
+                return pill('내용', hasContent || hasImg, '', hasImg ? (hasContent ? '내용증명 발송 · 내용증명 이미지 발송' : '내용증명 이미지 발송') : '') /* [v822] 이미지 = 내용증명 */ + pill('지급', hasPayment) + pill('도달', hasDodal, '#0284C7') + pill('확정', hasHwak, '#7C3AED') + pill('민사', hasMinsa, '#DB2777') + pill('기타', hasEtc, '#D97706') + _dlqCutPill(cno);   /* [v820] 민사 */   /* [v790] ↺ 법조치 초기화 */   /* [v602] 절차 순 · [v603] 기타=주황 */
               } catch(_) { return '<span style="color:#D1D5DB">-</span>'; }
             })()}</td>
             ${_dlqInsTd(r, shortContent)}   ${''/* [v791] 지시사항 + 최근 대응(B안) — 끄면 예전 칸 그대로 */}
