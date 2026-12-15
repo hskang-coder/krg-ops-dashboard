@@ -9103,9 +9103,42 @@ function _stlxTxParse(A){   /* 2차원 배열(엑셀·PDF 공통) → { lines, f
   }
   return { lines: lines, foot: foot, per: per };
 }
+function _stlxTxWrap(PB, hc, A){   /* [v826] 내용(출금통장표시)이 길어 PDF 칸 안에서 날짜·금액 줄 위·아래로 나뉘어 찍힌 줄 — '내용 칸만 있는 줄'을 가장 가까운 날짜 줄(줄 간격 45% 안 · 다른 날짜 줄보다 25% 이상 가까움)에 위→아래 순으로 붙임 · 어느 줄 것인지 애매하면 붙이지 않고 양쪽 날짜 줄 내용을 비움(→ 내용을 못 읽은 출금 · 같은 금액 정산서 🟡 확인 필요) */
+  try {
+    if (!hc || !(hc.memo >= 0) || !(hc.dt >= 0) || !PB || PB.length < 2) return PB;
+    var sv = function(v){ return String(v == null ? '' : v).trim(); }, D = [], G = [], n = 0, amb = {}, used = {};
+    PB.forEach(function(e, i){ e.d = !!_stlxTxDt(e.row[hc.dt], hc.tm >= 0 ? e.row[hc.tm] : null); if (e.d) D.push(i); });
+    for (var k = 1; k < D.length; k++) G.push(PB[D[k - 1]].y - PB[D[k]].y);
+    G.sort(function(a, b){ return a - b; });
+    var g = G.length ? G[Math.floor(G.length / 2)] : 0; if (!(g > 4)) return PB;
+    PB.forEach(function(e, i){
+      if (e.d) return;
+      var t0 = sv(e.row[hc.memo]); if (!t0 || t0.length > 40 || /건수|합계|잔액|조회|페이지/.test(t0)) return;
+      for (var q = 0; q < e.row.length; q++) if (q !== hc.memo && sv(e.row[q])) return;
+      var up = -1, dn = -1, a, b;
+      for (a = i - 1; a >= 0; a--) if (PB[a].d) { up = a; break; }
+      for (b = i + 1; b < PB.length; b++) if (PB[b].d) { dn = b; break; }
+      var du = up >= 0 ? Math.abs(PB[up].y - e.y) : Infinity, dd = dn >= 0 ? Math.abs(PB[dn].y - e.y) : Infinity;
+      var t = du < dd ? up : dn, d0 = Math.min(du, dd), d1 = Math.max(du, dd);
+      if (t < 0 || !(d0 <= g * 0.45)) return;
+      used[i] = 1;
+      if (!(d1 - d0 >= g * 0.25)) { if (up >= 0) amb[up] = 1; if (dn >= 0) amb[dn] = 1; return; }
+      (PB[t].mm || (PB[t].mm = [])).push({ y: e.y, s: t0 });
+    });
+    PB.forEach(function(e, i){
+      if (amb[i]) { e.row[hc.memo] = ''; return; }
+      if (!e.mm) return;
+      var own = sv(e.row[hc.memo]), parts = e.mm.slice(); if (own) parts.push({ y: e.y, s: own });
+      parts.sort(function(x, z){ return z.y - x.y; });
+      e.row[hc.memo] = parts.map(function(x){ return x.s; }).join(''); n++;
+    });
+    if (A) { if (n) A.wrapN = (+A.wrapN || 0) + n; var na = Object.keys(amb).length; if (na) A.wrapAmb = (+A.wrapAmb || 0) + na; }
+    return PB.filter(function(e, i){ return !used[i]; });
+  } catch(_e8){ return PB; }
+}
 async function _stlxTxPdfA(file){   /* 거래내역 PDF → 2차원 배열 — 글자를 칸으로 묶고(간격 6 이하) 머리 칸 가운데에 가까운 칸으로 */
   await cG_loadPdfJs();
-  var pdf = await pdfjsLib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise, A = [], cols = null;
+  var pdf = await pdfjsLib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise, A = [], cols = null, hc = null;   /* [v826] hc = 표 머리 열 위치 */
   for (var p = 1; p <= pdf.numPages; p++) {
     var tc = await (await pdf.getPage(p)).getTextContent(), R = [];
     (tc && tc.items || []).forEach(function(t){
@@ -9123,13 +9156,15 @@ async function _stlxTxPdfA(file){   /* 거래내역 PDF → 2차원 배열 — �
       return runs;
     });
     var hp = -1; for (var j = 0; j < RR.length && hp < 0; j++) if (_stlxTxHdr(RR[j].map(function(u){ return u.s.replace(/\s/g, ''); }))) hp = j;   /* 이 쪽의 표 머리 — 그 위(계좌·기간 등)는 표로 보지 않음 */
+    var PB = [];   /* [v826] 이 쪽 표 줄 — 높이(y)와 같이 모았다가 두 줄로 찍힌 내용을 붙인 뒤 넣음 */
     RR.forEach(function(runs, j){
-      if (j === hp) { cols = runs.map(function(u){ return (u.l + u.r) / 2; }); A.push(runs.map(function(u){ return u.s.replace(/\s/g, ''); })); return; }
+      if (j === hp) { cols = runs.map(function(u){ return (u.l + u.r) / 2; }); A.push(runs.map(function(u){ return u.s.replace(/\s/g, ''); })); hc = _stlxTxHdr(A[A.length - 1]) || hc; return; }   /* [v826] hc */
       if (!cols || (hp >= 0 && j < hp)) { A.push([runs.map(function(u){ return u.s; }).join(' ')]); return; }
       var row = cols.map(function(){ return ''; });
       runs.forEach(function(u){ var m = (u.l + u.r) / 2, bi = 0; for (var k = 1; k < cols.length; k++) if (Math.abs(cols[k] - m) < Math.abs(cols[bi] - m)) bi = k; row[bi] = row[bi] ? row[bi] + ' ' + u.s : u.s; });
-      A.push(row);
+      PB.push({ y: R[j].y, row: row });   /* [v826] */
     });
+    _stlxTxWrap(PB, hc, A).forEach(function(e){ A.push(e.row); });   /* [v826] 두 줄로 찍힌 내용 붙인 뒤 넣음 */
   }
   return A;
 }
@@ -9159,7 +9194,7 @@ function _stlxTxApply(name, T){   /* 거래내역 출금 ↔ 받은 파일(배�
   }); });
   var paid = _stlxPaidAll(), got = {}, unpay = {}, out = [], ok = 0, ng = 0, un = 0, ext = 0, miss = 0, same = 0;
   /* [v825] 이번 거래내역에서 단 표시 — 정산서마다 가장 무거운 것 하나(이중 출금 > 반환 > 금액 다름 > 이체 실패 > 확인 필요) · 이름·계좌·통장표시는 담지 않음 */
-  var now0 = Date.now(), FL = {}, pre = {}, retAt = {};
+  var now0 = Date.now(), FL = {}, pre = {}, retAt = {}, blank = [];   /* [v826] blank = 내용을 못 읽은 출금 */
   var dName = function(k){ var q = bySid[k]; q = q && q[q.length - 1]; return (q && q.d) || k; };
   var flag = function(k, kind, why, tx, c){
     try {
@@ -9171,6 +9206,7 @@ function _stlxTxApply(name, T){   /* 거래내역 출금 ↔ 받은 파일(배�
   };
   outs.forEach(function(L){
     var mz = nz(L.memo), dg = dgt(L.memo), w = '출금 ' + when(L.dt) + ' · ' + (L.memo || '(내용 없음)'), s = {};
+    if (!mz) { blank.push(L); un++; out.push({ b: '', sid: '', cno: '', d: '', amt: L.out, res: '미확인', why: '⚠ 내용(출금통장표시)을 읽지 못한 출금 · ' + w + ' — 같은 금액 정산서는 🟡 확인 필요로 표시' }); return; }   /* [v826] */
     pool.forEach(function(p){ if (p.amt === L.out && ((mz && p.memo[mz]) || (dg && (dg === p.first || dg === p.cno || (p.cno.length > dg.length && p.cno.indexOf(dg) === 0))))) s[p.sid] = 1; });
     var ks = Object.keys(s), free = ks.filter(function(k){ return !got[k]; });
     if (!ks.length) {
@@ -9205,7 +9241,14 @@ function _stlxTxApply(name, T){   /* 거래내역 출금 ↔ 받은 파일(배�
   /* 받은 파일인데 출금 없음 — [v825] 받은 날이 조회 기간 안이고 받은 뒤 거래가 있을 때만(이체 전에 받은 거래내역이면 단정하지 않음) · 한 건도 안 나간 파일은 한 줄로 */
   var dts = T.lines.map(function(L){ return L.dt.slice(0, 10); }).sort(), per = T.per || [dts[0], dts[dts.length - 1]];
   var lastDt = T.lines.reduce(function(a, L){ return L.dt > a ? L.dt : a; }, ''), curP = { p0: per[0], p1: per[1], last: lastDt, at: now0 };   /* [v825] */
-  var isDone = function(k){ return !!(got[k] || paid[k]); }, lastB = {}, wholeB = [];
+  /* [v826] 내용을 못 읽은 출금 — 이 거래내역이 덮는 받은 파일 중 같은 금액·아직 안 맞은 정산서는 '출금 없음'으로 단정하지 않고 🟡 확인 필요 */
+  var bsid = {};
+  try { blank.forEach(function(L){
+    var c = {}; pool.forEach(function(p){ if (p.amt === L.out && !got[p.sid] && !paid[p.sid] && _stlxCov(p.bt, curP) && L.dt >= _stlxDT(p.bt)) c[p.sid] = 1; });
+    var ks = Object.keys(c);
+    ks.forEach(function(k){ bsid[k] = 1; flag(k, '확인 필요', '내용을 못 읽은 같은 금액 출금(' + when(L.dt) + ' · ' + _stlxWon(L.out) + ')' + (ks.length > 1 ? ' — 같은 금액 정산서 ' + ks.length + '건(' + ks.map(dName).join(' / ') + ') 중 하나' : '') + ' — 거래내역에서 이 정산서 출금인지 직접 확인', L.dt); });
+  }); } catch(_e8){ }
+  var isDone = function(k){ return !!(got[k] || paid[k] || bsid[k]); }, lastB = {}, wholeB = [];   /* [v826] bsid */
   B.forEach(function(b){
     if (!_stlxCov(+b.t, curP)) return;   /* [v825] */
     var rows = b.rows || [];
@@ -9226,7 +9269,7 @@ function _stlxTxApply(name, T){   /* 거래내역 출금 ↔ 받은 파일(배�
     v8.iSum = ins.reduce(function(a, L){ return a + L.inA; }, 0);
     var F = _stlxFlags(), fch = false;
     Object.keys(F).forEach(function(k){ var f = F[k]; if (!f || typeof f !== 'object' || !(+f.at > plim)) { delete F[k]; fch = true; } });
-    out.forEach(function(r){ if (r.res !== '성공' || !r.sid || FL[r.sid]) return; var f = F[r.sid]; if (f && !f.res && /^(반환|이체 실패|확인 필요)$/.test(f.k) && (!f.tx || String(f.tx) < String(r.tx))) { f.res = now0; f.rby = r.tx; fch = true; } });
+    out.forEach(function(r){ if (r.res !== '성공' || !r.sid || FL[r.sid]) return; var f = F[r.sid]; if (f && !f.res && /^(반환|이체 실패|확인 필요)$/.test(f.k) && (!f.tx || String(f.tx) < String(r.tx) || (f.k === '확인 필요' && String(f.tx) === String(r.tx)))) { f.res = now0; f.rby = r.tx; fch = true; }   /* [v826] 확인 필요는 같은 출금이 1:1로 맞으면 풀림 */ });
     Object.keys(FL).forEach(function(k){
       var n = FL[k], o = F[k]; n.why = String(n.why).slice(0, 300);
       if (o && o.res && o.k === n.k && o.tx === n.tx) return;   /* 이미 풀린 같은 표시(같은 거래내역을 다시 넣음) */
@@ -9241,7 +9284,7 @@ function _stlxTxApply(name, T){   /* 거래내역 출금 ↔ 받은 파일(배�
     v8.tsv = _stlxLSset('stlx_txper_v1', TP.slice(-60));
   } catch(e8){ v8.fsv = false; v8.tsv = false; console.warn('[v825] 이체 확인 표시', e8); }
   X.res = { mode: 'tx', name: name, rows: out, ok: ok, ng: ng, un: un, miss: miss, ext: ext, same: same, paidN: pn, paidSaved: psv, per: per, outN: outs.length, outSum: oSum, foot: !!T.foot,
-    inN: ins.length, inSum: v8.iSum, last: lastDt, dupAt: v8.dupAt, flagN: v8.flagN, flagSaved: v8.fsv, perSaved: v8.tsv };   /* [v825] */
+    inN: ins.length, inSum: v8.iSum, last: lastDt, dupAt: v8.dupAt, flagN: v8.flagN, flagSaved: v8.fsv, perSaved: v8.tsv, blankN: blank.length, wrapN: +T.wrapN || 0 };   /* [v825] · [v826] blankN·wrapN */
   try { var dd = _stlxTxDays().map(function(x){ return x.d; }).filter(function(d){ return d >= per[0] && d <= per[1]; }); if (dd.length) { X.txDay = dd[0]; X.txOpen = true; } } catch(_e8){ }   /* [v825] 그 거래내역 날 받은 파일로 */
 }
 function _stlxTxResHtml(R){   /* 거래내역 대사 결과 */
@@ -9270,7 +9313,7 @@ function _stlxResFile0(inp, f){
   if (!f || !STLX) return;
   if (/\.pdf$/i.test(f.name || '') || f.type === 'application/pdf') {   /* [v809] 신한 예금 거래내역 PDF */
     STLX.res = null; STLX.resErr = ''; STLX.resBusy = '거래내역 PDF 읽는 중…'; _stlxRender();
-    _stlxTxPdfA(f).then(function(A){ var T = _stlxTxParse(A); if (!T) throw new Error("PDF에서 '거래일시·출금액·내용' 표를 찾지 못했습니다 — 신한 '예금 거래내역 조회' PDF인지 확인"); _stlxTxApply(f.name, T); })
+    _stlxTxPdfA(f).then(function(A){ var T = _stlxTxParse(A); if (T) T.wrapN = +A.wrapN || 0;   /* [v826] */ if (!T) throw new Error("PDF에서 '거래일시·출금액·내용' 표를 찾지 못했습니다 — 신한 '예금 거래내역 조회' PDF인지 확인"); _stlxTxApply(f.name, T); })
       .catch(function(err){ if (STLX) STLX.resErr = '거래내역 PDF를 읽지 못했습니다: ' + (err && err.message || err); })
       .then(function(){ if (!STLX) return; STLX.resBusy = ''; try { inp.value = ''; } catch(_){ } _stlxBuild(); _stlxRender(); });
     return;
@@ -9367,7 +9410,7 @@ function _stlxTxSec(X, V){   /* [v825] 🏦 이체 확인 (홈버튼 처리 전)
   var tot = V.rows.length, sum = V.rows.reduce(function(a, o){ return a + o.amt; }, 0), bl = V.B.map(function(b){ return hm(b.t); });
   var sub = (V.B.length === 1 ? dlb(V.D) + ' ' + bl[0] + '에 받은 파일' : dlb(V.D) + '에 받은 파일 ' + V.B.length + '개(' + bl.join('·') + ')') + ' · 정산서 ' + tot + '건 · ' + W(sum);
   var full = (N.ok + N.miss + N.bad + N.chk) > 0, allEnd = tot > 0 && R2.end === tot;
-  var open = X.txOpen != null ? !!X.txOpen : !allEnd;
+  var open = X.txOpen != null ? !!X.txOpen : false;   /* [v826] 기본은 닫힘(요청) — 요약 줄에 ✅·⛔·🟡 건수 · 펼치거나 거래내역을 넣으면 열림 */
   var h = '<details class="stlx-txsec"' + (open ? ' open' : '') + '><summary onclick="if(window.STLX)STLX.txOpen=!this.parentNode.open">🏦 이체 확인 (홈버튼 처리 전) <span class="sub">' + E(sub) + '</span>'
     + (allEnd ? '<span class="stlx-ok" style="font-size:12px">✅ 이체 확인 + 홈버튼 완료 ' + tot + ' — 끝</span>'
       : full ? '<span class="sub">✅ ' + N.ok + ' · ⛔ ' + (N.miss + N.bad) + ' · 🟡 ' + N.chk + (N.wait ? ' · ⏳ ' + N.wait : '') + '</span>'
@@ -9376,7 +9419,7 @@ function _stlxTxSec(X, V){   /* [v825] 🏦 이체 확인 (홈버튼 처리 전)
   if (V.days.length > 1) h += '<div class="stlx-tabs">' + V.days.slice(0, 10).map(function(x){ var n = {}; x.b.forEach(function(b){ (b.rows || []).forEach(function(r){ if (r && r.sid != null) n[String(r.sid)] = 1; }); }); return '<button class="' + (x.d === V.D ? 'on' : '') + '" onclick="stlx_txDay(\'' + x.d + '\')">' + dlb(x.d) + ' · ' + Object.keys(n).length + '건</button>'; }).join('') + '</div>';
   h += '<div class="ln" style="color:#64748B">신한 기업뱅킹 → 조회 → 거래내역 조회 → 정산 계좌 · 이체한 날 → <b>PDF 저장</b> → 아래에 놓기 (대량이체 결과 엑셀도 됨 · 브라우저 안에서만 읽고 어디에도 올리지 않음 · 파일을 받은 이 PC에서만 맞춰 볼 수 있음)</div>';
   /* 놓는 곳 — 읽은 파일 요약 */
-  var rd = (R && R.mode === 'tx') ? '📄 ' + E(R.name) + ' 읽음 — 출금 ' + R.outN + '건 ' + W(R.outSum) + (R.inN ? ' · 입금 ' + R.inN + '건 ' + W(R.inSum) : '') + (R.foot ? ' · 합계 줄과 같음' : ' · <span class="stlx-warn">합계 줄 없음 — 신한 화면의 출금 건수·합계와 같은지 확인</span>') + (R.dupAt ? ' · 같은 파일을 ' + E(_stlxPrevT(R.dupAt)) + '에도 넣음' : '')
+  var rd = (R && R.mode === 'tx') ? '📄 ' + E(R.name) + ' 읽음 — 출금 ' + R.outN + '건 ' + W(R.outSum) + (R.inN ? ' · 입금 ' + R.inN + '건 ' + W(R.inSum) : '') + (R.foot ? ' · 합계 줄과 같음' : ' · <span class="stlx-warn">합계 줄 없음 — 신한 화면의 출금 건수·합계와 같은지 확인</span>') + (R.dupAt ? ' · 같은 파일을 ' + E(_stlxPrevT(R.dupAt)) + '에도 넣음' : '') + (R.wrapN ? ' · 두 줄로 찍힌 내용 ' + R.wrapN + '건 붙여 읽음' : '') + (R.blankN ? ' · <span class="stlx-warn">내용을 못 읽은 출금 ' + R.blankN + '건 — 같은 금액 정산서는 🟡 확인 필요</span>' : '')   /* [v826] */
     : R ? '📄 ' + E(R.name) + ' 읽음 — 대량이체 결과 파일 · 성공 ' + R.ok + ' · 실패 ' + R.ng + ' · 미확인 ' + R.un : '';
   h += '<div class="stlx-drop' + (rd ? ' ok' : '') + '" style="margin-top:6px" onclick="document.getElementById(\'stlxResIn\').click()" ondragover="event.preventDefault();this.classList.add(\'on\')" ondragleave="this.classList.remove(\'on\')" ondrop="event.preventDefault();this.classList.remove(\'on\');stlx_resFile({files:event.dataTransfer.files})">'
     + (rd ? rd + ' <span style="color:#64748B;font-weight:700">· 다른 파일 놓기</span>' : '신한 예금 거래내역 PDF(또는 엑셀·대량이체 결과 파일)를 끌어다 놓거나 눌러서 선택 — 출금이 확인된 정산서만 ✅ 홈버튼 완료 처리 목록에 넣음')
