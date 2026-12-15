@@ -3768,7 +3768,7 @@ function buildRespSummary(responses){
 function _respIsLegal(r){
   if(String(r.jobType||'').trim()!=='연체관리')return false;
   var n=String(r.jobSub||'').replace(/\s/g,'');
-  return n.indexOf('법적조치검토')>=0||n.indexOf('내용증명발송')>=0||n.indexOf('지급명령')>=0||n.indexOf('보정명령')>=0||n.indexOf('기타집행')>=0||n.indexOf('기타조치')>=0;   /* [v600] 지급명령 도달·확정은 '지급명령' 키워드로 커버 */
+  return n.indexOf('법적조치검토')>=0||n.indexOf('내용증명발송')>=0||n.indexOf('지급명령')>=0||n.indexOf('보정명령')>=0||n.indexOf('기타집행')>=0||n.indexOf('기타조치')>=0||n.indexOf('민사(선고기일)')>=0||n.indexOf('민사(변론기일)')>=0;   /* [v819] 민사 기일 */   /* [v600] 지급명령 도달·확정은 '지급명령' 키워드로 커버 */
 }
 function buildJobFilterBar(responses) {
   const sel = window._respJobFilter || '전체';
@@ -11097,7 +11097,7 @@ function dpay_legalMap(){
   try {
     (typeof daeungRawData!=='undefined'&&Array.isArray(daeungRawData)?daeungRawData:[]).forEach(function(r){
       var sub=String(r.jobSub||'').trim();
-      if(!/내용증명(?!\s*이미지)|지급명령|보정명령|기타집행|기타조치/.test(sub)) return;   /* [v601] 내용증명이미지발송 제외 · [v620] 법적조치 검토 제외 */
+      if(!/내용증명(?!\s*이미지)|지급명령|보정명령|기타집행|기타조치|민사\s*\(\s*(?:선고|변론)\s*기일\s*\)/.test(sub)) return;   /* [v819] 민사 기일 */   /* [v601] 내용증명이미지발송 제외 · [v620] 법적조치 검토 제외 */
       var k=_normCno(r.no!=null?r.no:r.cno); if(!k) return;
       var d=_parseAnyDateCell(r.date); var t=d?d.getTime():0;
       if(!M[k] || t>=M[k].t) M[k]={t:t, sub:sub};
@@ -11517,7 +11517,7 @@ function dpay_dlqDaysMap(dayOffset){
   } catch(e){ return {}; }
 }
 /* [v587] 법적 절차로 분류할 업무하위 */
-var DPAY_LAW_RE = /(내용증명(?!\s*이미지)|지급명령|보정명령|기타집행|강제집행|가압류|소송)/;   /* [v601] 내용증명이미지발송 제외 · [v620] 법적조치 검토 제외 — 실질 법적대응만 */
+var DPAY_LAW_RE = /(내용증명(?!\s*이미지)|지급명령|보정명령|기타집행|강제집행|가압류|소송|민사\s*\(\s*(?:선고|변론)\s*기일\s*\))/;   /* [v819] 민사 기일 */   /* [v601] 내용증명이미지발송 제외 · [v620] 법적조치 검토 제외 — 실질 법적대응만 */
 var DPAY_RES_DEF = [
   { k:'pay',   lb:'📅 납부예정', col:'#B45309', tip:'진척사항이 납부약속이거나, 진척 기재 없이 입금예정일만 잡힌 건' },
   { k:'split', lb:'💧 분납',     col:'#5B21B6', tip:'진척사항이 분납 — 일부만 받고 잔액이 남은 건' },
@@ -11636,6 +11636,7 @@ var DPAY_SUB_RULES = [      /* 업무하위 기준 (순서대로 첫 매칭) */
   { re:/지급명령/, min:40, pts:8, lb:'지급명령 신청·진행' },
   { re:/내용증명\s*이미지/, min:5, pts:1, lb:'내용증명 이미지 발송' },
   { re:/내용증명/, min:30, pts:6, lb:'내용증명 발송' },
+  { re:/민사\s*\(\s*(?:선고|변론)\s*기일\s*\)/, min:10, pts:4, lb:'민사 기일 등록' },   /* [v819] 기일 등록 — 법원 출석(180분)은 일정 기록으로 따로 가산 */
   { re:/기타집행|강제집행|가압류|소송/, min:45, pts:10, lb:'집행·소송' },
   { re:/특별송달|공시송달/, min:20, pts:3, lb:'특별·공시송달' },
   { re:/위임\s*업무/, min:30, pts:3, lb:'위임 업무' },
@@ -12408,6 +12409,8 @@ if (!window.__dpayTimer) {
 function _dlqCourtKind(content, jobSub){
   var s = String(content == null ? '' : content), sub = String(jobSub == null ? '' : jobSub).replace(/\s/g, ''), all = sub + ' ' + s;
   if (!all.trim()) return '';
+  if (sub.indexOf('민사(선고기일)') >= 0) return '선고기일';   /* [v819] 2차 '민사(선고기일)' — 입금예정일 칸 = 선고기일 (내용에 금액이 있어도) */
+  if (sub.indexOf('민사(변론기일)') >= 0) return '변론기일';   /* [v819] 2차 '민사(변론기일)' — 입금예정일 칸 = 변론기일 */
   if (/입금|납부|완납|분납|송금|이체|\d\s*만\s*원|\d\s*만(?![가-힣])|\d{1,3}(,\d{3})+\s*원/.test(s)) return '';   /* 납부 말·금액이 있으면 납부 약속으로 둔다 */
   var firm = /변론\s*기일|선고\s*기일|조정\s*기일|심문\s*기일|매각\s*기일|집행\s*기일/.test(all);
   if (/전화응대|문자|카톡|통화/.test(sub) && !firm) return '';   /* 통화·문자 기록은 'OO기일'이 적힌 경우만 */
@@ -32974,7 +32977,7 @@ function _llInjectCss(){
 // [Phase 2b] 빠른 입력 폼 — gid=554798125 신규 행 추가
 // ─────────────────────────────────────────────────────────────────
 
-// 1차 → 2차 카테고리 트리
+// 1차 → 2차 카테고리 트리   /* [v819] 연체관리 '민사(선고기일)'·'민사(변론기일)' — 지급명령 확정 다음 · 입금예정일 칸 = 선고기일·변론기일 */
 window._okpiCat = {
   '계약(입주)관리':['전화응대(임(전)차인)','전화응대(부동산)','전화응대(임대인)','계약정보 입수','전자서명 발행','수수료 입금','중요사항 설명','날인 계약서 입수','임대차신고 보관','부동산 계약전 검토','퇴실청소비 청구','발행','종료','기타'],
   '수납관리':    ['임대료 수납 처리','연체자 전화 대응','납부일 확정 받음','연락불가자 방문','납부 완료','분납 완료','분납 진행중','전화응대(임(전)차인)','슬랙대응','위임업무','기타'],   /* [v617] 슬랙·위임 */
@@ -32983,7 +32986,7 @@ window._okpiCat = {
   //   그룹1: 일상 대응 (전화/이미지/현장)
   //   그룹2: 법적 절차 (검토 → 발송 → 진행 → 집행)
   //   그룹3: 종료/기타
-  '연체관리':    ['전화응대','내용증명이미지발송','현장방문','슬랙대응','위임업무','---','법적 조치 검토','내용증명 발송','지급명령 진행','보정명령 대응','지급명령 도달','지급명령 확정','소송취하','기타집행','---','중도퇴실 처리','계약 종료자 대응','기타'],   /* [v600] 도달·확정 단계 추가 · [v617] 슬랙·위임 */
+  '연체관리':    ['전화응대','내용증명이미지발송','현장방문','슬랙대응','위임업무','---','법적 조치 검토','내용증명 발송','지급명령 진행','보정명령 대응','지급명령 도달','지급명령 확정','민사(선고기일)','민사(변론기일)','소송취하','기타집행','---','중도퇴실 처리','계약 종료자 대응','기타'],   /* [v600] 도달·확정 단계 추가 · [v617] 슬랙·위임 */
   // [v540/v540.1] 상태확정 그룹 — 선택 시 DR F열에 저장되어 공실상태로 대시보드에 즉시 반영 (_vacDrOverride)
   //   {h:} = 그룹 헤더(선택불가), {v:,t:} = 저장값/표시문구 분리 (시트에는 v만 저장)
   // [v545] 과정 옵션 간소화 — 중도퇴실문의 → 계약해지확정 → 실제퇴실 (+기타). 구 값(신청 접수·정산 협의 등)은 기존 기록에서 계속 인식
@@ -33054,10 +33057,26 @@ function okpi_form_progressOptions(cat1, cat2){
   }).join('');
 }
 /* [v558] 2차 변경 시 진척사항 옵션 갱신 (기존 선택값은 가능하면 유지) */
+/* [v819] 2차 '민사(선고기일)'·'민사(변론기일)' — D열(입금예정일 칸)에 법원 기일을 적음 · 칸 이름만 바꾸고 저장 위치는 그대로 */
+var OKPI_COURT_SUB = { '민사(선고기일)': '선고기일', '민사(변론기일)': '변론기일' };
+function okpi_form_courtKind(cat2){ return OKPI_COURT_SUB[String(cat2 == null ? '' : cat2).replace(/\s/g, '')] || ''; }
+function okpi_form_syncDueFld(c1, c2){
+  try {
+    var ck = okpi_form_courtKind(c2);
+    var lblD = document.getElementById('okpiF_dueLabel');
+    if (lblD) { lblD.textContent = ck || okpi_form_dueLabel(c1); lblD.style.color = ck ? '#6D28D9' : ''; lblD.title = ck ? ('법원 ' + ck + ' — 입금 약속이 아닙니다 (연체관리 표 입금예정일 칸에 ⚖ ' + ck + '로 표시)') : ''; }
+    var tl = document.getElementById('okpiF_dueTimeLabel');
+    if (tl) { var tx = ck ? '기일 시간' : okpi_form_timeLabel(c1), fn = tl.firstChild; if (fn && fn.nodeType === 3) fn.nodeValue = tx; else tl.insertBefore(document.createTextNode(tx), tl.firstChild); }
+    var di = document.getElementById('okpiF_dueDate'); if (di) di.title = ck ? (ck + ' — 법원 기일 날짜 (입금 약속 아님)') : '';
+    var ti = document.getElementById('okpiF_dueTime');
+    if (ti) { if (!ti.hasAttribute('data-t0')) ti.setAttribute('data-t0', ti.title || ''); ti.title = ck ? (ck + ' 시간 — 비워두면 날짜만 저장됩니다') : ti.getAttribute('data-t0'); }
+  } catch(_e){}
+}
 function okpi_form_onCat2Change(){
   try {
     var c1 = (document.getElementById('okpiF_cat1')||{}).value || '';
     var c2 = (document.getElementById('okpiF_cat2')||{}).value || '';
+    okpi_form_syncDueFld(c1, c2);   /* [v819] 민사 기일 — 날짜·시간 칸 이름 */
     var selP = document.getElementById('okpiF_progress');
     if (selP) { var cur = selP.value; selP.innerHTML = okpi_form_progressOptions(c1, c2);
       if (cur && Array.prototype.some.call(selP.options, function(op){ return op.value === cur; })) selP.value = cur; }
@@ -33130,6 +33149,7 @@ function okpi_form_onCat1Change(){
     var lblD = document.getElementById('okpiF_dueLabel');
     if (lblD) lblD.textContent = okpi_form_dueLabel(c1);
     okpi_form_syncTimeFld(c1);   /* [v576] 시간 입력 라벨 동기화 */
+    okpi_form_syncDueFld(c1, (sel2 && sel2.value) || '');   /* [v819] 2차 첫 값 기준으로 칸 이름 되돌림 */
     var memoEl = document.getElementById('okpiF_memo');
     if (memoEl) memoEl.placeholder = okpi_form_memoPlaceholder(c1);
     // [v221] 진척사항 옵션 동적 갱신 · [v558] 2차 값 반영
@@ -33318,13 +33338,14 @@ function okpi_form_submit(){
        납부일 확정/일정 변경 구분은 시트에 적지 않고 대시보드가 집계 시 이력으로 자동 판정한다. */
     var progEl = document.getElementById('okpiF_progress');
     var progress = progEl ? (progEl.value || '') : '';
-    if (!progress && dueDate && (cat1 === '수납관리' || cat1 === '연체관리')) {
+    var _ck819 = okpi_form_courtKind(cat2);   /* [v819] 민사 기일 — 입금 약속 아님 */
+    if (!progress && dueDate && !_ck819 && (cat1 === '수납관리' || cat1 === '연체관리')) {
       progress = '납부약속';
     }
     /* [v599] 2차·진척사항 필수 추가 */
     if (!person || !cat1 || !cat2 || !progress || !memo || !memo.trim()) {
       okpi_form_toast('담당자/1차/2차/진척사항/메모는 필수입니다'
-        + (!progress ? ' (수납·연체관리는 입금예정일을 넣으면 진척사항이 납부약속으로 자동 기록됩니다)' : ''), 'error');
+        + (!progress ? (_ck819 ? (' (' + _ck819 + '은 입금 약속이 아니어서 진척사항을 직접 골라 주세요 — 예: 종료)') : ' (수납·연체관리는 입금예정일을 넣으면 진척사항이 납부약속으로 자동 기록됩니다)') : ''), 'error');   /* [v819] */
       // 비어있는 필수 필드 강조 — 자동 채움 반영된 실효값 기준
       var _eff599 = { okpiF_person: person, okpiF_cat1: cat1, okpiF_cat2: cat2, okpiF_progress: progress, okpiF_memo: memo };
       Object.keys(_eff599).forEach(function(id){
@@ -38376,7 +38397,7 @@ function renderExitMgmtView(){
   var RSP_XSUB = { '슬랙대응': 1, '위임업무': 1 };
   var RSP_CALL = { '전화응대': 1, '현장방문': 1, '계약종료자대응': 1, '연체자전화대응': 1, '전화응대(임(전)차인)': 1, '연락불가자방문': 1, '납부일확정받음': 1 };
   var RSP_LOOSE = { '기타': 1, '임대료수납처리': 1, '': 1 };
-  var RSP_LEGAL = /법적조치검토|내용증명발송|지급명령|보정명령|소송취하|기타집행|기타조치/;
+  var RSP_LEGAL = /법적조치검토|내용증명발송|지급명령|보정명령|소송취하|기타집행|기타조치|민사\((?:선고|변론)기일\)/;   /* [v819] 민사 기일 */
   var RSP_NC = ['부재', '두절', '무응답', '미응답', '불통', '안받', '않받', '수신거부', '미수신', '잠수', '전원꺼', '꺼져있', '꺼짐', '연락안됨', '연락안돼'];
   var RSP_SEG = [{ k: 'base', lb: '08:20 연체자', col: '#0F766E' }, { k: 'act', lb: '계약중', col: SEG_META.act.col }, { k: 'end3', lb: '종료 3개월 이내', col: SEG_META.end3.col },
                  { k: 'end', lb: '종료 3개월 초과', col: SEG_META.end.col }, { k: 'all', lb: '전체', col: SEG_META.all.col }];
