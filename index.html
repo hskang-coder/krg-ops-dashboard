@@ -863,6 +863,15 @@ body { font-family: 'Apple SD Gothic Neo','Noto Sans KR',sans-serif; background:
 .dpay-btn.g { background:#ECFDF5; border-color:#A7F3D0; color:#047857; }
 .dpay-btn.g:hover { background:#D1FAE5; color:#047857; }
 .dpay-col { text-align:right; white-space:nowrap; }
+/* [v821] 💰 입금 예정자 / 📞 전화수신 희망자 구분 */
+.dpay-sec { display:flex; align-items:center; gap:6px; flex-wrap:wrap; font-size:12px; font-weight:800; color:#1A3A5C; margin:0 0 6px; }
+.dpay-sec b { font-size:14px; font-weight:900; font-variant-numeric:tabular-nums; }
+.dpay-sec.c { color:#1D4ED8; }
+.dpay-sec .dpay-chip { padding:1px 8px; }
+.dpay-sec-s { font-size:10.5px; font-weight:800; color:#475569; background:#F8FAFC; border:1px solid #E2E8F0; border-radius:8px; padding:1px 8px; white-space:nowrap; }
+.dpay-sec-n { font-size:11px; font-weight:700; color:#94A3B8; }
+.dpay-sec-h { margin-left:auto; font-size:10px; font-weight:600; color:#94A3B8; }
+.dpay-callsec { margin-top:10px; padding-top:9px; border-top:1px dashed #BFDBFE; }
 /* [v580] 오늘 완납·종료 — 목록 맨 아래 접이식 */
 .dpay-fold { margin-top:7px; border:1px dashed #A7F3D0; border-radius:9px; padding:7px 11px; font-size:11.5px; font-weight:800; color:#047857; background:#F8FDFA; cursor:pointer; display:flex; align-items:center; gap:7px; }
 .dpay-fold:hover { background:#ECFDF5; border-style:solid; }
@@ -1270,6 +1279,8 @@ body { font-family: 'Apple SD Gothic Neo','Noto Sans KR',sans-serif; background:
 .dlq-urgent-badge { display:inline-block; background:#DC2626; color:#fff; font-size:10px; font-weight:800; border-radius:5px; padding:2px 8px; white-space:nowrap; letter-spacing:-.2px; }
 /* [v790] 입금예정일 칸의 법원 기일·집행일 — 입금 약속과 구분 (보라 배지 + '입금 약속 없음') */
 .dlq-court-badge { display:inline-block; background:#EEF2FF; color:#4338CA; border:1px solid #C7D2FE; font-size:10px; font-weight:800; border-radius:5px; padding:1px 6px; white-space:nowrap; letter-spacing:-.2px; cursor:help; }
+.dlq-court-badge.dlq-np-call { background:#EFF6FF; color:#1D4ED8; border-color:#BFDBFE; }   /* [v821] 📞 전화수신 */
+.dlq-court-badge.dlq-np-term { background:#F1F5F9; color:#334155; border-color:#CBD5E1; }   /* [v821] 📄 계약해지처리 */
 .dlq-court-sub { margin-top:2px; font-size:9.5px; font-weight:700; color:#B91C1C; white-space:nowrap; }
 .dlq-tbl-count { padding:8px 14px; font-size:12px; color:#9ca3af; text-align:right; }
 /* [v741] 대응등급 자동 판정 배지 — 연체 SOP v1.4 1-2장 · [v754] A·B·C·D·F 등급 색(A·B·C 파랑 계열 = 팀원A 서비스 고객, D·F 황갈 계열 = 팀원B 연체 고객) · 구 .dlq-grade(S~F)와 이름 분리 */
@@ -3643,7 +3654,7 @@ function buildResponseTableHTML(responses) {
           ${r.person?`<span>· ${r.person}</span>`:''}
           ${jt?`<span style="background:${jtBg};color:${jtColor};font-weight:700;font-size:10px;padding:1px 8px;border-radius:10px;white-space:nowrap">${jt}</span>`:''}
           ${r.jobSub?`<span style="background:#F8FAFC;border:1px solid #E2E8F0;color:#475569;font-size:10px;padding:1px 7px;border-radius:8px;white-space:nowrap">${r.jobSub}</span>`:''}
-          ${r.payDate?`<span class="crx-rtl-pay">📅 ${payLabel} ${r.payDate}</span>`:''}
+          ${r.payDate?`<span class="crx-rtl-pay">${(typeof _dlqRtlPayLb === 'function') ? _dlqRtlPayLb(r, payLabel) : ('📅 ' + payLabel)} ${r.payDate}</span>`:''}<!-- [v821] 2차가 정하는 날짜 이름 -->
           <span class="crx-rtl-no">#${filtered.length - i}</span>${dre_btn(r, i)}
         </div>
         <div class="crx-rtl-body">${r.content||'—'}</div>
@@ -3734,7 +3745,8 @@ function buildRespSummary(responses){
       var eun=(_c>=0&&_c<=11171&&(_c%28)>0)?'은':'는'; // [v462] 받침 따라 은/는
       var name='<b style="color:'+cat.fg+'">'+nm+'</b>';
       var pd=parseD(r.payDate);
-      var overdue=!!(r.payDate && pd && pd<today);
+      var _np821=(typeof _dlqSubDateKind==='function')?_dlqSubDateKind(r.jobSub):'';   /* [v821] 전화수신일·계약해지처리일자 — 입금 약속 아님 */
+      var overdue=!!(r.payDate && pd && pd<today) && _np821!=='계약해지처리';
       if(overdue) alerts++;
       var s=hl(shorten(r.content, 110)); // [v463] 요약 길이 확대 46→110자
       var clause='';
@@ -3742,7 +3754,8 @@ function buildRespSummary(responses){
       else if(cat.k==='퇴실관리'){ clause='현재 '+name+'(만기) 진행 중'+(s&&s!=='—'?' — '+s:''); }   /* [v547] */
       else if(cat.k==='법무관리'){ clause=name+eun+' '+(r.jobSub?String(r.jobSub).trim():'법적 조치')+' 진행 중'+(s&&s!=='—'?' ('+s+')':''); }
       else if(cat.k==='연체관리'){
-        if(r.payDate){ clause=name+eun+' <b style="color:#B45309">'+r.payDate+'</b>까지 납부 약속'+(overdue?' — <b style="color:#B91C1C">기한 경과, 입금·연락 확인 필요</b>':''); if(s&&s!=='—') clause+=' ('+s+')'; }
+        if(r.payDate && _np821){ clause=name+eun+' <b style="color:#1D4ED8">'+r.payDate+'</b> '+(_np821==='전화수신'?('전화수신 희망'+(overdue?' — <b style="color:#B91C1C">수신일 경과, 통화 확인 필요</b>':'')):(_np821==='계약해지처리'?'계약해지처리':_np821)); if(s&&s!=='—') clause+=' ('+s+')'; }   /* [v821] */
+        else if(r.payDate){ clause=name+eun+' <b style="color:#B45309">'+r.payDate+'</b>까지 납부 약속'+(overdue?' — <b style="color:#B91C1C">기한 경과, 입금·연락 확인 필요</b>':''); if(s&&s!=='—') clause+=' ('+s+')'; }
         else { clause=name+eun+' '+(s&&s!=='—'?s:'대응 진행 중'); }
       }
       else { clause=name+eun+' '+(s&&s!=='—'?s:(r.jobSub||'대응')+' 진행'); }
@@ -6071,6 +6084,7 @@ function downloadDlqExcel() {
       if(rs.some(d=>String(d.jobSub||'').replace(/\s/g,'').indexOf('지급명령도달')>=0))arr.push('도달');   /* [v600] */
       if(rs.some(d=>String(d.jobSub||'').replace(/\s/g,'').indexOf('지급명령확정')>=0))arr.push('확정');   /* [v600] */
       if(rs.some(d=>/민사\((선고|변론)기일\)/.test(String(d.jobSub||'').replace(/\s/g,''))))arr.push('민사');   /* [v820] */
+      if(rs.some(d=>String(d.jobSub||'').replace(/\s/g,'').indexOf('내용증명이미지')>=0))arr.unshift('내용증명이미지');   /* [v821] */
       const cut=_dlqLegalCut(c);   /* [v790] 법조치 초기화 */
       return (arr.length?arr.join(', '):(cut?'':'-'))+(cut?(arr.length?' ':'')+'(법조치 초기화 '+(cut.md||'')+')':'');
     } catch(_) { return '-'; }
@@ -6095,7 +6109,7 @@ function downloadDlqExcel() {
     '위약금':_dlqPenalty(r.cno)||0,
     '대응일':r.actionDateStr||'-',
     '종료/퇴실일':(function(){ var x=_dlqEndExit(r.cno, r.contractStatus); return x?(x.kind+(x.fallback?'?':'')+' '+x.str+(x.kind==='퇴실'?(' ('+(x.recent?'3개월이내':'3개월초과')+(x.ago?' · '+x.ago:'')+')'):'')):'-'; })(),   /* [v648] 계약중=만기(계약종료일) · 종료=퇴실일 · [v649] 퇴실 3개월이내/초과 표기 */
-    '입금예정일':(r.court && r.court.kind) ? ('미정 (법원 기일 ' + r.court.dateStr + ' ' + r.court.kind + ')') : (r.dateStr||'-'),   /* [v790] 법원 기일은 입금 약속 아님 */
+    '입금예정일':(r.court && r.court.kind) ? ((typeof _dlqNpInfo === 'function' && !_dlqNpInfo(r.court.kind).court) ? ('미정 (' + _dlqNpInfo(r.court.kind).desc + ' ' + r.court.dateStr + ')') : ('미정 (법원 기일 ' + r.court.dateStr + ' ' + r.court.kind + ')')) : (r.dateStr||'-'),   /* [v821] 전화수신일·계약해지처리일자 */   /* [v790] 법원 기일은 입금 약속 아님 */
     '점수':K.ms, '점수(공동계약자)':K.cs,   /* [v758] 사람별 가장 최근 점수 */
     'KCB ID':K.mi, 'KCB ID(공동계약자)':K.ci,   /* [v757] 'KCB 579 KCBID 169072032608' → 169072032608 (글자로 저장) · [v758] 공동계약자 */
     '법적진행':_legalStr(r.cno),
@@ -9846,7 +9860,7 @@ function renderContractRecord(c, payments, responses = []) {
       <div class="cr-tl-row">
         <div class="cr-tl-item"><span class="cr-tl-item-label">현재 프로세스</span><span class="cr-tl-item-val ${curStep>0?'warn':''}">${curStepLabel}</span></div>
         <div class="cr-tl-item"><span class="cr-tl-item-label">첫 연체</span><span class="cr-tl-item-val">${fmt(c['첫 연체'])}</span></div>
-        <div class="cr-tl-item"><span class="cr-tl-item-label" title="gid=554798125 F열 — 내용증명/지급명령/기타조치">법조치</span><span class="cr-tl-item-val">${(function(){
+        <div class="cr-tl-item"><span class="cr-tl-item-label" title="gid=554798125 F열 — 내용증명 이미지/내용증명/지급명령/기타조치">법조치</span><span class="cr-tl-item-val">${(function(){
           // [v372] 법조치 점등 — 연체관리 테이블과 동일 로직 (내용증명/지급명령/기타조치 또는 기타집행)
           try {
             if (!Array.isArray(daeungRawData)) return '<span style="color:#D1D5DB">-</span>';
@@ -9855,10 +9869,11 @@ function renderContractRecord(c, payments, responses = []) {
             var hasContent = rs.some(function(d){ return String(d.jobSub).replace(/\s/g,'').indexOf('내용증명발송') >= 0; });
             var hasPayment = rs.some(function(d){ return String(d.jobSub).indexOf('지급명령') >= 0; });
             var hasEtc     = rs.some(function(d){ var s = String(d.jobSub||''); return s.indexOf('기타집행') >= 0 || s.indexOf('기타조치') >= 0; });
-            var pill = function(label, active) {
-              return '<span style="display:inline-block;font-size:10px;font-weight:700;padding:2px 6px;border-radius:3px;background:' + (active ? '#16A34A' : '#F3F4F6') + ';color:' + (active ? '#fff' : '#9CA3AF') + ';margin-right:2px;letter-spacing:-0.3px" title="' + label + '">' + (active ? '●' : '○') + label + '</span>';
+            var hasImg     = rs.some(function(d){ return String(d.jobSub||'').replace(/\s/g,'').indexOf('내용증명이미지') >= 0; });   /* [v821] 내용증명이미지발송 — 내용증명과 같은 체크 */
+            var pill = function(label, active, tip) {
+              return '<span style="display:inline-block;font-size:10px;font-weight:700;padding:2px 6px;border-radius:3px;background:' + (active ? '#16A34A' : '#F3F4F6') + ';color:' + (active ? '#fff' : '#9CA3AF') + ';margin-right:2px;letter-spacing:-0.3px" title="' + (tip || label) + '">' + (active ? '●' : '○') + label + '</span>';
             };
-            return pill('내용', hasContent) + pill('지급', hasPayment) + pill('기타', hasEtc);
+            return pill('이미지', hasImg, '내용증명 이미지 발송') + pill('내용', hasContent) + pill('지급', hasPayment) + pill('기타', hasEtc);
           } catch(_) { return '<span style="color:#D1D5DB">-</span>'; }
         })()}</span></div>
       </div>
@@ -11072,7 +11087,7 @@ function dpay_promiseMap(todayT, fx){   /* [v769] fx = 대응등급 배정용(�
       var jt=String(r.jobType||'').trim();
       if(jt && jt!=='수납관리' && jt!=='연체관리') return;
       var d=_parseAnyDateCell(r.payDate); if(!d) return;
-      if(_dlqCourtKind(r.content, r.jobSub)) return;   /* [v790] 법원 기일·집행일은 약속 이력이 아님 */
+      if(_dlqNoPromiseKind(r.content, r.jobSub)) return;   /* [v790] 법원 기일·집행일은 약속 이력이 아님 · [v821] 전화수신일·계약해지처리일자도 */
       d.setHours(0,0,0,0);
       if(d.getTime() >= todayT) return;            /* 오늘·미래 약속은 이력이 아님 */
       if(fx){ var rd=_parseAnyDateCell(r.date); if(rd){ rd.setHours(0,0,0,0); if(rd.getTime() >= todayT) return; } }   /* [v769] 배정용 — 오늘 적은 기록 제외 */
@@ -11162,7 +11177,7 @@ function dpay_listFor(dayOffset){
       var jt = String(r.jobType||'').trim();
       if (jt && jt !== '수납관리' && jt !== '연체관리') return;   /* 입금 약속만 */
       if (!_parseAnyDateCell(raw)) return;
-      if (_dlqCourtKind(r.content, r.jobSub)) return;   /* [v790] 법원 기일·집행일은 입금 약속이 아님 */
+      if (_dlqNoPromiseKind(r.content, r.jobSub)) return;   /* [v790] 법원 기일·집행일은 입금 약속이 아님 · [v821] 전화수신일·계약해지처리일자도 */
       var cno = _normCno(r.no != null ? r.no : r.cno); if (!cno) return;
       var ad = _parseAnyDateCell(r.date);
       if (ad && ad.getTime() > cutoff) return;   /* [v583] 기준일 이후 기록은 보지 않음 */
@@ -11231,6 +11246,155 @@ function dpay_listFor(dayOffset){
   if (!out.noDueList) out.noDueList = [];
   return out;
 }
+/* [v821] 오늘 전화수신 희망 목록 — 빠른 메모 2차 「전화수신희망」의 D열(전화수신일·전화수신시간)이 오늘인 계약 · 입금 약속으로 세지 않음
+   · 계약별 가장 최근 전화수신희망 기록 1건만 봄 (입금예정 목록과 같은 규칙 — 기준일 자정까지의 기록 · 기록일과 60일 넘게 떨어진 날짜 제외)
+   · 그 기록 뒤로(같은 날 뒤 행 포함) 전화수신일 당일에 다른 대응 기록이 있으면 통화한 것으로 보고 '통화 기록'으로 내림 · 진척 완납·종료도 내림
+   · 입금내역에 받을 미납이 없으면 '미납 없음'으로 내림 (입금예정 목록과 같은 규칙)
+   · 반환: [{cno,nm,person,time,dt,memo,raw,pg,ad}] 시간순(시간 없는 건 뒤) + .doneList · .noDueList */
+function dpay_callList(dayOffset){
+  var out = [], done = [], noDue = [];
+  try {
+    var R = (typeof daeungRawData !== 'undefined' && Array.isArray(daeungRawData)) ? daeungRawData : [];
+    var today = new Date(); today.setHours(0,0,0,0);
+    if (dayOffset) today = new Date(today.getTime() + dayOffset * 86400000);
+    var T0 = today.getTime(), cutoff = T0 + 86399999, ymd0 = dpay_ymd(today);
+    var dayOf = function(v){ var d = _parseAnyDateCell(v); if (!d) return null; d.setHours(0,0,0,0); return d; };
+    var LAST = {};
+    R.forEach(function(r){
+      if (!r || _dlqSubDateKind(r.jobSub) !== '전화수신') return;
+      var jt = String(r.jobType||'').trim();
+      if (jt && jt !== '수납관리' && jt !== '연체관리') return;
+      var raw = String(r.payDate||'').trim(); if (!raw) return;
+      var pd = dayOf(raw); if (!pd) return;
+      var cno = _normCno(r.no != null ? r.no : r.cno); if (!cno) return;
+      var ad = dayOf(r.date);
+      if (ad && ad.getTime() > cutoff) return;
+      if (ad && Math.round((pd - ad) / 86400000) > DPAY_PROMISE_MAX_DAYS) return;
+      var t = ad ? ad.getTime() : 0, ix = +r._idx || 0, prev = LAST[cno];
+      if (!prev || t > prev.t || (t === prev.t && ix >= prev.ix)) LAST[cno] = { t:t, ix:ix, r:r, raw:raw, pd:pd };
+    });
+    var TD = {}, nTD = 0;
+    Object.keys(LAST).forEach(function(cno){ if (LAST[cno].pd.getTime() === T0) { TD[cno] = LAST[cno]; nTD++; } });
+    var AFTER = {};
+    if (nTD) R.forEach(function(r){
+      if (!r) return;
+      var cno = _normCno(r.no != null ? r.no : r.cno), e = cno ? TD[cno] : null; if (!e || r === e.r) return;
+      if (String(r.content || '').indexOf('[법조치현황]') >= 0) return;
+      var ad = dayOf(r.date); if (!ad) return;
+      var t = ad.getTime(); if (t > cutoff || t < T0) return;   /* 전화수신일 당일 기록만 */
+      var ix = +r._idx || 0;
+      if (t < e.t || (t === e.t && ix <= e.ix)) return;   /* 그 전화수신희망 기록보다 앞 */
+      AFTER[cno] = 1;
+    });
+    Object.keys(TD).forEach(function(cno){
+      var e = TD[cno], r = e.r, tm = okpi_dtTime(e.raw), dt = null;
+      if (tm) { dt = new Date(T0); dt.setHours(+tm.slice(0,2), +tm.slice(3,5), 0, 0); }
+      var adS = '';
+      if (e.t) { var a9 = new Date(e.t); adS = (dpay_ymd(a9) === ymd0) ? '오늘' : (String(a9.getMonth()+1).padStart(2,'0') + '.' + String(a9.getDate()).padStart(2,'0')); }
+      var it = { cno: cno, nm: String(r.tenant||r.nm||r.name||'').trim(), person: String(r.person||'').trim(),
+        time: tm, dt: dt, memo: String(r.content||'').trim(), raw: e.raw, pg: String(r.progress||'').trim(), ad: adS };
+      if (AFTER[cno] || it.pg === '완납' || it.pg === '종료') { done.push(it); return; }
+      out.push(it);
+    });
+    var DUE = dpay_dueSet(dayOffset);
+    if (DUE) out = out.filter(function(it){ if (DUE[it.cno]) return true; noDue.push(it); return false; });
+    out.sort(function(a,b){
+      if (!a.dt && !b.dt) return String(a.cno).localeCompare(String(b.cno));
+      if (!a.dt) return 1; if (!b.dt) return -1;
+      return a.dt - b.dt;
+    });
+  } catch(e){ console.warn('[v821] dpay_callList', e); }
+  out.doneList = done; out.noDueList = noDue;
+  return out;
+}
+/* [v821] 📞 전화수신 희망자 칸 — 카드 아래쪽, 입금 예정자와 구분 */
+function dpay_callSec(cl, now, CTX){
+  try {
+    cl = cl || []; CTX = CTX || {};
+    var E = function(v){ return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); };
+    var W = function(n){ return '₩' + Math.round(n||0).toLocaleString(); };
+    var dn = cl.doneList || [], nd = cl.noDueList || [];
+    var n = { done:0, soon:0, wait:0, none:0 };
+    var rows = cl.map(function(it){
+      var st = dpay_state(it, now); n[st]++;
+      var C = { done:{bg:'#FEF2F2',bd:'#FCA5A5',fg:'#B91C1C',tag:'시간 경과'},
+                soon:{bg:'#FFFBEB',bd:'#FCD34D',fg:'#B45309',tag:'곧 도래'},
+                wait:{bg:'#F5F9FF',bd:'#BFDBFE',fg:'#1D4ED8',tag:'대기'},
+                none:{bg:'#F5F9FF',bd:'#BFDBFE',fg:'#64748B',tag:'시간 미지정'} }[st];
+      var mins = it.dt ? Math.round((it.dt - now)/60000) : null;
+      var rel = (mins === null) ? ''
+        : (mins >= 0 ? ((mins >= 60 ? Math.floor(mins/60)+'시간 '+(mins%60)+'분' : mins+'분') + ' 남음')
+                     : ((-mins >= 60 ? Math.floor(-mins/60)+'시간 '+((-mins)%60)+'분' : (-mins)+'분') + ' 지남'));
+      var cx = CTX[it.cno] || {}, nm = it.nm || cx.nm || '—', tel = cx.tel || '';
+      var bdg = function(txt, bg, fg, tip){ return '<span class="dpay-bdg" style="background:' + bg + ';color:' + fg + '"' + (tip ? ' title="' + E(tip) + '"' : '') + '>' + E(txt) + '</span>'; };
+      var bs = '';
+      if (cx.dtype) bs += bdg(cx.dtype, cx.dtype==='분납중'?'#EDE9FE':'#FEE2E2', cx.dtype==='분납중'?'#5B21B6':'#991B1B');
+      if (cx.grade) bs += bdg(cx.grade + '등급', '#F1F5F9', '#475569');
+      if (cx.cs === '종료') bs += bdg('계약종료', '#FEF3C7', '#92400E', '퇴실자 채권 — 보증보험·법적 절차 검토 대상');
+      var cq = String(it.cno).replace(/'/g, "\\'"), tq = String(tel).replace(/'/g, "\\'");
+      var act = '<span class="dpay-act">'
+        + (tel ? '<button class="dpay-btn p" onclick="dpay_call(\'' + E(tq) + '\',event)" title="클릭 시 전화 연결 · 번호가 클립보드에 복사됩니다">📞 전화</button>'
+               : '<button class="dpay-btn" disabled title="등록된 연락처가 없습니다" style="opacity:.45;cursor:not-allowed">📞 없음</button>')
+        + '<button class="dpay-btn" onclick="dpay_dun(\'' + E(cq) + '\',event)" title="연체 대응 리포트 — 권장 액션과 독촉 문구">💬 독촉</button>'
+        + '<button class="dpay-btn" onclick="dpay_memo(\'' + E(cq) + '\',{cat1:\'연체관리\'},event)" title="통화 결과를 빠른 메모에 기록 — 기록하면 이 목록에서 내려갑니다">✍️ 메모</button>'
+        + '</span>';
+      return '<div class="dpay-row' + (st==='soon'?' dpay-soon':'') + '" style="background:' + C.bg + ';border-color:' + C.bd + '">'
+        + '<div class="dpay-t" style="color:' + C.fg + '">' + E(it.time || '--:--') + '</div>'
+        + '<div style="flex:1;min-width:0">'
+        +   '<div style="font-size:12px;font-weight:800;color:#1A3A5C;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'
+        +     '<span style="color:#0E7490;cursor:pointer" onclick="crNavFromView(\'' + E(cq) + '\',\'delinquency\')">' + E(it.cno) + '</span> ' + E(nm) + bs
+        +   '</div>'
+        +   '<div style="font-size:11px;color:#64748B;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + E(it.memo || '—')
+        +     (it.person ? ' <span style="color:#94A3B8;font-weight:700">· ' + E(it.person) + '</span>' : '')
+        +     (it.ad ? ' <span style="color:#94A3B8;font-weight:700" title="전화수신희망을 기록한 날">· ' + E(it.ad) + ' 요청</span>' : '') + '</div>'
+        + '</div>'
+        + '<div class="dpay-col" style="min-width:112px">'
+        +   (cx.amt > 0 ? '<div class="dpay-amt">' + W(cx.amt) + '</div>' : '<div class="dpay-amt" style="color:#CBD5E1">—</div>')
+        +   '<div style="font-size:10px;color:#94A3B8;font-weight:700">' + (cx.days > 0 ? '연체 ' + cx.days + '일' : '연체일 —') + (cx.cs ? ' · ' + E(cx.cs) : '') + '</div>'
+        + '</div>'
+        + '<div class="dpay-col" style="min-width:112px">'
+        +   (tel ? '<div class="dpay-tel">' + E(tel) + '</div>' : '<div class="dpay-tel" style="color:#CBD5E1">연락처 없음</div>')
+        +   act
+        + '</div>'
+        + '<div class="dpay-col" style="min-width:76px">'
+        +   '<div style="font-size:10px;font-weight:800;color:' + C.fg + '"' + (st === 'done' ? ' title="전화수신 시간이 지났는데 그 뒤 대응 기록이 없습니다 — 통화 후 빠른 메모에 기록"' : '') + '>' + C.tag + '</div>'
+        +   (rel ? '<div style="font-size:10px;color:#94A3B8;font-weight:700">' + rel + '</div>' : '')
+        + '</div></div>';
+    }).join('');
+    var chip = function(k, lb, bg, bd, fg){ return n[k] ? '<span class="dpay-chip" style="background:'+bg+';border-color:'+bd+';color:'+fg+'">'+lb+' '+n[k]+'</span>' : ''; };
+    var head = '<div class="dpay-sec c"><span>📞 전화수신 희망자 <b>' + cl.length + '</b>명</span>'
+      + chip('soon','곧 도래','#FFFBEB','#FCD34D','#B45309') + chip('done','시간 경과','#FEF2F2','#FCA5A5','#B91C1C')
+      + chip('wait','대기','#F5F9FF','#BFDBFE','#1D4ED8') + chip('none','시간 미지정','#F8FAFC','#E2E8F0','#64748B')
+      + (dn.length ? '<span class="dpay-sec-s" title="전화수신일에 그 기록 뒤로 대응 기록이 있거나 진척이 완납·종료인 건 — 통화한 것으로 보고 목록에서 내림">✔ 통화 기록 ' + dn.length + '명</span>' : '')
+      + (nd.length ? '<span class="dpay-sec-s" title="입금내역에 받을 미납이 없어 목록에서 내린 건">🧾 미납 없음 ' + nd.length + '명</span>' : '')
+      + (cl.length ? '' : '<span class="dpay-sec-n">' + (dn.length ? '오늘 건은 모두 통화 기록 있음' : '오늘 없음') + '</span>')
+      + '<span class="dpay-sec-h">빠른 메모 2차 「전화수신희망」의 전화수신일·시간 기준 · 입금 약속 아님</span></div>';
+    return '<div class="dpay-callsec">' + head + (cl.length ? '<div class="dpay-list">' + rows + '</div>' : '') + '</div>';
+  } catch(e){ console.warn('[v821] dpay_callSec', e); return ''; }
+}
+/* [v821] 입금 약속이 없는 날 — 스크롤 띠에 다음 전화수신 희망 1건 */
+function dpay_callMini(cl, now, CTX){
+  try {
+    cl = cl || [];
+    var E = function(v){ return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); };
+    var nx = null, i;
+    for (i = 0; i < cl.length; i++){ if (cl[i].dt && cl[i].dt >= now) { nx = cl[i]; break; } }
+    if (!nx) { for (i = cl.length - 1; i >= 0; i--){ if (cl[i].dt) { nx = cl[i]; break; } } }
+    if (!nx) return '';
+    var nm2 = Math.round((nx.dt - now)/60000), up = nm2 >= 0;
+    var rel2 = (Math.abs(nm2) >= 60 ? Math.floor(Math.abs(nm2)/60)+'시간 '+(Math.abs(nm2)%60)+'분' : Math.abs(nm2)+'분') + (up ? ' 남음' : ' 지남');
+    var col2 = up ? (nm2 <= 30 ? '#B45309' : '#1D4ED8') : '#B91C1C';
+    var cx = (CTX || {})[nx.cno] || {};
+    return '<div class="dpay-mini" id="dpayMini" onclick="dpay_scrollTop()" title="클릭하면 오늘 전화수신 희망 목록으로 이동">'
+      + '<span style="font-size:13px">📞</span>'
+      + '<span class="dpay-mini-t" style="color:' + col2 + '">' + E(nx.time || '--:--') + '</span>'
+      + '<span class="dpay-mini-chip" style="background:#EFF6FF;border-color:#BFDBFE;color:#1D4ED8">전화수신</span>'
+      + '<span class="dpay-mini-nm">' + E(nx.cno) + ' ' + E(cx.nm || nx.nm || '—') + (nx.person ? ' <span style="font-size:10px;color:#94A3B8;font-weight:700">· ' + E(nx.person) + '</span>' : '') + '</span>'
+      + ((cx.amt > 0) ? '<span class="dpay-amt" style="font-size:12px">₩' + Math.round(cx.amt).toLocaleString() + '</span>' : '')
+      + '<span class="dpay-mini-rel" style="color:' + col2 + '">' + rel2 + '</span>'
+      + '<span class="dpay-mini-right"><span class="dpay-mini-open">▲ 목록 열기</span></span></div>';
+  } catch(_){ return ''; }
+}
 /* 상태 — done(지남) / soon(30분 내) / wait(대기) / none(시간 미지정) */
 function dpay_state(it, now){
   if (!it.dt) return 'none';
@@ -11241,6 +11405,7 @@ function dpay_state(it, now){
 }
 function dpay_renderCard(){
   var list = dpay_todayList();
+  var clist = []; try { clist = dpay_callList(0); } catch(_c821){ clist = []; }   /* [v821] 📞 전화수신 희망자 — 입금 예정자와 구분 */
   var now = new Date();
   var perm = (typeof Notification !== 'undefined') ? Notification.permission : 'unsupported';
   var onBtn = (perm === 'granted')
@@ -11252,8 +11417,9 @@ function dpay_renderCard(){
   var CTX = dpay_ctxMap();
   var W = function(n){ return '₩' + Math.round(n||0).toLocaleString(); };
   var head = '<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap">'
-    + '<span style="font-size:13px;font-weight:800;color:#1A3A5C">⏰ 오늘 입금예정</span>'
-    + '<span style="font-size:11px;color:#8A97A8">' + dpay_ymd(now) + ' · 대응내역 입금예정일 기준</span>'
+    + '<span style="font-size:13px;font-weight:800;color:#1A3A5C">⏰ 오늘 입금예정 · 📞 전화수신 희망</span>'   /* [v821] */
+    
+    + '<span style="font-size:11px;color:#8A97A8">' + dpay_ymd(now) + ' · 대응내역 기준 (입금예정일 · 전화수신일)</span>'
     + '<span style="margin-left:auto;display:inline-flex;gap:6px;align-items:center">' + onBtn + '</span></div>';
   if (!list.length) {
     var _d0 = list.doneList || [], _n0 = list.noDueList || [];
@@ -11266,12 +11432,12 @@ function dpay_renderCard(){
       + (_e0 ? '<span class="sep">·</span><span class="kv">📗 종료 <b style="color:#475569">' + _e0 + '</b>명</span>' : '')
       + (_n0.length ? '<span class="sep">·</span><span class="kv" title="입금내역에 받을 미납이 없어 대응 목록에서 내린 건">🧾 미납 없음 <b style="color:#1D4ED8">' + _n0.length + '</b>명</span>' : '')
       + '</div>') : '');
-    return '<div class="dpay-card">' + head + kpi0
+    return '<div class="dpay-card">' + head + '<div class="dpay-sec">💰 입금 예정자</div>' + kpi0   /* [v821] */
       + '<div style="padding:14px;text-align:center;color:#94A3B8;font-size:12px">'
       + (list.doneToday ? '오늘 입금 약속 <b style="color:#047857">' + list.doneToday + '건이 모두 완납·종료 처리</b>되었습니다. 남은 대응 건이 없습니다.'
                         : (_n0.length ? '오늘 대응이 필요한 입금 약속이 없습니다. (받을 미납이 없는 ' + _n0.length + '건 제외)'
                                       : '오늘 잡힌 입금 약속이 없습니다.'))
-      + '</div></div>';   /* [v672] 접이식 행 제거 */
+      + '</div>' + dpay_callSec(clist, now, CTX) + '</div>' + dpay_callMini(clist, now, CTX);   /* [v672] 접이식 행 제거 · [v821] 📞 전화수신 희망자 */
   }
   /* [v584] 약속자 / 분납자 / 완납자 — 오늘 약속한 사람을 결과별로 나눈 요약 */
   var _dl = list.doneList || [], _nd = list.noDueList || [];
@@ -11376,6 +11542,8 @@ function dpay_renderCard(){
   /* [v576] 스크롤로 카드가 화면을 벗어나면 대신 붙는 얇은 띠 — 다음 약속 1건 + 임박/경과 개수 */
   var nx = null;
   for (var i9=0;i9<list.length;i9++){ if (list[i9].dt && list[i9].dt >= now) { nx = list[i9]; break; } }
+  var nxC = false;   /* [v821] 다음 일정이 전화수신 희망이면 📞 */
+  for (var k9=0;k9<clist.length;k9++){ if (clist[k9].dt && clist[k9].dt >= now) { if (!nx || clist[k9].dt < nx.dt) { nx = clist[k9]; nxC = true; } break; } }
   if (!nx) { for (var j9=list.length-1;j9>=0;j9--){ if (list[j9].dt) { nx = list[j9]; break; } } }
   var mini;
   if (nx) {
@@ -11384,8 +11552,9 @@ function dpay_renderCard(){
     var rel2 = (Math.abs(nm2) >= 60 ? Math.floor(Math.abs(nm2)/60)+'시간 '+(Math.abs(nm2)%60)+'분' : Math.abs(nm2)+'분') + (up ? ' 남음' : ' 지남');
     var col2 = up ? (nm2 <= 30 ? '#B45309' : '#1A3A5C') : '#B91C1C';
     mini = '<div class="dpay-mini" id="dpayMini" onclick="dpay_scrollTop()" title="클릭하면 오늘 입금예정 목록으로 이동">'
-      + '<span style="font-size:13px">⏰</span>'
+      + '<span style="font-size:13px">' + (nxC ? '📞' : '⏰') + '</span>'   /* [v821] */
       + '<span class="dpay-mini-t" style="color:' + col2 + '">' + (nx.time || '--:--') + '</span>'
+      + (nxC ? '<span class="dpay-mini-chip" style="background:#EFF6FF;border-color:#BFDBFE;color:#1D4ED8">전화수신</span>' : '')
       + '<span class="dpay-mini-nm">' + nx.cno + ' ' + ((CTX[nx.cno]||{}).nm || nx.nm || '—') + (nx.person ? ' <span style="font-size:10px;color:#94A3B8;font-weight:700">· ' + nx.person + '</span>' : '') + '</span>'
       + (((CTX[nx.cno]||{}).amt > 0) ? '<span class="dpay-amt" style="font-size:12px">' + W(CTX[nx.cno].amt) + '</span>' : '')
       + '<span class="dpay-mini-rel" style="color:' + col2 + '">' + rel2 + '</span>'
@@ -11399,9 +11568,12 @@ function dpay_renderCard(){
       + '<span style="font-size:13px">⏰</span><span class="dpay-mini-nm">오늘 시간이 지정된 입금 약속 ' + (list.length?'없음 (시간 미지정 ' + nNone + '건)':'없음') + '</span>'
       + '<span class="dpay-mini-right"><span class="dpay-mini-open">▲ 목록 열기</span></span></div>';
   }
-  return '<div class="dpay-card">' + head + kpi + sum + '<div class="dpay-list">' + body + '</div>'
+  return '<div class="dpay-card">' + head + '<div class="dpay-sec">💰 입금 예정자</div>' + kpi + sum + '<div class="dpay-list">' + body + '</div>'
+    + dpay_callSec(clist, now, CTX)   /* [v821] 📞 전화수신 희망자 */
+   
     /* [v672] '미납 없음'·'오늘 완납·종료' 접이식 행 제거 (요청) — 건수는 위 요약 칩에서만 표시 */
-    + '<div style="font-size:10px;color:#94A3B8;margin-top:8px;padding-top:7px;border-top:1px solid #F1F5F9">계약별 <b>가장 최근에 잡힌 입금 약속</b>이 오늘이고 <b>아직 완납·종료되지 않은</b> 건만 올라옵니다 (약속이 다른 날로 바뀐 건, 진척사항이 완납·종료인 건, <b>입금내역에 받을 미납이 없는 건</b>은 제외) · 빠른 메모의 <b>입금시간</b>에 시간을 넣으면 시간순으로 섭니다 · 1분마다 자동 갱신 · 알림은 약속 10분 전과 정각에 1회씩</div></div>'
+    + '<div style="font-size:10px;color:#94A3B8;margin-top:8px;padding-top:7px;border-top:1px solid #F1F5F9">계약별 <b>가장 최근에 잡힌 입금 약속</b>이 오늘이고 <b>아직 완납·종료되지 않은</b> 건만 올라옵니다 (약속이 다른 날로 바뀐 건, 진척사항이 완납·종료인 건, <b>입금내역에 받을 미납이 없는 건</b>은 제외) · 빠른 메모의 <b>입금시간</b>에 시간을 넣으면 시간순으로 섭니다 · 1분마다 자동 갱신 · 알림은 입금 약속·전화수신 시간 10분 전과 정각에 1회씩 · <b>📞 전화수신 희망</b>은 빠른 메모 2차 「전화수신희망」의 전화수신일이 오늘인 건(그 뒤 대응 기록이 있으면 내림 · 입금 약속으로 세지 않음)</div></div>'   /* [v821] */
+   
     + mini;
 }
 /* [v581] 금액 문자열 → 정수 (소수점·콤마 안전) */
@@ -11570,6 +11742,7 @@ function dpay_resultFor(dayOffset, who, person){
         var jt9 = String(r9.jobType||'').trim();
         if (jt9 !== '수납관리' && jt9 !== '연체관리') continue;
         if (!String(r9.payDate||'').trim()) continue;
+        if (_dlqSubDateKind(r9.jobSub)) continue;   /* [v821] 전화수신·계약해지처리·민사 기일은 기존 약속 아님 */
         var c9 = _normCno(r9.no != null ? r9.no : r9.cno); if (!c9 || !LAST[c9] || PRIOR[c9]) continue;
         var rd9 = _parseAnyDateCell(r9.date); if (!rd9 || rd9.getTime() >= k9) continue;
         if (rd9.getTime() >= lim9) { PRIOR[c9] = 1; continue; }
@@ -11587,7 +11760,7 @@ function dpay_resultFor(dayOffset, who, person){
       if (who === 'a' && ended) return;
       if (who === 'e' && !ended) return;
       var r = LAST[cno].r, pg = String(r.progress||'').trim();
-      var nx = _parseAnyDateCell(r.payDate), nxs = nx ? dpay_ymd(nx) : '';
+      var nx = _dlqSubDateKind(r.jobSub) ? null : _parseAnyDateCell(r.payDate), nxs = nx ? dpay_ymd(nx) : '';   /* [v821] 전화수신일·계약해지처리일자는 다음 입금예정일 아님 */
       var got = AM[cno] || 0, rest = DUE[cno] || 0;
       var it = { cno:cno, nm:String(r.tenant||r.nm||r.name||'').trim() || (CTX[cno]||{}).nm || '—',
                  person:String(r.person||'').trim(), pg:pg || '미기재', memo:String(r.content||'').trim(),
@@ -11641,6 +11814,7 @@ var DPAY_SUB_RULES = [      /* 업무하위 기준 (순서대로 첫 매칭) */
   { re:/기타집행|강제집행|가압류|소송/, min:45, pts:10, lb:'집행·소송' },
   { re:/특별송달|공시송달/, min:20, pts:3, lb:'특별·공시송달' },
   { re:/위임\s*업무/, min:30, pts:3, lb:'위임 업무' },
+  { re:/계약\s*해지\s*처리/, min:30, pts:3, lb:'계약해지 처리' },   /* [v821] 위임업무 아래 2차 — 위임 업무와 같은 기준 */
   { re:/KCB|신용조회|법적\s*조치\s*검토/i, min:10, pts:1, lb:'KCB·법적조치 검토' },
   { re:/계약\s*종료자\s*대응/, min:15, pts:2, lb:'종료자 대응' },
   { re:/슬랙/, min:5, pts:1, lb:'슬랙 대응', gen:1 },
@@ -11661,7 +11835,7 @@ function dpay_recEval(sub, content, prog, task){
   var i9;
   for (i9 = 0; i9 < DPAY_SUB_RULES.length; i9++){ if (DPAY_SUB_RULES[i9].re.test(sub)) return DPAY_SUB_RULES[i9]; }
   for (i9 = 0; i9 < DPAY_TXT_RULES.length; i9++){ if (DPAY_TXT_RULES[i9].re.test(content)) return DPAY_TXT_RULES[i9]; }
-  if (/전화응대/.test(sub) || ((!sub || sub === '기타') && /통화|전화/.test(content))) {
+  if (/전화응대|전화수신희망/.test(sub) || ((!sub || sub === '기타') && /통화|전화/.test(content))) {   /* [v821] 전화수신희망 = 전화 통화 */
     var miss = prog === '미수신' || /부재|미수신|전원\s*꺼짐|연락\s*안\s*됨|안\s*받|받지\s*않/.test(content);
     return miss ? { min:3, pts:0, lb:'전화 부재·미수신', gen:1, miss:1 } : { min:8, pts:1, lb:'전화 통화', gen:1 };
   }
@@ -11700,7 +11874,7 @@ function dpay_evalRows(rows, person, winDays){
         if (String(r.content||'').replace(/\s+/g, '').length >= 15) out.detail++;
         if (ev.miss) { out.misN++; if (/문자|카톡|알림톡|재시도|비상연락|재통화/.test(String(r.content||'')) || sameDay[r.cno] > 1) out.misFollow++; }
         var pg = String(r.prog||'').trim();
-        if (r.cno && (pg === '납부약속' || pg === '납부일 확정' || (r.payDate && dpay_ymd(r.payDate) >= k))) promC[r.cno] = 1;
+        if (r.cno && (pg === '납부약속' || pg === '납부일 확정' || (r.payDate && !_dlqSubDateKind(r.sub) && dpay_ymd(r.payDate) >= k))) promC[r.cno] = 1;   /* [v821] 전화수신·계약해지처리·민사 기일은 약속 아님 */
         if (r.cno) dayC[r.cno] = ended;
       });
       out.genPts += Math.min(DPAY_GEN_CAP, gen);
@@ -12208,6 +12382,7 @@ function dpay_resBlock(){
                 var jt8 = String(r8.jobType||'').trim();
                 if (jt8 !== '수납관리' && jt8 !== '연체관리') return;
                 if (!String(r8.payDate||'').trim()) return;
+                if (typeof _dlqSubDateKind === 'function' && _dlqSubDateKind(r8.jobSub)) return;   /* [v821] */
                 var rd8 = _parseAnyDateCell(r8.date); if (!rd8) return;
                 var rs8 = dpay_ymd(rd8); if (rs8 >= key8) return;
                 var ix8 = +r8._idx || 0;
@@ -12375,6 +12550,24 @@ function dpay_checkAlarms(){
       });
       n.onclick = function(){ try { window.focus(); crNavFromView(it.cno, 'delinquency'); n.close(); } catch(_){} };
     });
+    /* [v821] 📞 전화수신 희망 — 전화수신 시간 10분 전·정각 1회씩 (입금예정 알림과 따로 · 키에 call) */
+    try {
+      dpay_callList(0).forEach(function(it){
+        if (!it.dt) return;
+        var mins = Math.round((it.dt - now) / 60000);
+        var kind = (mins <= 10 && mins > 0) ? 'pre' : ((mins <= 0 && mins > -2) ? 'due' : '');
+        if (!kind) return;
+        var key = ymd + '|call|' + it.cno + '|' + it.time + '|' + kind;
+        if (dpay_fired(key)) return;
+        var title = (kind === 'pre') ? ('📞 ' + mins + '분 뒤 전화수신 희망 — ' + (it.nm||it.cno))
+                                     : ('📞 전화수신 희망 시간 — ' + (it.nm||it.cno));
+        var n = new Notification(title, {
+          body: it.time + ' · 계약 ' + it.cno + ' · 전화 걸 시간' + (it.person ? ' · 담당 ' + it.person : '') + (it.memo ? '\n' + it.memo : ''),
+          tag: 'dcall-' + it.cno + '-' + it.time + '-' + kind
+        });
+        n.onclick = function(){ try { window.focus(); crNavFromView(it.cno, 'delinquency'); n.close(); } catch(_){} };
+      });
+    } catch(_c821){ console.warn('[v821] 전화수신 알림', _c821); }
   } catch(e){ console.warn('[v576] 알람 체크', e); }
 }
 function dpay_refresh(){
@@ -12424,13 +12617,44 @@ function _dlqCourtKind(content, jobSub){
   if (/집행관|강제\s*집행|집행\s*(기일|예정|일시)|명도\s*집행|인도\s*집행/.test(all)) return '집행일';
   return '';
 }
-/* [v790] 입금예정일 칸 — 법원 기일 배지(보라) + '입금 약속 없음' (긴급대응필요 빨강 배지 자리) */
+/* [v821] 2차(업무하위)로 정해지는 '입금 약속 아닌 날짜' — 빠른 메모 2차가 D열(입금예정일 칸)의 뜻을 바꾸는 경우 (내용·금액과 상관없이 2차만 봄)
+   · '전화수신희망' → 전화수신일 · '계약해지처리' → 계약해지처리일자 · '민사(선고기일)'·'민사(변론기일)' → 법원 기일(v819)
+   · 반환: '전화수신' | '계약해지처리' | '선고기일' | '변론기일' | '' */
+function _dlqSubDateKind(jobSub){
+  var s = String(jobSub == null ? '' : jobSub).replace(/\s/g, '');
+  if (s === '전화수신희망') return '전화수신';
+  if (s === '계약해지처리') return '계약해지처리';
+  if (s.indexOf('민사(선고기일)') >= 0) return '선고기일';
+  if (s.indexOf('민사(변론기일)') >= 0) return '변론기일';
+  return '';
+}
+/* [v821] 입금예정일 칸이 입금 약속이 아닌 경우의 종류 — 2차 판정 먼저, 없으면 v790 법원 기일 판정(내용 기반) */
+function _dlqNoPromiseKind(content, jobSub){
+  return _dlqSubDateKind(jobSub) || _dlqCourtKind(content, jobSub);
+}
+/* [v821] 표시 정보 — 법원 기일(⚖ · v790 그대로) · 전화수신(📞) · 계약해지처리(📄) */
+function _dlqNpInfo(kind){
+  kind = String(kind == null ? '' : kind);
+  if (kind === '전화수신') return { ic: '📞', lb: '전화수신', desc: '전화수신일', court: false, cls: 'dlq-np-call' };
+  if (kind === '계약해지처리') return { ic: '📄', lb: '계약해지', desc: '계약해지처리일자', court: false, cls: 'dlq-np-term' };
+  return { ic: '⚖', lb: kind || '법원 기일', desc: '법원 기일', court: true, cls: '' };
+}
+/* [v821] 대응 내역 타임라인 날짜 이름 — 2차가 정하는 날짜면 그 이름, 아니면 기존 '📅 입금예정' 등 */
+function _dlqRtlPayLb(r, payLabel){
+  var k = _dlqSubDateKind(r && r.jobSub);
+  if (!k) return '📅 ' + payLabel;
+  var ni = _dlqNpInfo(k);
+  return ni.ic + ' ' + (ni.court ? k : ni.desc);
+}
+/* [v790] 입금예정일 칸 — 법원 기일 배지(보라) + '입금 약속 없음' (긴급대응필요 빨강 배지 자리) · [v821] 전화수신(📞 파랑)·계약해지처리(📄 회색)도 같은 자리 */
 function _dlqCourtCell(ct){
   var E = function(v){ return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); };
   var ds = String((ct && ct.dateStr) || ''), m = ds.match(/^(\d{4})\.(\d{2})\.(\d{2})(.*)$/), sh = m ? (m[2] + '.' + m[3] + m[4]) : ds, dd = '';
-  if (m) { var t0 = new Date(+m[1], +m[2] - 1, +m[3]), td = new Date(); td.setHours(0, 0, 0, 0); var df = Math.round((t0 - td) / 86400000); dd = df > 0 ? 'D-' + df : (df === 0 ? '오늘' : '지난 기일'); }
-  var tip = '입금예정일 칸에 법원 기일·집행일(' + ((ct && ct.kind) || '') + ' ' + ds + ')이 적혀 있습니다 — 입금 약속으로 보지 않습니다(약속일 미등록과 같이 계산 · 지남 감점 없음). 납부 약속을 받으면 그 날짜를 입금예정일로 새로 기록';
-  return '<span class="dlq-court-badge" title="' + E(tip) + '">⚖ ' + E((ct && ct.kind) || '법원 기일') + '<br>' + E(sh) + (dd ? ' · ' + dd : '') + '</span><div class="dlq-court-sub">입금 약속 없음</div>';   /* [v791] 기일 종류와 날짜를 두 줄로 — 칸 폭 줄임 (관리자 요청 2026-12-09) */
+  var np = _dlqNpInfo(ct && ct.kind);   /* [v821] */
+  if (m) { var t0 = new Date(+m[1], +m[2] - 1, +m[3]), td = new Date(); td.setHours(0, 0, 0, 0); var df = Math.round((t0 - td) / 86400000); dd = df > 0 ? 'D-' + df : (df === 0 ? '오늘' : (np.court ? '지난 기일' : '지남')); }
+  var tip = np.court ? ('입금예정일 칸에 법원 기일·집행일(' + ((ct && ct.kind) || '') + ' ' + ds + ')이 적혀 있습니다 — 입금 약속으로 보지 않습니다(약속일 미등록과 같이 계산 · 지남 감점 없음). 납부 약속을 받으면 그 날짜를 입금예정일로 새로 기록')
+    : ('입금예정일 칸 = ' + np.desc + ' ' + ds + ' (빠른 메모 2차) — 입금 약속으로 보지 않습니다(약속일 미등록과 같이 계산 · 지남 감점 없음). 납부 약속을 받으면 그 날짜를 입금예정일로 새로 기록');   /* [v821] */
+  return '<span class="dlq-court-badge' + (np.cls ? ' ' + np.cls : '') + '" title="' + E(tip) + '">' + np.ic + ' ' + E(np.court ? ((ct && ct.kind) || '법원 기일') : np.lb) + '<br>' + E(sh) + (dd ? ' · ' + dd : '') + '</span><div class="dlq-court-sub">입금 약속 없음</div>';   /* [v791] 기일 종류와 날짜를 두 줄로 — 칸 폭 줄임 (관리자 요청 2026-12-09) */
 }
 function parseDailyForPayDate(resp, delinqRows) {
   // delinqRows: gid=1953907648에서 k=정상, bp=연체인 계약 목록
@@ -12536,7 +12760,7 @@ function parseDailyForPayDate(resp, delinqRows) {
     let dateStr = '-', payStatus = null;
     const payTime = okpi_dtTime(dRaw);   /* [v576] D열에 시간이 함께 적혀 있으면 추출 */
     /* [v790] 입금예정일 칸의 법원 기일·집행일 — 입금 약속으로 세지 않음(약속일 미등록과 같이 계산) · 칸에는 ⚖ 기일을 따로 표시 */
-    const courtKind = (d || dRaw) ? _dlqCourtKind(content, (entry && entry.jobSub) || '') : '';
+    const courtKind = (d || dRaw) ? _dlqNoPromiseKind(content, (entry && entry.jobSub) || '') : '';   /* [v821] 전화수신·계약해지처리 → 📞/📄 배지 */
     let court = null;
     if (courtKind) {
       let cs = dRaw;
@@ -13133,6 +13357,7 @@ function buildDlqUI(d1, d2, d3, d4) {
         <div class="dlq-filter-group">
           <span class="dlq-filter-label">법적진행</span>
           <button class="dlq-filter-btn active" data-group="legalAction" onclick="dlqApplyFilter('legalAction','all',this)">전체</button>
+          <button class="dlq-filter-btn" data-group="legalAction" onclick="dlqApplyFilter('legalAction','image',this)" title="내용증명 이미지 발송 기록이 있는 계약">이미지</button><!-- [v821] -->
           <button class="dlq-filter-btn" data-group="legalAction" onclick="dlqApplyFilter('legalAction','content',this)">내용증명</button>
           <button class="dlq-filter-btn" data-group="legalAction" onclick="dlqApplyFilter('legalAction','payment',this)">지급명령</button>
           <button class="dlq-filter-btn" data-group="legalAction" onclick="dlqApplyFilter('legalAction','amend',this)">보정명령</button>
@@ -13467,7 +13692,7 @@ function _dlqFixRow(r, CF){
   var ps = null, ds = '-';
   if (best) {
     var raw = String(best.payDate == null ? '' : best.payDate).trim(), pd = raw ? pdt(raw) : null;
-    if ((pd || raw) && _dlqCourtKind(best.content, best.jobSub)) { ps = 'urgent'; ds = '긴급대응필요'; }   /* [v790] 법원 기일은 약속이 아님 — parseDailyForPayDate와 같은 규칙 */
+    if ((pd || raw) && _dlqNoPromiseKind(best.content, best.jobSub)) { ps = 'urgent'; ds = '긴급대응필요'; }   /* [v821] */   /* [v790] 법원 기일은 약속이 아님 — parseDailyForPayDate와 같은 규칙 */
     else if (pd) { pd.setHours(0,0,0,0); var tm = pd.getTime(); ps = tm < T ? 'past' : tm === T ? 'today' : 'future'; ds = pd.getFullYear() + '.' + String(pd.getMonth() + 1).padStart(2, '0') + '.' + String(pd.getDate()).padStart(2, '0'); }
     else if (raw) { ps = 'unknown'; ds = raw; }
     else { ps = 'urgent'; ds = '긴급대응필요'; }
@@ -13902,7 +14127,7 @@ function _dlqStatusTxt(r){
   var head = [am ? (am[1] + '.' + am[2]) : (ad && ad !== '-' ? ad : ''), who].filter(Boolean).join(' ');
   var nowTxt = [head, cont].filter(Boolean).join(' · ') || '대응 기록 없음';
   var ds = one(r.dateStr), due;
-  if (r.court && r.court.kind) due = '미정 (입금 약속 없음 · 법원 기일 ' + one(r.court.dateStr) + ' ' + r.court.kind + ')';   /* [v790] */
+  if (r.court && r.court.kind) due = (typeof _dlqNpInfo === 'function' && !_dlqNpInfo(r.court.kind).court) ? ('미정 (입금 약속 없음 · ' + _dlqNpInfo(r.court.kind).desc + ' ' + one(r.court.dateStr) + ')') : ('미정 (입금 약속 없음 · 법원 기일 ' + one(r.court.dateStr) + ' ' + r.court.kind + ')');   /* [v821] */   /* [v790] */
   else if (!ds || ds === '-' || ds === '긴급대응필요' || r.payStatus === 'urgent') due = '미정';
   else due = ds + (r.payStatus === 'past' ? ' (지남)' : (r.payStatus === 'today' ? ' (오늘)' : ''));
   return '[매월 납부패턴] ' + _dlqPayPattern(r.cno) + ' / [현재 상황] ' + nowTxt + ' / [납부 예정일] ' + due;
@@ -13958,7 +14183,7 @@ function _dlqRespOf(cno){
   var a = pd(best.date), p = pd(best.payDate), raw = String(best.payDate == null ? '' : best.payDate).trim();
   var today = new Date(); today.setHours(0, 0, 0, 0);
   var ds, st, court = null;
-  var ck = (p || raw) ? _dlqCourtKind(best.content, best.jobSub) : '';   /* [v790] 입금예정일 칸의 법원 기일 */
+  var ck = (p || raw) ? _dlqNoPromiseKind(best.content, best.jobSub) : '';   /* [v821] */   /* [v790] 입금예정일 칸의 법원 기일 */
   if (ck) { var tmc = (typeof okpi_dtTime === 'function') ? okpi_dtTime(raw) : ''; court = { kind: ck, dateStr: p ? ymd(p) + (tmc ? ' ' + tmc : '') : raw }; ds = '긴급대응필요'; st = 'urgent'; }
   else if (p) { var tm = (typeof okpi_dtTime === 'function') ? okpi_dtTime(raw) : ''; ds = ymd(p) + (tm ? ' ' + tm : ''); st = (p.getTime() < today.getTime()) ? 'past' : ((p.getTime() === today.getTime()) ? 'today' : 'future'); }
   else if (raw) { ds = raw; st = 'unknown'; }
@@ -13990,9 +14215,10 @@ function _dlqStatusBox(r){
     : '<span style="color:#64748B;font-weight:600">대응 기록 없음</span>';
   var ds = String(src.dateStr == null ? '' : src.dateStr).trim(), st = src.payStatus, dueHtml, ct = src.court || null;
   if (ct && ct.kind) {   /* [v790] 입금예정일 칸의 법원 기일 — 입금 약속 아님 */
+    var _np821 = (typeof _dlqNpInfo === 'function') ? _dlqNpInfo(ct.kind) : { ic: '⚖', lb: ct.kind, desc: '법원 기일', court: true };   /* [v821] 전화수신·계약해지처리 */
     dueHtml = '<b style="font-size:13.5px;color:#B91C1C">미정</b> <span style="margin-left:2px;color:#B91C1C;font-weight:700">· 입금 약속 없음</span>'
-      + ' <span style="margin-left:4px;padding:1px 8px;border-radius:10px;background:#EEF2FF;color:#4338CA;border:1px solid #C7D2FE;font-weight:800;font-size:11px;white-space:nowrap">⚖ ' + E(ct.kind) + ' ' + E(ct.dateStr) + '</span>'
-      + ' <span style="color:#64748B;font-size:11px">(입금예정일 칸에 적힌 법원 기일)</span>';
+      + ' <span style="margin-left:4px;padding:1px 8px;border-radius:10px;background:#EEF2FF;color:#4338CA;border:1px solid #C7D2FE;font-weight:800;font-size:11px;white-space:nowrap">' + _np821.ic + ' ' + E(_np821.court ? ct.kind : _np821.lb) + ' ' + E(ct.dateStr) + '</span>'
+      + ' <span style="color:#64748B;font-size:11px">(입금예정일 칸에 적힌 ' + _np821.desc + ')</span>';   /* [v821] */
   } else if (!ds || ds === '-' || ds === '긴급대응필요' || st === 'urgent') {
     var urg = (ds === '긴급대응필요' || st === 'urgent');
     dueHtml = '<b style="font-size:13.5px;color:' + (urg ? '#B91C1C' : '#64748B') + '">미정</b>' + (urg ? ' <span style="margin-left:2px;color:#B91C1C;font-weight:700">· 입금예정일 없음 (긴급대응필요)</span>' : '');
@@ -14166,7 +14392,7 @@ function _dlqInsFeat(s, T){
   f.legalOld = (f.ji || f.hwak) && paid60 && !leg30;
   /* 입금예정일 칸의 성격: 납부 약속 / 법원 기일·집행일(v790 — 대시보드가 이미 구분) / 2기 연체일 표시 */
   f.pkind = f.pdate ? 'pay' : ''; f.legalDate = null; f.markDate = null;
-  var court = s.court && s.court.kind ? _dlqInsD(s.court.dateStr) : null;
+  var court = (s.court && s.court.kind && (typeof _dlqNpInfo !== 'function' || _dlqNpInfo(s.court.kind).court)) ? _dlqInsD(s.court.dateStr) : null;   /* [v821] 전화수신·계약해지처리는 법원 기일 아님 */
   if (court) { f.pkind = 'legal'; f.legalDate = court; }
   else if (f.pdate) {
     var pt = null; for (var i = 0; i < rc3.length; i++) { if (rc3[i].pd && rc3[i].pd.getTime() === f.pdate.getTime()) { pt = rc3[i]; break; } }
@@ -14177,7 +14403,7 @@ function _dlqInsFeat(s, T){
   if (f.pkind === 'legal' || f.pkind === 'mark') {
     /* 이번 연체 기간에 지난 납부 약속이 있었으면 '약속 불이행' */
     var past = rc3.filter(function(z){ return z.pd && z.pd.getTime() < T.getTime() && z.d.getTime() >= cyc.getTime() && z.pg !== '완납'
-      && !isCourt(z) && new RegExp(DLQ_INS_PAYWORD + '|가능').test(z.t); }).map(function(z){ return z.pd; });
+      && !isCourt(z) && !(typeof _dlqSubDateKind === 'function' && _dlqSubDateKind(z.js)) && new RegExp(DLQ_INS_PAYWORD + '|가능').test(z.t); }).map(function(z){ return z.pd; });   /* [v821] 전화수신·계약해지처리 날짜는 약속 아님 */
     var mx = past.length ? new Date(Math.max.apply(null, past.map(function(d){ return d.getTime(); }))) : null;
     var paidAfter = !!mx && rc3.some(function(z){ return z.pg === '완납' && z.d.getTime() >= mx.getTime(); });
     if (mx && !paidAfter) { f.pst = 'broken'; f.pdate = mx; } else { f.pst = 'none'; f.pdate = null; }
@@ -14856,6 +15082,7 @@ function dlqRenderTableRows() {
         const hasDodal   = subRows.some(d => String(d.jobSub||'').replace(/\s/g,'').indexOf('지급명령도달') >= 0);   /* [v600] */
         const hasHwak    = subRows.some(d => String(d.jobSub||'').replace(/\s/g,'').indexOf('지급명령확정') >= 0);   /* [v600] */
         const hasMinsa   = subRows.some(d => /민사\((선고|변론)기일\)/.test(String(d.jobSub||'').replace(/\s/g,'')));   /* [v820] */
+        const hasImg     = subRows.some(d => String(d.jobSub||'').replace(/\s/g,'').indexOf('내용증명이미지') >= 0);   /* [v821] 내용증명이미지발송 */
         if (legalAction === 'content' && !hasContent) return false;
         if (legalAction === 'payment' && !hasPayment) return false;
         if (legalAction === 'amend'   && !hasAmend)   return false;
@@ -14863,6 +15090,7 @@ function dlqRenderTableRows() {
         if (legalAction === 'dodal'   && !hasDodal)   return false;
         if (legalAction === 'hwak'    && !hasHwak)    return false;
         if (legalAction === 'minsa'   && !hasMinsa)   return false;   /* [v820] */
+        if (legalAction === 'image'   && !hasImg)     return false;   /* [v821] (미진행은 그대로 — 이미지는 법적 절차 전 단계) */
         if (legalAction === 'none'    && (hasContent || hasPayment || hasEtc || hasAmend || hasDodal || hasHwak || hasMinsa)) return false;   /* [v820] 민사 포함 */
       } catch(_) { /* 안전 폴백 — 필터 무시 */ }
     }
@@ -15042,10 +15270,11 @@ function dlqRenderTableRows() {
                 var hasDodal   = rows.some(function(d){ return String(d.jobSub||'').replace(/\s/g,'').indexOf('지급명령도달') >= 0; });
                 var hasHwak    = rows.some(function(d){ return String(d.jobSub||'').replace(/\s/g,'').indexOf('지급명령확정') >= 0; });
                 var hasMinsa   = rows.some(function(d){ return /민사\((선고|변론)기일\)/.test(String(d.jobSub||'').replace(/\s/g,'')); });   /* [v820] 민사(선고기일)·민사(변론기일) */
-                var pill = function(label, active, col) {
-                  return '<span style="display:inline-block;font-size:9px;font-weight:700;padding:1px 4px;border-radius:3px;background:' + (active ? (col||'#16A34A') : '#F3F4F6') + ';color:' + (active ? '#fff' : '#9CA3AF') + ';margin-right:1px;letter-spacing:-0.3px" title="' + label + '">' + (active ? '●' : '○') + label + '</span>';
+                var hasImg     = rows.some(function(d){ return String(d.jobSub||'').replace(/\s/g,'').indexOf('내용증명이미지') >= 0; });   /* [v821] 내용증명이미지발송 — 내용증명과 같은 체크 */
+                var pill = function(label, active, col, tip) {
+                  return '<span style="display:inline-block;font-size:9px;font-weight:700;padding:1px 4px;border-radius:3px;background:' + (active ? (col||'#16A34A') : '#F3F4F6') + ';color:' + (active ? '#fff' : '#9CA3AF') + ';margin-right:1px;letter-spacing:-0.3px" title="' + (tip || label) + '">' + (active ? '●' : '○') + label + '</span>';
                 };
-                return pill('내용', hasContent) + pill('지급', hasPayment) + pill('도달', hasDodal, '#0284C7') + pill('확정', hasHwak, '#7C3AED') + pill('민사', hasMinsa, '#DB2777') + pill('기타', hasEtc, '#D97706') + _dlqCutPill(cno);   /* [v820] 민사 */   /* [v790] ↺ 법조치 초기화 */   /* [v602] 절차 순 · [v603] 기타=주황 */
+                return pill('이미지', hasImg, '', '내용증명 이미지 발송 (법적 절차 전 단계 — 미진행 필터에는 그대로 남음)') + pill('내용', hasContent) + pill('지급', hasPayment) + pill('도달', hasDodal, '#0284C7') + pill('확정', hasHwak, '#7C3AED') + pill('민사', hasMinsa, '#DB2777') + pill('기타', hasEtc, '#D97706') + _dlqCutPill(cno);   /* [v820] 민사 */   /* [v790] ↺ 법조치 초기화 */   /* [v602] 절차 순 · [v603] 기타=주황 */
               } catch(_) { return '<span style="color:#D1D5DB">-</span>'; }
             })()}</td>
             ${_dlqInsTd(r, shortContent)}   ${''/* [v791] 지시사항 + 최근 대응(B안) — 끄면 예전 칸 그대로 */}
@@ -15506,8 +15735,9 @@ function _drLegalStr(legal){
 function _drLegalTag(legal){ var lg = _drLegalStr(legal); return lg ? '<span style="background:#ecfdf5;color:#059669;border-radius:4px;padding:1px 5px;font-size:10px;font-weight:700;white-space:nowrap">'+lg+'</span>' : ''; }
 function _drCourtTag(ct){   /* [v790] 입금예정일 칸의 법원 기일 — 약속 아님 */
   if (!ct || !ct.kind) return '';
+  var _np = (typeof _dlqNpInfo === 'function') ? _dlqNpInfo(ct.kind) : { ic: '⚖', lb: ct.kind, desc: '법원 기일', court: true };   /* [v821] 전화수신·계약해지처리 */
   var ds = String(ct.dateStr || ''), m = ds.match(/^\d{4}\.(\d{2})\.(\d{2})/);
-  return '<span style="background:#eef2ff;color:#4338ca;border:1px solid #c7d2fe;border-radius:4px;padding:0 5px;font-size:10px;font-weight:700;white-space:nowrap" title="입금예정일 칸의 법원 기일·집행일 — 입금 약속으로 보지 않음">⚖ ' + _drEsc(ct.kind) + ' ' + _drEsc(m ? (m[1] + '/' + m[2]) : ds) + '</span>';
+  return '<span style="background:#eef2ff;color:#4338ca;border:1px solid #c7d2fe;border-radius:4px;padding:0 5px;font-size:10px;font-weight:700;white-space:nowrap" title="' + (_np.court ? '입금예정일 칸의 법원 기일·집행일 — 입금 약속으로 보지 않음' : ('입금예정일 칸의 ' + _np.desc + ' — 입금 약속으로 보지 않음')) + '">' + _np.ic + ' ' + _drEsc(_np.court ? ct.kind : _np.lb) + ' ' + _drEsc(m ? (m[1] + '/' + m[2]) : ds) + '</span>';   /* [v821] */
 }
 function _drPromTag(pr){
   if (!pr || pr.state === 'none') return '';
@@ -20933,7 +21163,7 @@ function generateTenantDelqReport(contractNo){
   // ── 약속/납부 이행 트래커 ──
   // 1순위: 대응내역의 입금예정일을 약속일로 보고 paymentRawData 납부일 매칭
   // 2순위(폴백): 약속 데이터 없을 때 납기일↔납부일 비교 (S등급/연체없음 케이스)
-  var promiseRows = (responses||[]).filter(function(r){ return r.payDate && r.jobType !== '갱신관리'; }).slice(0, 8);
+  var promiseRows = (responses||[]).filter(function(r){ return r.payDate && r.jobType !== '갱신관리' && !(typeof _dlqSubDateKind === 'function' && _dlqSubDateKind(r.jobSub)); }).slice(0, 8);   /* [v821] 전화수신·계약해지처리·민사 기일은 약속 아님 */
   var promiseStats = { total:0, kept:0, late:0, broken:0, cells:[], source:'responses' };
   var today0 = new Date(); today0.setHours(0,0,0,0);
   promiseRows.forEach(function(r){
@@ -31642,7 +31872,7 @@ function okpi_calcAll(){
       var no = String(r.no||'').trim();
       if (!no) return;
       if (!collectMap[no]) collectMap[no] = false;
-      if (r.payDate && String(r.payDate).trim() !== '') collectMap[no] = true;
+      if (r.payDate && String(r.payDate).trim() !== '' && !_dlqSubDateKind(r.jobSub)) collectMap[no] = true;   /* [v821] 전화수신·계약해지처리·민사 기일은 입금예정일 확정 아님 */
     });
     var dueTotal = Object.keys(collectMap).length;
     var dueSet = 0;
@@ -31681,7 +31911,7 @@ function okpi_calcAll(){
       var no = String(r.no||'').trim();
       if (!no) return;
       if (!ohCollectMap[no]) ohCollectMap[no] = false;
-      if (r.payDate && String(r.payDate).trim() !== '') ohCollectMap[no] = true;
+      if (r.payDate && String(r.payDate).trim() !== '' && !_dlqSubDateKind(r.jobSub)) ohCollectMap[no] = true;   /* [v821] */
     });
     var ohDueSet = 0;
     for (var k in ohCollectMap) { if (ohCollectMap[k]) ohDueSet++; }
@@ -31780,7 +32010,7 @@ function okpi_importantBox(range, filter){
     payRaw.forEach(function(p){ var s = String(p['납부상태']||'').trim(); if (s === '연체중' || s === '분납중') delinqSet[_normCno(p['계약번호'])] = 1; });
     // ── 요약 카운트 ──
     var paySet = {};
-    daeRaw.forEach(function(r){ if (r.payDate && inRangeP(r.payDate)) paySet[_normCno(r.no)] = 1; });
+    daeRaw.forEach(function(r){ if (r.payDate && inRangeP(r.payDate) && !_dlqSubDateKind(r.jobSub)) paySet[_normCno(r.no)] = 1; });   /* [v821] 전화수신·계약해지처리·민사 기일은 입금예정 아님 */
     var payTargets = Object.keys(paySet).filter(function(x){ return x; });
     var unpaidCnt = payTargets.filter(function(cno){ return delinqSet[cno]; }).length;
     var byJob = function(kw){ var set = {}; daeRaw.forEach(function(r){ if (okpi_inRange(r, range) && String(r.jobType||'').indexOf(kw) >= 0) set[_normCno(r.no)] = 1; }); return Object.keys(set).filter(function(x){return x;}).length; };
@@ -31812,10 +32042,11 @@ function okpi_importantBox(range, filter){
     var renderItem = function(it, idx){
       var nm = nameOf(it.cno) || ('#' + it.cno);
       var jt = String(it.cat||it.tag||'');
-      var icon = it.unpaid ? '🔴' : (it.tag==='입금예정' ? '💰' : catIcon(jt));
+      var _sk821 = (typeof _dlqSubDateKind === 'function') ? _dlqSubDateKind(it.jobSub) : '';   /* [v821] 2차가 정하는 날짜 */
+      var icon = it.unpaid ? '🔴' : (it.tag==='입금예정' ? (_sk821 ? _dlqNpInfo(_sk821).ic : '💰') : catIcon(jt));
       var unpaidBadge = it.unpaid ? ' <span style="color:#DC2626;font-weight:700;font-size:10px">미납</span>' : '';
       var todayBadge = it.today ? ' <span style="background:#DCFCE7;color:#166534;font-size:9.5px;font-weight:800;border-radius:5px;padding:0 5px;vertical-align:1px">오늘</span>' : '';   /* [v564] 당일 등록 표시 */
-      var dueBadge = it.due ? (' <span style="color:#9CA3AF;font-size:10px">[' + it.due + ' 입금예정]</span>') : '';
+      var dueBadge = it.due ? (' <span style="color:#9CA3AF;font-size:10px">[' + it.due + ' ' + (_sk821 ? (_dlqNpInfo(_sk821).court ? _sk821 : _dlqNpInfo(_sk821).desc) : '입금예정') + ']</span>') : '';   /* [v821] */
       var meta = [];
       if (it.person) meta.push('담당 ' + esc(it.person));
       if (it.jobSub) meta.push(esc(it.jobSub));
@@ -32991,7 +33222,8 @@ window._okpiCat = {
   //   그룹1: 일상 대응 (전화/이미지/현장)
   //   그룹2: 법적 절차 (검토 → 발송 → 진행 → 집행)
   //   그룹3: 종료/기타
-  '연체관리':    ['전화응대','내용증명이미지발송','현장방문','슬랙대응','위임업무','---','법적 조치 검토','내용증명 발송','지급명령 진행','보정명령 대응','지급명령 도달','지급명령 확정','민사(선고기일)','민사(변론기일)','소송취하','기타집행','---','중도퇴실 처리','계약 종료자 대응','기타'],   /* [v600] 도달·확정 단계 추가 · [v617] 슬랙·위임 */
+  /* [v821] '전화수신희망'(전화응대 아래 · 입금예정일 칸 = 전화수신일) · '계약해지처리'(위임업무 아래 · 입금예정일 칸 = 계약해지처리일자) — 둘 다 입금 약속 아님 */
+  '연체관리':    ['전화응대','전화수신희망','내용증명이미지발송','현장방문','슬랙대응','위임업무','계약해지처리','---','법적 조치 검토','내용증명 발송','지급명령 진행','보정명령 대응','지급명령 도달','지급명령 확정','민사(선고기일)','민사(변론기일)','소송취하','기타집행','---','중도퇴실 처리','계약 종료자 대응','기타'],   /* [v600] 도달·확정 단계 추가 · [v617] 슬랙·위임 */
   // [v540/v540.1] 상태확정 그룹 — 선택 시 DR F열에 저장되어 공실상태로 대시보드에 즉시 반영 (_vacDrOverride)
   //   {h:} = 그룹 헤더(선택불가), {v:,t:} = 저장값/표시문구 분리 (시트에는 v만 저장)
   // [v545] 과정 옵션 간소화 — 중도퇴실문의 → 계약해지확정 → 실제퇴실 (+기타). 구 값(신청 접수·정산 협의 등)은 기존 기록에서 계속 인식
@@ -33065,16 +33297,27 @@ function okpi_form_progressOptions(cat1, cat2){
 /* [v819] 2차 '민사(선고기일)'·'민사(변론기일)' — D열(입금예정일 칸)에 법원 기일을 적음 · 칸 이름만 바꾸고 저장 위치는 그대로 */
 var OKPI_COURT_SUB = { '민사(선고기일)': '선고기일', '민사(변론기일)': '변론기일' };
 function okpi_form_courtKind(cat2){ return OKPI_COURT_SUB[String(cat2 == null ? '' : cat2).replace(/\s/g, '')] || ''; }
+/* [v821] 2차 '전화수신희망'·'계약해지처리' — D열(입금예정일 칸)에 그 날짜를 적음 · 칸 이름만 바꾸고 저장 위치는 그대로 (시트·Apps Script 변경 없음) */
+function okpi_form_subDue(cat2){
+  var k = String(cat2 == null ? '' : cat2).replace(/\s/g, '');
+  if (k === '전화수신희망') return { d: '전화수신일', t: '전화수신시간', col: '#1D4ED8', prog: '재통화예정',
+    tip: '임차인이 전화를 받겠다고 한 날 — 입금 약속이 아닙니다 (연체관리 상단 📞 전화수신 희망자 목록 · 연체관리 표 입금예정일 칸에 📞로 표시 · 진척사항을 비우면 재통화예정으로 기록)',
+    need: '전화수신일을 넣으면 진척사항이 재통화예정으로 자동 기록됩니다' };
+  if (k === '계약해지처리') return { d: '계약해지처리일자', t: '처리시간', col: '#334155', prog: '',
+    tip: '계약해지 처리일 — 입금 약속이 아닙니다 (연체관리 표 입금예정일 칸에 📄 계약해지로 표시)',
+    need: '계약해지처리는 입금 약속이 아니어서 진척사항을 직접 골라 주세요 — 예: 강제퇴실확정·종료' };
+  return null;
+}
 function okpi_form_syncDueFld(c1, c2){
   try {
-    var ck = okpi_form_courtKind(c2);
+    var ck = okpi_form_courtKind(c2), sd = ck ? null : okpi_form_subDue(c2);   /* [v821] 전화수신희망·계약해지처리 */
     var lblD = document.getElementById('okpiF_dueLabel');
-    if (lblD) { lblD.textContent = ck || okpi_form_dueLabel(c1); lblD.style.color = ck ? '#6D28D9' : ''; lblD.title = ck ? ('법원 ' + ck + ' — 입금 약속이 아닙니다 (연체관리 표 입금예정일 칸에 ⚖ ' + ck + '로 표시)') : ''; }
+    if (lblD) { lblD.textContent = ck || (sd && sd.d) || okpi_form_dueLabel(c1); lblD.style.color = ck ? '#6D28D9' : (sd ? sd.col : ''); lblD.title = ck ? ('법원 ' + ck + ' — 입금 약속이 아닙니다 (연체관리 표 입금예정일 칸에 ⚖ ' + ck + '로 표시)') : (sd ? sd.tip : ''); }
     var tl = document.getElementById('okpiF_dueTimeLabel');
-    if (tl) { var tx = ck ? '기일 시간' : okpi_form_timeLabel(c1), fn = tl.firstChild; if (fn && fn.nodeType === 3) fn.nodeValue = tx; else tl.insertBefore(document.createTextNode(tx), tl.firstChild); }
-    var di = document.getElementById('okpiF_dueDate'); if (di) di.title = ck ? (ck + ' — 법원 기일 날짜 (입금 약속 아님)') : '';
+    if (tl) { var tx = ck ? '기일 시간' : (sd ? sd.t : okpi_form_timeLabel(c1)), fn = tl.firstChild; if (fn && fn.nodeType === 3) fn.nodeValue = tx; else tl.insertBefore(document.createTextNode(tx), tl.firstChild); }
+    var di = document.getElementById('okpiF_dueDate'); if (di) di.title = ck ? (ck + ' — 법원 기일 날짜 (입금 약속 아님)') : (sd ? (sd.d + ' (입금 약속 아님)') : '');
     var ti = document.getElementById('okpiF_dueTime');
-    if (ti) { if (!ti.hasAttribute('data-t0')) ti.setAttribute('data-t0', ti.title || ''); ti.title = ck ? (ck + ' 시간 — 비워두면 날짜만 저장됩니다') : ti.getAttribute('data-t0'); }
+    if (ti) { if (!ti.hasAttribute('data-t0')) ti.setAttribute('data-t0', ti.title || ''); ti.title = ck ? (ck + ' 시간 — 비워두면 날짜만 저장됩니다') : (sd ? (sd.t + ' — 비워두면 날짜만 저장됩니다') : ti.getAttribute('data-t0')); }
   } catch(_e){}
 }
 function okpi_form_onCat2Change(){
@@ -33344,13 +33587,15 @@ function okpi_form_submit(){
     var progEl = document.getElementById('okpiF_progress');
     var progress = progEl ? (progEl.value || '') : '';
     var _ck819 = okpi_form_courtKind(cat2);   /* [v819] 민사 기일 — 입금 약속 아님 */
-    if (!progress && dueDate && !_ck819 && (cat1 === '수납관리' || cat1 === '연체관리')) {
+    var _sd821 = okpi_form_subDue(cat2);   /* [v821] 전화수신희망·계약해지처리 — 입금 약속 아님 */
+    if (!progress && dueDate && _sd821 && _sd821.prog && (cat1 === '수납관리' || cat1 === '연체관리')) progress = _sd821.prog;   /* [v821] 전화수신일 = 다시 전화할 날 → 재통화예정 */
+    if (!progress && dueDate && !_ck819 && !_sd821 && (cat1 === '수납관리' || cat1 === '연체관리')) {
       progress = '납부약속';
     }
     /* [v599] 2차·진척사항 필수 추가 */
     if (!person || !cat1 || !cat2 || !progress || !memo || !memo.trim()) {
       okpi_form_toast('담당자/1차/2차/진척사항/메모는 필수입니다'
-        + (!progress ? (_ck819 ? (' (' + _ck819 + '은 입금 약속이 아니어서 진척사항을 직접 골라 주세요 — 예: 종료)') : ' (수납·연체관리는 입금예정일을 넣으면 진척사항이 납부약속으로 자동 기록됩니다)') : ''), 'error');   /* [v819] */
+        + (!progress ? (_ck819 ? (' (' + _ck819 + '은 입금 약속이 아니어서 진척사항을 직접 골라 주세요 — 예: 종료)') : (_sd821 ? (' (' + _sd821.need + ')') : ' (수납·연체관리는 입금예정일을 넣으면 진척사항이 납부약속으로 자동 기록됩니다)')) : ''), 'error');   /* [v819] · [v821] */
       // 비어있는 필수 필드 강조 — 자동 채움 반영된 실효값 기준
       var _eff599 = { okpiF_person: person, okpiF_cat1: cat1, okpiF_cat2: cat2, okpiF_progress: progress, okpiF_memo: memo };
       Object.keys(_eff599).forEach(function(id){
@@ -33897,7 +34142,7 @@ function okpi_respSection(all, range, period){
     var lv9=s.n? '' : leaveAll(p);   /* [v702] */
     if(lv9) extra='<div style="font-size:10px;color:#6D28D9;margin-top:6px;font-weight:700">📅 '+lv9+' — 근태·일정 탭 기준 휴가 (기록 0건 정상)</div>';
     if(p==='김영철'||p==='이원표'){ var ctc=s.n? Math.round((s.n-s.miss)/s.n*100):0; var pay9=okpi_payCells(p, range, pg9); extra+=pay9[2];   /* [v801] 완납·분납·약속 = 실제 입금 */   /* [v739] 이원표(팀원A) = 김영철과 같은 회수 지표 · 현장방문 대신 약속일 확보 */
-      cells=[['일평균',avg9,0],['접촉률', s.n?ctc+'%':'—', ctc>=80?'#15803D':ctc>=60?'#B45309':'#DC2626'],(p==='이원표' ? ['약속일 확보', arr.filter(function(r){ return String(r.payDate||'').trim(); }).length+'건','#2563EB'] : ['현장방문', sub9(['현장방문'])+'건','#7C3AED']),
+      cells=[['일평균',avg9,0],['접촉률', s.n?ctc+'%':'—', ctc>=80?'#15803D':ctc>=60?'#B45309':'#DC2626'],(p==='이원표' ? ['약속일 확보', arr.filter(function(r){ return String(r.payDate||'').trim() && !_dlqSubDateKind(r.sub); }).length+'건','#2563EB'] : ['현장방문', sub9(['현장방문'])+'건','#7C3AED']),
              pay9[0],pay9[1],['미수신', s.miss+'건'+(s.n?' ('+Math.round(s.miss/s.n*100)+'%)':''), (s.n&&s.miss/s.n>=0.25)?'#DC2626':'#475569']];
     } else if(p==='오진선'||p==='박억대'){ var l1=sub9(['법적 조치 검토']), l2=sub9(['내용증명']), l3=sub9(['지급명령']), l4=sub9(['보정명령']), l5=sub9(['기타집행']);
       cells=[['법적 검토', l1+'건','#7C3AED'],['내용증명', l2+'건','#B45309'],['명령·집행', (l3+l4+l5)+'건','#DC2626'],
@@ -38180,7 +38425,8 @@ function renderExitMgmtView(){
       var ad = pdate(r.date); var at = ad ? ad.getTime() : 0; var ix = (typeof r._idx === 'number') ? r._idx : i;
       var prev = M[k];
       if (prev && (prev.at > at || (prev.at === at && prev.ix > ix))) continue;
-      M[k] = { at: at, ix: ix, date: r.date, pay: pdate(r.payDate), payRaw: String(r.payDate || '').trim(), content: String(r.content || '').trim(), person: String(r.person || '').trim() };
+      var sk821 = (typeof _dlqSubDateKind === 'function') ? _dlqSubDateKind(r.jobSub) : '';   /* [v821] 전화수신·계약해지처리·민사 기일 — 입금 약속 아님 */
+      M[k] = { at: at, ix: ix, date: r.date, pay: sk821 ? null : pdate(r.payDate), payRaw: String(r.payDate || '').trim(), content: String(r.content || '').trim(), person: String(r.person || '').trim(), sk: sk821 };
     }
     pmCache = { ref: R, map: M };
     return M;
@@ -38215,6 +38461,7 @@ function renderExitMgmtView(){
   }
   function pmHtml(pm){
     if (!pm) return '<span style="color:#CBD5E1">-</span>';
+    if (!pm.pay && pm.sk && pm.payRaw) { var ni821 = _dlqNpInfo(pm.sk), d821 = pdate(pm.payRaw), t821 = (typeof okpi_dtTime === 'function') ? okpi_dtTime(pm.payRaw) : ''; return '<span class="odt-pm none" title="최근 대응(' + esc(pm.date) + (pm.person ? ' · ' + esc(pm.person) : '') + ')의 날짜는 ' + esc(ni821.court ? pm.sk : ni821.desc) + ' — 입금 약속 아님' + (pm.content ? ' — ' + esc(pm.content.slice(0, 80)) : '') + '">' + ni821.ic + ' ' + esc(ni821.court ? pm.sk : ni821.lb) + ' ' + esc(d821 ? mdShort(ymdOf(d821)) : pm.payRaw) + (t821 ? ' ' + esc(t821) : '') + '</span>'; }   /* [v821] */
     if (!pm.pay) return '<span class="odt-pm none" title="최근 대응(' + esc(pm.date) + (pm.person ? ' · ' + esc(pm.person) : '') + ')에 입금예정일 미등록' + (pm.content ? ' — ' + esc(pm.content.slice(0, 80)) : '') + '">미등록</span>';
     var t0 = new Date(); t0.setHours(0, 0, 0, 0); var d = Math.round((pm.pay.getTime() - t0.getTime()) / 86400000);
     var badge = d < 0 ? '<span class="odt-pm past">' + d + '일</span>' : d === 0 ? '<span class="odt-pm today">오늘</span>' : '<span class="odt-pm fut">D+' + d + '</span>';
@@ -38399,9 +38646,9 @@ function renderExitMgmtView(){
      · [v798] 같은 계약자 = 계약 정보의 임(전)차인 이름(없으면 계약자1)과 연락처가 모두 같은 다른 계약 — 이 계약에 기간 안 기록이 없어도 그 계약 기록이 있으면 대응(전화대응·수신은 그 기록으로 · 진척 대조는 이 계약 기록만)
      · [v799] 이름이 같고 입금내역 상호(괄호 표기 계약자명 '상호(대표자)')가 같은 계약도 같은 계약자(연락처가 다르게 적힌 계약) — 이어진 계약은 모두 한 묶음
      · [v798] 미대응 상태(하나만, 앞 순서 우선) = 강제퇴실 → 약속 대기(약속일 전) → 법조치 진행 → 최근 대응(일 보기 · 1~3일 전) → 종료 3개월 초과 → 확인 필요 */
-  var RSP_XSUB = { '슬랙대응': 1, '위임업무': 1 };
-  var RSP_CALL = { '전화응대': 1, '현장방문': 1, '계약종료자대응': 1, '연체자전화대응': 1, '전화응대(임(전)차인)': 1, '연락불가자방문': 1, '납부일확정받음': 1 };
-  var RSP_LOOSE = { '기타': 1, '임대료수납처리': 1, '': 1 };
+  var RSP_XSUB = { '슬랙대응': 1, '위임업무': 1, '계약해지처리': 1 };   /* [v821] 계약해지처리 = 위임업무 아래 2차 */
+  var RSP_CALL = { '전화수신희망': 1, '전화응대': 1, '현장방문': 1, '계약종료자대응': 1, '연체자전화대응': 1, '전화응대(임(전)차인)': 1, '연락불가자방문': 1, '납부일확정받음': 1 };
+  var RSP_LOOSE = { '기타': 1, '임대료수납처리': 1, '': 1 };   /* [v821] RSP_CALL에 전화수신희망(전화대응) */
   var RSP_LEGAL = /법적조치검토|내용증명발송|지급명령|보정명령|소송취하|기타집행|기타조치|민사\((?:선고|변론)기일\)/;   /* [v819] 민사 기일 */
   var RSP_NC = ['부재', '두절', '무응답', '미응답', '불통', '안받', '않받', '수신거부', '미수신', '잠수', '전원꺼', '꺼져있', '꺼짐', '연락안됨', '연락안돼'];
   var RSP_SEG = [{ k: 'base', lb: '08:20 연체자', col: '#0F766E' }, { k: 'act', lb: '계약중', col: SEG_META.act.col }, { k: 'end3', lb: '종료 3개월 이내', col: SEG_META.end3.col },
@@ -38527,7 +38774,7 @@ function renderExitMgmtView(){
     for (var i = 0; i < L.length; i++) { var x = L[i]; if (x.y > B) break; if (x.pm) best = x; }
     if (!best) return null;
     var raw = String(best.r.payDate == null ? '' : best.r.payDate).trim(); if (!raw) return null;
-    try { if (typeof _dlqCourtKind === 'function' && _dlqCourtKind(best.r.content, best.r.jobSub)) return null; } catch(_){ }
+    try { if (typeof _dlqNoPromiseKind === 'function' && _dlqNoPromiseKind(best.r.content, best.r.jobSub)) return null; } catch(_){ }   /* [v821] 전화수신·계약해지처리 포함 */
     var pd = pdate(raw); if (!pd) return null;
     var py = ymdOf(pd); return py >= B ? { y: py, d: pd } : null;
   }
