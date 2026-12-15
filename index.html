@@ -8514,6 +8514,8 @@ function stlx_incAll(on){
 /* ① 대상 + ③ 점검 — [v808] 정산서 = 이체 파일: 기본 전부 포함 · ⛔ 자동 제외(이미 지급·오입금·데이터 오류) · 🟡 확인 후 포함(해지·퇴실 가능성·예정일 경과) · 📝 메모 · ↩ 앞서 받음(기본 빠짐) */
 function _stlxBuild(){
   var X = STLX; if (!X) return;
+  /* [v824] 계약 정보·입금내역이 창을 연 뒤 다시 읽혔으면(새로고침 직후 등) 점검용 지도도 새로 — 덜 읽힌 지도로 '계약 정보에 없음'이 쏟아지던 것 */
+  try { var V8 = (typeof vacancyRawData !== 'undefined' && Array.isArray(vacancyRawData)) ? vacancyRawData : [], P8 = (typeof paymentRawData !== 'undefined' && Array.isArray(paymentRawData)) ? paymentRawData : []; if (X.maps && (V8.length !== X.maps.vacN || P8.length !== X.maps.payN)) _stlxMaps(); } catch(e8){ }
   var C = X.card, M = X.maps, H = X.hb, hist = _stlxHist(), paidAll = _stlxPaidAll();
   var today = new Date(); today.setHours(0, 0, 0, 0);
   X.mismatch = ''; X.rows = [];
@@ -8631,6 +8633,7 @@ function _stlxBuild(){
         if (H.src === 'raw') {   /* rawdata — 계좌는 계약 정보 정산계좌와 맞을 때만 */
           if (h.acctHow === 'empty') add(o.red, '계좌 빈칸');
           else if (h.acctHow === 'mismatch') add(o.red, '정산내역 계좌가 계약 정보 정산계좌와 다름(홈버튼 파일로 대조하면 풀림)');
+          else if (h.acctHow === 'reg2') add(o.info, '두 번째 정산계좌 — 계약 정보 정산계좌 칸에 함께 적힌 계좌(월세·관리비 계좌 분리 · 은행·앞자리 0까지 같음)');   /* [v824] */
           else if (h.acctHow === 'second') add(o.yel, '두 번째 정산계좌(월세·관리비 계좌 분리) — 같은 달 다른 정산서는 계약 정보 계좌 · 지난 정산도 이 계좌로 완료' + (h.sec && h.sec.zm ? ' · 앞자리 0은 이 PC에 넣었던 홈버튼 파일로 확인' : '') + ' · 신한 수취인 조회로 예금주 확인');   /* [v823] */
           else if (h.acctHow === 'second0') add(o.red, '두 번째 정산계좌(월세·관리비 계좌 분리) — rawdata는 계좌를 숫자로 저장해 이 은행·자릿수는 앞자리 0을 확인할 수 없음 · 홈버튼 파일로 대조하면 들어감');   /* [v823] */
           else if (h.acctHow === 'secondNew') add(o.red, '두 번째 정산계좌(월세·관리비 계좌 분리) — 이 계좌로 완료된 지난 정산이 없음 · 홈버튼 파일로 대조하면 들어감');   /* [v823] */
@@ -8639,8 +8642,9 @@ function _stlxBuild(){
           else if (h.acctHow === 'restored') add(o.info, '계좌 앞자리 0 복원 — 계약 정보 정산계좌와 일치');
           else if (h.acctHow === 'text') add(o.info, '계약 정보에 정산계좌 없음 — 신한 수취인 조회로 예금주 확인');
           if (h.acctD && (h.acctD.length < 8 || h.acctD.length > 16)) add(o.red, '계좌 자릿수 이상(' + h.acctD.length + '자리)');
-          if (!/^second/.test(h.acctHow || '') && h.ll && h.ll.bank && h.bank && _stlxBankN(h.ll.bank) !== _stlxBankN(h.bank)) add(o.red, '은행이 계약 정보 정산계좌와 다름');   /* [v823] 두 번째 정산계좌는 은행이 다를 수 있음 */
-          if (h.ll && h.ll.holder && h.holder && _stlxClean(h.ll.holder).replace(/\s/g, '').toUpperCase() !== _stlxClean(h.holder).replace(/\s/g, '').toUpperCase()) add(o.info, '예금주가 계약 정보와 다름 — 신한 수취인 조회로 확인');   /* [v810] 전각·대소문자 정리 뒤 비교 */
+          if (!/^(second|reg2)/.test(h.acctHow || '') && h.ll && h.ll.bank && h.bank && _stlxBankN(h.ll.bank) !== _stlxBankN(h.bank)) add(o.red, '은행이 계약 정보 정산계좌와 다름');   /* [v823] 두 번째 정산계좌는 은행이 다를 수 있음 */
+          var llH = (h.acctHow === 'reg2' && h.ll2) ? h.ll2 : h.ll;   /* [v824] 맞춘 계좌의 예금주와 */
+          if (llH && llH.holder && h.holder && _stlxClean(llH.holder).replace(/\s/g, '').toUpperCase() !== _stlxClean(h.holder).replace(/\s/g, '').toUpperCase()) add(o.info, '예금주가 계약 정보와 다름 — 신한 수취인 조회로 확인');   /* [v810] 전각·대소문자 정리 뒤 비교 */
         } else {
           if (h.acctNum) add(o.red, '홈버튼 파일 계좌 칸이 숫자 — 앞자리 0이 빠졌을 수 있음(파일을 열어 저장하지 말고 그대로)');
           if (!h.acctRaw) add(o.red, '계좌 빈칸');
@@ -8672,6 +8676,9 @@ function _stlxBuild(){
     X.rows.forEach(function(o){ if (o.out) cnt[ck(o)] = (cnt[ck(o)] || 0) + 1; });
     X.rows.forEach(function(o){ if (o.out && cnt[ck(o)] > 1) o.red.push('같은 계좌·금액·계약·정산월이 두 번 — 중복'); });
   }
+  /* [v824] 계약 정보가 덜 읽힘 — 대상의 30% 넘게 '계약 정보에 없음'이면 계약 정보가 덜 읽힌 것으로 보고 받기를 막음 */
+  var nv8 = X.rows.filter(function(o){ return o.red.some(function(t){ return /계약 정보에 없음/.test(t); }); }).length;
+  X.vacLow = (M.vacN && X.rows.length >= 5 && nv8 > X.rows.length * 0.3) ? (nv8 + '/' + X.rows.length) : '';
   /* 포함 기본값 — 포함 ✅·앞서 받음은 '다시 넣기'일 때만·🟡는 사람이 체크 · 분류가 바뀌면 다시 기본값 */
   X.rows.forEach(function(o){
     o.cat = o.red.length ? 'out' : (o.prev ? 'prev' : (o.yel.length ? 'chk' : 'in'));
@@ -8743,7 +8750,14 @@ function _stlxLL(cno){
   var m = (typeof landlordAccountMap !== 'undefined' && landlordAccountMap) ? landlordAccountMap : {};
   var t = m[cno] || m[String(+cno)] || ''; if (!t) return null;
   var p = String(t).split('/'); if (p.length < 3) return null;
-  return { bank: p[0].trim(), d: p[1].replace(/\D/g, ''), holder: p.slice(2).join('/').trim() };
+  var L8 = _stlxLLs(cno);   /* [v824] 계좌가 둘 이상 적힌 칸이면 예금주는 첫 계좌 것만(괄호 메모 뺌) · 하나뿐이면 그대로 */
+  return { bank: p[0].trim(), d: p[1].replace(/\D/g, ''), holder: (L8.length > 1 && L8[0].holder) ? L8[0].holder : p.slice(2).join('/').trim() };
+}
+function _stlxLLs(cno){   /* [v824] 계약 정보 정산계좌 칸의 계좌 전부 — '은행/계좌/예금주, 은행/계좌/예금주' · 계좌는 글자 그대로(앞자리 0 포함) */
+  var m = (typeof landlordAccountMap !== 'undefined' && landlordAccountMap) ? landlordAccountMap : {};
+  var t = String(m[cno] || m[String(+cno)] || ''), L = [], re = /([^\/,]+?)\s*\/\s*([0-9][0-9\- ]{5,}[0-9])\s*\/\s*([^,]*)/g, x;
+  while ((x = re.exec(t))) L.push({ bank: x[1].trim(), d: x[2].replace(/\D/g, ''), holder: x[3].replace(/[（(][^）)]*[）)]?/g, '').trim() });
+  return L;
 }
 function _stlxBankN(t){ return String(t || '').replace(/\s/g, '').replace(/^(KB|NH|IBK|SH|SC|KDB|KEB|iM)/i, '').replace(/은행$/, ''); }
 /* [v823] 같은 계약 두 번째 정산계좌(월세·관리비 계좌가 다름) — 계약 정보에는 계좌가 하나뿐이라 rawdata 계좌가 '다름'으로 막히던 것
@@ -8782,6 +8796,9 @@ function _stlxSecond(map){
   Object.keys(map).forEach(function(k){ var x = map[k]; if (x && x.cno) (by[x.cno] || (by[x.cno] = [])).push(x); });
   Object.keys(map).forEach(function(k){
     var x = map[k]; if (!x || x.acctHow !== 'mismatch' || !x.rawD || x.dupe) return;
+    /* [v824] 계약 정보 정산계좌 칸에 함께 적힌 두 번째 계좌(글자라 앞자리 0이 그대로) — 은행·숫자가 같으면 그 계좌로 */
+    var rz = x.rawD.replace(/^0+/, ''), reg = _stlxLLs(x.cno).slice(1).filter(function(a){ return a.d && a.d.replace(/^0+/, '') === rz && _stlxBankN(a.bank) === _stlxBankN(x.bank); });
+    if (reg.length && reg.every(function(a){ return a.d === reg[0].d; })) { x.acctHow = 'reg2'; x.acctD = (x.rawNum === false) ? x.rawD : reg[0].d; x.acctRaw = x.acctD; x.ll2 = reg[0]; return; }
     var mon = _stlxMonK(x.dtxt), L = by[x.cno] || []; if (!mon) return;
     var sib = L.filter(function(y){ return y !== x && _stlxMonK(y.dtxt) === mon && (y.acctHow === 'same' || y.acctHow === 'restored'); });
     if (!sib.length) return;   /* 같은 달 계약 정보 계좌 정산서가 없으면 그대로 '다름' */
@@ -8871,6 +8888,7 @@ function _stlxReady(){
   var X = STLX, why = [];
   if (!X.hb) why.push(X.rawState === 'loading' ? '② 정산관리 rawdata 읽는 중' : '② 원본 대조 전 — rawdata 다시 읽기 또는 홈버튼 파일');   /* [v804] */
   if (X.mismatch) why.push('카드 숫자와 다름');
+  if (X.vacLow) why.push('계약 정보가 덜 읽힘(' + X.vacLow + '건 \'계약 정보에 없음\') — 다시 맞춰 보기');   /* [v824] */
   if (!X.drOk) why.push(X.drState === 'loading' ? '대응내역 불러오는 중(중도퇴실 점검)' : '대응내역이 없어 중도퇴실 점검을 못 함 — 새로고침 후 다시');
   var S = _stlxSum(); if (!S.n) why.push('포함한 행이 없습니다');
   if (X.human[3] && X.humanSig !== S.sig) { X.human[3] = false; X.humanSig = ''; }
@@ -9227,7 +9245,8 @@ function _stlxRender(){   /* [v808] 정산서 = 이체 파일 — 대조 상태 
     + '<div class="stlx-h"><b>💸 신한 대량이체 — 정산 예정 ' + (C.n || 0) + '건 · ' + _stlxWon(C.amt) + '</b><span class="sub">' + _stlxE(C.rs || '') + (C.re && C.re !== C.rs ? ' ~ ' + _stlxE(C.re) : '') + '</span><span class="sp"></span><button class="stlx-btn" onclick="stlx_close()">닫기</button></div>'
     + '<div class="stlx-b"><div class="stlx-src">' + src + '</div>'
     + (X.mismatch ? '<div class="stlx-bad">⛔ ' + _stlxE(X.mismatch) + '</div>' : '')
-    + (X.hbErr ? '<div class="stlx-bad">⛔ ' + _stlxE(X.hbErr) + '</div>' : '');
+    + (X.hbErr ? '<div class="stlx-bad">⛔ ' + _stlxE(X.hbErr) + '</div>' : '')
+    + (X.vacLow ? '<div class="stlx-bad" style="margin:0 0 10px">⛔ 계약 정보가 덜 읽힌 것 같습니다 — 대상 ' + _stlxE(X.vacLow.split('/')[1]) + '건 중 ' + _stlxE(X.vacLow.split('/')[0]) + '건이 \'계약 정보에 없음\'으로 나와 받기를 막았습니다. 잠시 뒤 <a class="stlx-lk" onclick="stlx_remap()">다시 맞춰 보기</a>(안 되면 화면 새로고침 뒤 다시 열기)</div>' : '');   /* [v824] */
   /* [v823] ⛔ 두 번째 정산계좌 — 홈버튼 정산서 목록 엑셀(계좌가 글자라 0이 그대로)로 대조하면 들어감 */
   var sec0 = (H && H.src === 'raw') ? rows.filter(function(o){ return o.hb && (o.hb.acctHow === 'second0' || o.hb.acctHow === 'secondNew'); }) : [];
   if (sec0.length) h += '<div class="stlx-bad" style="background:#FFF7ED;border-color:#FDBA74;color:#9A3412;margin:0 0 10px">⛔ 두 번째 정산계좌(월세·관리비 계좌 분리) ' + sec0.length + '건(계약 ' + _stlxE(sec0.slice(0, 5).map(function(o){ return o.cno; }).join(', ') + (sec0.length > 5 ? ' 외' : '')) + ')은 rawdata 숫자로 계좌를 확인할 수 없어 빠졌습니다 — 홈버튼 → 정산서 목록 → 엑셀 내려받기 → 파일을 열지 말고 아래에 놓으면 홈버튼 계좌 그대로 함께 들어갑니다 · 한 번 넣으면 이 PC는 다음 달부터 그 계좌의 앞자리 0을 기억해 🟡로 넣습니다'
@@ -9294,6 +9313,7 @@ function _stlxRender(){   /* [v808] 정산서 = 이체 파일 — 대조 상태 
   h += '</div></div>';
   var keepY = ov.scrollTop; ov.innerHTML = h; ov.scrollTop = keepY;
 }
+function stlx_remap(){ if (!STLX) return; try { _stlxMaps(); } catch(e8){ } _stlxBuild(); _stlxRender(); }   /* [v824] 계약 정보·입금내역을 지금 값으로 다시 맞춰 보기 */
 function stlx_humanAll(on){ if (!STLX) return; STLX.human = [!!on, !!on, !!on, !!on]; STLX.humanSig = on ? _stlxSum().sig : ''; _stlxRender(); }   /* [v804] 확인 1개 = 사람 확인 4가지 한꺼번에 */
 // [v514/v515] 날짜 ~ 날짜 검색 — 두 날짜가 모두 채워지면 range 모드로 전환 (기준일 개념 폐지, 일/주/월은 오늘 기준 프리셋)
 function stl_setRange(){
