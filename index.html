@@ -6070,6 +6070,7 @@ function downloadDlqExcel() {
       if(rs.some(d=>{var s=String(d.jobSub||'');return s.indexOf('기타집행')>=0||s.indexOf('기타조치')>=0;}))arr.push('기타');
       if(rs.some(d=>String(d.jobSub||'').replace(/\s/g,'').indexOf('지급명령도달')>=0))arr.push('도달');   /* [v600] */
       if(rs.some(d=>String(d.jobSub||'').replace(/\s/g,'').indexOf('지급명령확정')>=0))arr.push('확정');   /* [v600] */
+      if(rs.some(d=>/민사\((선고|변론)기일\)/.test(String(d.jobSub||'').replace(/\s/g,''))))arr.push('민사');   /* [v820] */
       const cut=_dlqLegalCut(c);   /* [v790] 법조치 초기화 */
       return (arr.length?arr.join(', '):(cut?'':'-'))+(cut?(arr.length?' ':'')+'(법조치 초기화 '+(cut.md||'')+')':'');
     } catch(_) { return '-'; }
@@ -13137,6 +13138,7 @@ function buildDlqUI(d1, d2, d3, d4) {
           <button class="dlq-filter-btn" data-group="legalAction" onclick="dlqApplyFilter('legalAction','amend',this)">보정명령</button>
           <button class="dlq-filter-btn" data-group="legalAction" style="color:#0284C7" onclick="dlqApplyFilter('legalAction','dodal',this)">도달</button>
           <button class="dlq-filter-btn" data-group="legalAction" style="color:#7C3AED" onclick="dlqApplyFilter('legalAction','hwak',this)">확정</button>
+          <button class="dlq-filter-btn" data-group="legalAction" style="color:#DB2777" onclick="dlqApplyFilter('legalAction','minsa',this)" title="민사(선고기일)·민사(변론기일) 기록이 있는 계약">민사</button><!-- [v820] -->
           <button class="dlq-filter-btn" data-group="legalAction" style="color:#D97706" onclick="dlqApplyFilter('legalAction','etc',this)">기타집행</button>
           <button class="dlq-filter-btn" data-group="legalAction" onclick="dlqApplyFilter('legalAction','none',this)">미진행</button>
         </div>
@@ -14853,13 +14855,15 @@ function dlqRenderTableRows() {
         const hasAmend   = subRows.some(d => String(d.jobSub||'').indexOf('보정명령') >= 0);
         const hasDodal   = subRows.some(d => String(d.jobSub||'').replace(/\s/g,'').indexOf('지급명령도달') >= 0);   /* [v600] */
         const hasHwak    = subRows.some(d => String(d.jobSub||'').replace(/\s/g,'').indexOf('지급명령확정') >= 0);   /* [v600] */
+        const hasMinsa   = subRows.some(d => /민사\((선고|변론)기일\)/.test(String(d.jobSub||'').replace(/\s/g,'')));   /* [v820] */
         if (legalAction === 'content' && !hasContent) return false;
         if (legalAction === 'payment' && !hasPayment) return false;
         if (legalAction === 'amend'   && !hasAmend)   return false;
         if (legalAction === 'etc'     && !hasEtc)     return false;
         if (legalAction === 'dodal'   && !hasDodal)   return false;
         if (legalAction === 'hwak'    && !hasHwak)    return false;
-        if (legalAction === 'none'    && (hasContent || hasPayment || hasEtc || hasAmend || hasDodal || hasHwak)) return false;
+        if (legalAction === 'minsa'   && !hasMinsa)   return false;   /* [v820] */
+        if (legalAction === 'none'    && (hasContent || hasPayment || hasEtc || hasAmend || hasDodal || hasHwak || hasMinsa)) return false;   /* [v820] 민사 포함 */
       } catch(_) { /* 안전 폴백 — 필터 무시 */ }
     }
     // 연체구분 필터 (임대료/변동관리비)
@@ -15037,10 +15041,11 @@ function dlqRenderTableRows() {
                 /* [v600] 지급명령 도달·확정 — 기존과 다른 색 */
                 var hasDodal   = rows.some(function(d){ return String(d.jobSub||'').replace(/\s/g,'').indexOf('지급명령도달') >= 0; });
                 var hasHwak    = rows.some(function(d){ return String(d.jobSub||'').replace(/\s/g,'').indexOf('지급명령확정') >= 0; });
+                var hasMinsa   = rows.some(function(d){ return /민사\((선고|변론)기일\)/.test(String(d.jobSub||'').replace(/\s/g,'')); });   /* [v820] 민사(선고기일)·민사(변론기일) */
                 var pill = function(label, active, col) {
                   return '<span style="display:inline-block;font-size:9px;font-weight:700;padding:1px 4px;border-radius:3px;background:' + (active ? (col||'#16A34A') : '#F3F4F6') + ';color:' + (active ? '#fff' : '#9CA3AF') + ';margin-right:1px;letter-spacing:-0.3px" title="' + label + '">' + (active ? '●' : '○') + label + '</span>';
                 };
-                return pill('내용', hasContent) + pill('지급', hasPayment) + pill('도달', hasDodal, '#0284C7') + pill('확정', hasHwak, '#7C3AED') + pill('기타', hasEtc, '#D97706') + _dlqCutPill(cno);   /* [v790] ↺ 법조치 초기화 */   /* [v602] 절차 순 · [v603] 기타=주황 */
+                return pill('내용', hasContent) + pill('지급', hasPayment) + pill('도달', hasDodal, '#0284C7') + pill('확정', hasHwak, '#7C3AED') + pill('민사', hasMinsa, '#DB2777') + pill('기타', hasEtc, '#D97706') + _dlqCutPill(cno);   /* [v820] 민사 */   /* [v790] ↺ 법조치 초기화 */   /* [v602] 절차 순 · [v603] 기타=주황 */
               } catch(_) { return '<span style="color:#D1D5DB">-</span>'; }
             })()}</td>
             ${_dlqInsTd(r, shortContent)}   ${''/* [v791] 지시사항 + 최근 대응(B안) — 끄면 예전 칸 그대로 */}
