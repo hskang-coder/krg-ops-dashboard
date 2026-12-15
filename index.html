@@ -9411,10 +9411,12 @@ function _stlxTxSec(X, V){   /* [v825] 🏦 이체 확인 (홈버튼 처리 전)
   var sub = (V.B.length === 1 ? dlb(V.D) + ' ' + bl[0] + '에 받은 파일' : dlb(V.D) + '에 받은 파일 ' + V.B.length + '개(' + bl.join('·') + ')') + ' · 정산서 ' + tot + '건 · ' + W(sum);
   var full = (N.ok + N.miss + N.bad + N.chk) > 0, allEnd = tot > 0 && R2.end === tot;
   var open = X.txOpen != null ? !!X.txOpen : false;   /* [v826] 기본은 닫힘(요청) — 요약 줄에 ✅·⛔·🟡 건수 · 펼치거나 거래내역을 넣으면 열림 */
-  var h = '<details class="stlx-txsec"' + (open ? ' open' : '') + '><summary onclick="if(window.STLX)STLX.txOpen=!this.parentNode.open">🏦 이체 확인 (홈버튼 처리 전) <span class="sub">' + E(sub) + '</span>'
+  var h = '<input type="file" id="stlxResIn9" accept=".pdf,.xlsx,.xls,.csv" style="display:none" onchange="stlx_resFile(this)"><details class="stlx-txsec"' + (open ? ' open' : '') + '><summary onclick="if(window.STLX)STLX.txOpen=!this.parentNode.open" ondragover="event.preventDefault()" ondrop="event.preventDefault();stlx_resFile({files:event.dataTransfer.files})">🏦 이체 확인 (홈버튼 처리 전) <span class="sub">' + E(sub) + '</span>'   /* [v828] 닫아 둔 채로 넣기·놓기 */
     + (allEnd ? '<span class="stlx-ok" style="font-size:12px">✅ 이체 확인 + 홈버튼 완료 ' + tot + ' — 끝</span>'
       : full ? '<span class="sub">✅ ' + N.ok + ' · ⛔ ' + (N.miss + N.bad) + ' · 🟡 ' + N.chk + (N.wait ? ' · ⏳ ' + N.wait : '') + '</span>'
-      : '<span class="sub">⏳ 거래내역 넣기 전</span>') + '</summary>';
+      : '<span class="sub">⏳ 거래내역 넣기 전</span>')
+    + ((N.miss + N.bad + N.chk) ? ' <span class="stlx-red" style="font-size:12px">' + ((N.miss + N.bad) ? '⛔ ' + (N.miss + N.bad) + '건 출금 확인 안 됨' : '') + ((N.miss + N.bad) && N.chk ? ' · ' : '') + (N.chk ? '🟡 ' + N.chk + '건 확인 필요' : '') + '</span>' : '')
+    + '<button class="stlx-btn pri2 txin" onclick="event.preventDefault();event.stopPropagation();stlx_txPick()">📄 거래내역 PDF ' + (full ? '다시 ' : '') + '넣기</button></summary>';   /* [v828] */
   /* 받은 날 고르기 */
   if (V.days.length > 1) h += '<div class="stlx-tabs">' + V.days.slice(0, 10).map(function(x){ var n = {}; x.b.forEach(function(b){ (b.rows || []).forEach(function(r){ if (r && r.sid != null) n[String(r.sid)] = 1; }); }); return '<button class="' + (x.d === V.D ? 'on' : '') + '" onclick="stlx_txDay(\'' + x.d + '\')">' + dlb(x.d) + ' · ' + Object.keys(n).length + '건</button>'; }).join('') + '</div>';
   h += '<div class="ln" style="color:#64748B">신한 기업뱅킹 → 조회 → 거래내역 조회 → 정산 계좌 · 이체한 날 → <b>PDF 저장</b> → 아래에 놓기 (대량이체 결과 엑셀도 됨 · 브라우저 안에서만 읽고 어디에도 올리지 않음 · 파일을 받은 이 PC에서만 맞춰 볼 수 있음)</div>';
@@ -9484,6 +9486,38 @@ function _stlxTxSec(X, V){   /* [v825] 🏦 이체 확인 (홈버튼 처리 전)
   h += '</details>';
   return h;
 }
+/* [v828] 정산 실행 창 할 일 순서 — ① 파일 받기 → ② 신한 이체 → ③ 거래내역 넣기 → ④ 홈버튼 완료 처리 · 지금 할 일 버튼 하나만 크게 · 화면 안내만(버튼은 기존 동작을 부름) */
+function _stlxStepsH(X, S, why, V){
+  try {
+    var E = _stlxE, W = _stlxWon, p2 = function(n){ return ('0' + n).slice(-2); }, hm = function(t){ var d = new Date(+t); return p2(d.getHours()) + ':' + p2(d.getMinutes()); };
+    var dl = function(d){ d = String(d || ''); return d.length >= 10 ? (+d.slice(5, 7)) + '/' + (+d.slice(8, 10)) : d; };
+    var VN = V ? V.N : null, tot = V ? V.rows.length : 0, okA = 0;
+    if (V) V.rows.forEach(function(o){ if (o.st && o.st.cat === 'ok') okA += +o.amt || 0; });
+    var bad = VN ? VN.miss + VN.bad : 0, chk = VN ? VN.chk : 0, none = !!(V && VN.wait === tot);
+    var s1 = S.n > 0 ? 'cur' : (V && V.B.length ? 'done' : 'idle');
+    var s2 = !V ? 'idle' : (none ? 'cur' : 'done');
+    var s3 = !V ? 'idle' : ((none || bad || chk) ? 'cur' : 'done');
+    var s4 = !V ? 'idle' : ((tot && V.R2.end === tot) ? 'done' : (V.R2.todo ? 'cur' : 'idle'));
+    var main = s1 === 'cur' ? 1 : (s3 === 'cur' ? 3 : (s4 === 'cur' ? 4 : 0));
+    var bt = function(k, label, js){ return '<button class="stlx-btn' + (main === k ? ' pri' : '') + '" onclick="' + js + '">' + label + '</button>'; };
+    var cell = function(k, st, title, line, b){ return '<div class="st ' + st + (main === k ? ' main' : '') + '"><i>' + (st === 'done' ? '✓' : k) + '</i><div><b>' + title + '</b><span>' + line + '</span>' + (b || '') + '</div></div>'; };
+    var h = '<div class="stlx-steps">';
+    h += cell(1, s1, '파일 받기', s1 === 'cur' ? '받을 정산서 ' + S.n + '건 · ' + W(S.amt) + (why.length ? ' · <em>받기 전 확인 ' + why.length + '가지</em>' : '') : (V && V.B.length ? E(dl(V.D)) + ' ' + V.B.length + '개 받음 · 마지막 ' + hm(V.B[V.B.length - 1].t) : '받을 정산서 없음'),
+      s1 === 'cur' ? bt(1, '↓ 표 확인하고 받기', "var g=document.querySelector('#stlxOv .stlx-go');if(g)g.scrollIntoView({behavior:'smooth',block:'center'})") : '');
+    h += cell(2, s2, '신한 이체', !V ? '파일을 받은 뒤' : (none ? '받은 파일을 신한 기업뱅킹 대량이체에 올려 이체' : '출금 확인 ' + VN.ok + '건 · ' + W(okA)), '');
+    h += cell(3, s3, '거래내역 넣기', !V ? '이체한 뒤' : (none ? '이체한 뒤 신한 거래내역 PDF를 넣으면 정산서마다 출금 확인' : ((bad || chk) ? '<em>' + (bad ? '⛔ ' + bad + '건 출금 확인 안 됨' : '') + (bad && chk ? ' · ' : '') + (chk ? '🟡 ' + chk + '건 확인 필요' : '') + '</em> — 다시 넣으면 다시 확인' : '전부 출금 확인')),
+      (V && s3 === 'cur') ? bt(3, none ? '📄 거래내역 PDF 넣기' : '📄 거래내역 PDF 다시 넣기', 'stlx_txPick()') : '');
+    h += cell(4, s4, '홈버튼 완료 처리', !V ? '출금 확인 뒤' : (s4 === 'done' ? '홈버튼 완료 ' + tot + '건 — 끝' : (V.R2.todo ? '✅ ' + V.R2.todo + '건 홈버튼 처리 전' : '출금 확인 뒤')),
+      (V && V.R2.todo) ? bt(4, '정산서 번호 복사', "if(window.STLX)STLX.txOpen=true;stlx_txCopy('sid')") + ' <span style="font-size:12px;white-space:nowrap"><a class="stlx-lk" onclick="_stlxRawLoad(1)">처리 후 다시 읽기</a></span>' : '');
+    return h + '</div>';
+  } catch(_e8){ return ''; }
+}
+function stlx_txPick(){ var i = document.getElementById('stlxResIn9') || document.getElementById('stlxResIn'); if (!i) return; try { i.value = ''; } catch(_e8){ } i.click(); }   /* [v828] 거래내역 넣기 — 이체 확인 칸을 닫아 둔 채로도 */
+function _stlxShortR(t){   /* [v828] 표 상태 칸 — 사유는 앞부분만 보이고 나머지는 눌러서(⋯) */
+  t = String(t == null ? '' : t); var i = t.indexOf(' — '), j = t.indexOf('('), k = i > 0 ? i : (j > 0 ? j : -1);
+  if (k < 0 || k > 40) { if (t.length <= 28) return _stlxE(t); k = 24; }
+  return _stlxE(t.slice(0, k)) + '<span class="memo">' + _stlxE(t.slice(k)) + '</span>';
+}
 function stlx_txDay(d){ if (!STLX) return; STLX.txDay = String(d || ''); STLX.txMsg = ''; _stlxRender(); }   /* [v825] 받은 날 고르기 */
 function stlx_txCopy(k){   /* [v825] ✅ 정산서 계약번호·정산서 번호 복사 — 홈버튼 완료 처리용 */
   var X = STLX; if (!X) return; var V = null; try { V = _stlxTxView(X); } catch(_){ } if (!V) return;
@@ -9551,6 +9585,8 @@ function _stlxCss(){
     /* [v825] 이체 확인 칸 */
     '.stlx-txsec{margin:0 0 12px;border:2px solid #93C5FD;background:#FAFCFF;border-radius:10px;padding:10px 12px}.stlx-txsec>summary{cursor:pointer;display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;font-weight:900;color:#0F172A;list-style:none}.stlx-txsec>summary::-webkit-details-marker{display:none}.stlx-txsec>summary:before{content:"▸";color:#64748B;font-size:11px}.stlx-txsec[open]>summary:before{content:"▾"}',
     '.stlx-txsec .sub{font-size:11.5px;font-weight:700;color:#64748B}.stlx-txsec .ln{font-size:12px;color:#334155;line-height:1.7}.stlx-drop.ok{border-style:solid;border-color:#86EFAC;background:#F0FDF4;color:#166534;font-weight:800}',
+    '.stlx-steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:0 0 12px}.stlx-steps .st{display:flex;gap:8px;align-items:flex-start;border:1px solid #E2E8F0;border-radius:12px;padding:10px 12px;background:#fff}.stlx-steps .st i{font-style:normal;flex:0 0 22px;height:22px;border-radius:50%;background:#E2E8F0;color:#475569;font-weight:900;font-size:12px;display:flex;align-items:center;justify-content:center}.stlx-steps .st b{display:block;font-size:13px;font-weight:900;color:#0F172A}.stlx-steps .st span{display:block;font-size:11.5px;color:#64748B;font-weight:700;line-height:1.45;margin-top:2px}.stlx-steps .st span em{font-style:normal;color:#B91C1C}.stlx-steps .st .stlx-btn{margin-top:7px}',   /* [v828] */
+    '.stlx-steps .st.done{background:#F0FDF4;border-color:#BBF7D0}.stlx-steps .st.done i{background:#16A34A;color:#fff}.stlx-steps .st.cur i{background:#2563EB;color:#fff}.stlx-steps .st.main{border-color:#2563EB;box-shadow:inset 0 0 0 1px #2563EB;background:#EFF6FF}.stlx-steps .st.main .stlx-btn.pri{font-size:13.5px;padding:8px 14px}.stlx-steps .st.idle{opacity:.55}@media (max-width:720px){.stlx-steps{grid-template-columns:1fr 1fr}}.stlx-t td.st .memo{display:none}.stlx-t td.st.open .memo{display:inline}.stlx-t td.st.more{cursor:pointer}.stlx-t td.st.more:not(.open):after{content:" ⋯";color:#94A3B8;font-weight:900}.stlx-txsec>summary .txin{margin-left:auto;padding:4px 10px;font-size:12px}',   /* [v828] */
     '.stlx-sum.nc button{cursor:default}.stlx-sum.nc button:hover{background:#fff}.stlx-txh{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 0 6px}.stlx-t tr.paid td{background:#F6FEF9}'
   ].join('\n');
   document.head.appendChild(st);
@@ -9578,7 +9614,7 @@ function _stlxRender(){   /* [v808] 정산서 = 이체 파일 — 대조 상태 
     : X.rawState === 'fail' ? '<span class="stlx-red">⛔ rawdata를 읽지 못했습니다 — ' + _stlxE(X.rawErr) + '</span> ' + lk('다시 읽기', '_stlxRawLoad(1)') : '';
   var h = '<div class="stlx-md s" onclick="event.stopPropagation()">'
     + '<div class="stlx-h"><b>💸 신한 대량이체 — 정산 예정 ' + (C.n || 0) + '건 · ' + _stlxWon(C.amt) + '</b><span class="sub">' + _stlxE(C.rs || '') + (C.re && C.re !== C.rs ? ' ~ ' + _stlxE(C.re) : '') + '</span><span class="sp"></span><button class="stlx-btn" onclick="stlx_close()">닫기</button></div>'
-    + '<div class="stlx-b"><div class="stlx-src">' + src + '</div>'
+    + '<div class="stlx-b"><div class="stlx-src">' + src + '</div>' + _stlxStepsH(X, S, why, TXV)   /* [v828] 할 일 순서 */
     + (X.mismatch ? '<div class="stlx-bad">⛔ ' + _stlxE(X.mismatch) + '</div>' : '')
     + (X.hbErr ? '<div class="stlx-bad">⛔ ' + _stlxE(X.hbErr) + '</div>' : '')
     + (X.vacLow ? '<div class="stlx-bad" style="margin:0 0 10px">⛔ 계약 정보가 덜 읽힌 것 같습니다 — 대상 ' + _stlxE(X.vacLow.split('/')[1]) + '건 중 ' + _stlxE(X.vacLow.split('/')[0]) + '건이 \'계약 정보에 없음\'으로 나와 받기를 막았습니다. 잠시 뒤 <a class="stlx-lk" onclick="stlx_remap()">다시 맞춰 보기</a>(안 되면 화면 새로고침 뒤 다시 열기)</div>' : '');   /* [v824] */
@@ -9626,15 +9662,15 @@ function _stlxRender(){   /* [v808] 정산서 = 이체 파일 — 대조 상태 
         else if (c === 'out' && ts && o.paidRec && ts.cat === 'ok') { paidOk = true; st = '<span class="stlx-ok">✅ 신한 이체 ' + _stlxE(pdW(o.paidRec)) + '</span> <span class="memo">— 다음 파일에서 빠짐 · ' + (hbDone(o) ? '홈버튼 완료' : '홈버튼 처리 전') + (o.red.length > 1 ? ' · 외 ' + (o.red.length - 1) : '') + '</span>'; }
         else if (c === 'out' && ts && o.paidRec && ts.cat !== 'wait') st = '<span class="' + (ts.cat === 'chk' ? 'ys' : 'rs') + '">' + (ts.cat === 'chk' ? '🟡 ' : '⛔ ') + _stlxE(ts.k) + '</span> <span class="memo">— ' + _stlxE(ts.why) + ' · 다음 파일에서 빠짐</span>';
         else if (c === 'prev' && ts && (ts.cat === 'miss' || ts.cat === 'bad' || ts.cat === 'chk')) st = '<span class="' + (ts.cat === 'chk' ? 'ys' : 'rs') + '">' + (ts.cat === 'chk' ? '🟡 ' : '⛔ ') + _stlxE(ts.k) + '</span> <span class="memo">— ' + _stlxE(ts.why) + ' · ↩ 앞서 받음' + (o.prev && o.prev.t ? '(' + _stlxE(_stlxPrevT(o.prev.t)) + ')' : '') + '</span>';
-        else if (c === 'out') st = '<span class="rs">⛔ ' + _stlxE(o.red[0]) + (o.red.length > 1 ? ' <small>외 ' + (o.red.length - 1) + '</small>' : '') + '</span>';
-        else if (c === 'chk') st = '<span class="ys">🟡 ' + _stlxE(o.yel[0]) + (o.yel.length > 1 ? ' <small>외 ' + (o.yel.length - 1) + '</small>' : '') + '</span>';
+        else if (c === 'out') st = '<span class="rs">⛔ ' + _stlxShortR(o.red[0]) + (o.red.length > 1 ? ' <small>외 ' + (o.red.length - 1) + '</small>' : '') + '</span>';   /* [v828] */
+        else if (c === 'chk') st = '<span class="ys">🟡 ' + _stlxShortR(o.yel[0]) + (o.yel.length > 1 ? ' <small>외 ' + (o.yel.length - 1) + '</small>' : '') + '</span>';   /* [v828] */
         else if (c === 'prev') st = '<span class="ps">↩ 앞서 받음' + (o.prev && o.prev.t ? '(' + _stlxE(_stlxPrevT(o.prev.t)) + ')' : '') + '</span>';
         else st = '<span class="stlx-ok">✅ 이체</span>';
         if (c !== 'out' && c !== 'wait' && memo.length) st += ' <span class="memo">📝 ' + _stlxE(memo[0]) + (memo.length > 1 ? ' 외 ' + (memo.length - 1) : '') + '</span>';
         var box = c === 'out' ? '<span class="stlx-no">—</span>' : '<input type="checkbox" ' + (o.inc ? 'checked ' : '') + (o.canInc ? '' : 'disabled ') + 'onchange="stlx_inc(\'' + sq + '\',this.checked)">';
         return '<tr class="' + (paidOk ? 'paid' : (c === 'in' ? '' : c)) + '"><td>' + box + '</td><td>' + _stlxE(o.cno) + '</td><td>' + _stlxE(hb.landlord || o.landlord || '') + ' ' + _stlxE(hb.room || o.room || o.vroom || '') + '</td><td>' + _stlxE(o.tenant || '') + '</td>'
           + '<td class="r">' + _stlxWon(o.amt) + '</td><td>' + _stlxE(String(hb.bank || '').replace(/은행$/, '')) + (hb.acctD ? ' ••' + _stlxE(hb.acctD.slice(-4)) : '') + '</td>'
-          + '<td class="st" title="' + _stlxE(tip) + '">' + st + '</td></tr>';
+          + '<td class="st' + (st.indexOf('class="memo"') >= 0 ? ' more' : '') + '" title="' + _stlxE(tip) + '" onclick="this.classList.toggle(\'open\')">' + st + '</td></tr>';   /* [v828] 눌러서 자세히 */
       }).join('') || '<tr><td colspan="7" class="stlx-empty">' + (X.rawState === 'loading' ? 'rawdata 읽는 중…' : '해당 행이 없습니다') + '</td></tr>')
     + '</tbody></table></div>';
   /* 확인 1개 + 받기 */
