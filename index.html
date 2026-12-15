@@ -9547,6 +9547,7 @@ function _stlxCss(){
     '.stlx-sum.q4{grid-template-columns:repeat(4,minmax(0,1fr))}.stlx-sum .inc b{color:#166534}.stlx-sum .chk b{color:#B45309}.stlx-sum .prev b{color:#1D4ED8}.stlx-sum .out b{color:#B91C1C}',
     '.stlx-prev{background:#EFF6FF;border:1px solid #BFDBFE;color:#1E3A8A;border-radius:8px;padding:8px 10px;font-size:12px;font-weight:800;margin:0 0 10px;line-height:1.6}.stlx-t .ps{color:#1D4ED8;font-weight:700}.stlx-t tr.prev td{background:#F8FAFF}.stlx-t tr.chk td{background:#FFFBEB}.stlx-t tr.out td{background:#FFF7F7}.stlx-t .memo{color:#64748B;font-weight:600}.stlx-all{display:inline-flex;gap:4px;align-items:center;cursor:pointer;font-weight:800}',
     '@media (max-width:720px){.stlx-sum.q4{grid-template-columns:repeat(2,minmax(0,1fr))}}',
+    '.stlx-sum button i.sd{font-style:normal;font-size:10.5px;font-weight:800;color:#0E7490;background:#ECFEFF;border:1px solid #A5F3FC;border-radius:8px;padding:0 6px;margin-left:4px;white-space:nowrap}',   /* [v827] */
     /* [v825] 이체 확인 칸 */
     '.stlx-txsec{margin:0 0 12px;border:2px solid #93C5FD;background:#FAFCFF;border-radius:10px;padding:10px 12px}.stlx-txsec>summary{cursor:pointer;display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;font-weight:900;color:#0F172A;list-style:none}.stlx-txsec>summary::-webkit-details-marker{display:none}.stlx-txsec>summary:before{content:"▸";color:#64748B;font-size:11px}.stlx-txsec[open]>summary:before{content:"▾"}',
     '.stlx-txsec .sub{font-size:11.5px;font-weight:700;color:#64748B}.stlx-txsec .ln{font-size:12px;color:#334155;line-height:1.7}.stlx-drop.ok{border-style:solid;border-color:#86EFAC;background:#F0FDF4;color:#166534;font-weight:800}',
@@ -9594,12 +9595,23 @@ function _stlxRender(){   /* [v808] 정산서 = 이체 파일 — 대조 상태 
   }
   try { h += _stlxTxSec(X, TXV); } catch(e8){ console.warn('[v825] 이체 확인 칸', e8); }   /* [v825] 🏦 이체 확인 (홈버튼 처리 전) */
   /* 요약 4칸 — 누르면 그 행만 보기 */
+  var sdTag = function(k){   /* [v827] 카드마다 정산 예정일 — 그 칸 행들의 정산 예정일(없으면 창 기간) · 날짜가 여러 날이면 첫날~끝날 */
+    try {
+      var L = rows.filter(function(o){ return k === 'inc' ? o.inc : cat(o) === k; }), ds = {}, wk = '일월화수목금토';
+      L.forEach(function(o){ var d = _bfPd(o.v); if (d) ds[_stlxYmd(d)] = d; });
+      if (!Object.keys(ds).length) [C.rs, C.re].forEach(function(s){ var d = _bfPd(s); if (d) ds[_stlxYmd(d)] = d; });
+      var ks = Object.keys(ds).sort(); if (!ks.length) return '';
+      var f = function(d){ return (d.getMonth() + 1) + '/' + d.getDate() + '(' + wk.charAt(d.getDay()) + ')'; };
+      var t = ks.length === 1 ? f(ds[ks[0]]) : f(ds[ks[0]]) + '~' + f(ds[ks[ks.length - 1]]) + (L.length && ks.length > 2 ? ' · ' + ks.length + '일' : '');
+      return ' <i class="sd" title="' + (L.length ? '이 칸 ' + L.length + '건의 정산 예정일' : '이 창의 정산 예정 기간') + '">' + t + ' 정산</i>';
+    } catch(_e8){ return ''; }
+  };
   h += '<div class="stlx-sum q4">' + [
       ['inc', '⬇ 파일에 들어감', S.n, S.n ? _stlxWon(S.amt) : '—'],
       ['chk', '🟡 확인 후 포함', N.chk, N.chk ? (chkInc ? chkInc + '건 넣음' : '확인한 뒤 체크하면 들어감') : '—'],
       ['prev', '↩ 앞서 받음', N.prev, N.prev ? (X.reAdd ? '다시 넣음' : '기본으로 뺌') : '—'],
       ['out', '⛔ 제외', N.out, N.out ? '사유는 표에' : '—']
-    ].map(function(t){ return '<button class="' + t[0] + (tab === t[0] ? ' on' : '') + '" onclick="stlx_tab(\'' + (tab === t[0] ? 'all' : t[0]) + '\')"><span>' + t[1] + '</span><b>' + t[2] + '<small>건</small></b><span>' + t[3] + '</span></button>'; }).join('') + '</div>';
+    ].map(function(t){ return '<button class="' + t[0] + (tab === t[0] ? ' on' : '') + '" onclick="stlx_tab(\'' + (tab === t[0] ? 'all' : t[0]) + '\')"><span>' + t[1] + sdTag(t[0]) + '</span><b>' + t[2] + '<small>건</small></b><span>' + t[3] + '</span></button>'; }).join('') + '</div>';   /* [v827] 정산 예정일 */
   /* 표 — 상태는 첫 사유 한 줄(마우스를 올리면 전체) */
   var TRIV = /통장표시 줄임|예금주≠임대인|앞자리 0 복원/;
   var allT = vis.filter(function(o){ return _stlxAllT(o, X, true); }), allOn = allT.length > 0 && allT.every(function(o){ return o.inc; });
