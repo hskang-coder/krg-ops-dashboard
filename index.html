@@ -8679,10 +8679,12 @@ function _stlxBuild(){
       }
     });
     if (!okAny && bad.length) add(o.red, '오입금 후보 — ' + bad.join('; '));
-    var cs = M.cs[o.cno] || ''; if (/철회|삭제/.test(cs)) add(o.red, '오입금 후보 — 입금내역 계약 ' + cs);
+    var cs = M.cs[o.cno] || ''; if (/철회/.test(cs) || (/삭제/.test(cs) && String(cs).replace(/\s/g, '') !== '삭제')) add(o.red, '오입금 후보 — 입금내역 계약 ' + cs);
+    else if (/삭제/.test(cs)) add(o.yel, '청구서 삭제(입금내역 계약 ' + cs + ') — 지급해도 되는지 확인 후 포함');   /* [v830] 청구서 삭제는 🟡 — 체크하면 파일에 들어감(계약 철회는 그대로 ⛔) */
     /* [v818] 승인상태 — '승인'이 아니면(승인취소·미승인 등) 지급하지 않음 · 방금 읽은 홈버튼 파일·rawdata 값 우선, 없으면 화면 값 */
     var aprV = String((h0 && h0.apr) || o.apr || '').trim();
     if (!aprV) add(o.yel, '승인상태 빈칸 — 홈버튼에서 승인 여부 확인');
+    else if (aprV === '미승인') add(o.yel, '승인상태 미승인 — 홈버튼 승인 전 · 지급해도 되는지 확인 후 포함');   /* [v830] 미승인은 🟡 — 체크하면 파일에 들어감(승인취소 등은 그대로 ⛔) */
     else if (aprV !== '승인') add(o.red, '승인상태 ' + aprV + ' — 홈버튼에서 승인한 뒤 다시 열기');
     if (h0 && h0.grpKey && H._grp) {   /* 같은 호실·같은 달 다른 계약 정산서(동이 다르면 다른 호실) */
       var grp = H._grp[h0.grpKey] || [], sets = {};
