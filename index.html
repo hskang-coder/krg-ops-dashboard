@@ -8396,15 +8396,197 @@ function _stlxSig(bank, acct){
   return ('0000000' + h.toString(16)).slice(-8);
 }
 function _stlxLS(k, def){ try { var v = JSON.parse(localStorage.getItem(k) || 'null'); return v == null ? def : v; } catch(_){ return def; } }
-function _stlxLSset(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); return JSON.stringify(_stlxLS(k, null)) === JSON.stringify(v); } catch(_){ return false; } }
-function _stlxHist(){ var h = _stlxLS('stlx_hist_v1', {}); return (h && typeof h === 'object' && !Array.isArray(h)) ? h : {}; }
-function _stlxBatches(){ var b = _stlxLS('stlx_batch_v1', []); return Array.isArray(b) ? b : []; }
+function _stlxLSset(k, v){ try { if (/^stlx_(hist|batch|paid|flag|txper)_v1$/.test(k)) v = stx_strip_(v); localStorage.setItem(k, JSON.stringify(v)); var ok = JSON.stringify(_stlxLS(k, null)) === JSON.stringify(v); if (ok) { try { stx_enq_(k, v); } catch(_e8){ } } return ok; } catch(_){ return false; } }   /* [v831] 다른 PC 기록(바뀌지 않은 것)은 이 PC 저장에서 빼고 · 저장한 것은 공유로 보냄 */
+function _stlxHist(){ var h = _stlxLS('stlx_hist_v1', {}); h = (h && typeof h === 'object' && !Array.isArray(h)) ? h : {}; if (stx_ok()) Object.keys(STX.H).forEach(function(k){ var x = STX.H[k]; if (!h[k] || +x.t > +h[k].t) h[k] = stx_mark_(x, h[k] || null); }); return h; }   /* [v831] 다른 PC에서 받은 파일도 '앞서 받음'(이 PC 기록은 저장할 때 그대로 남김) */
+function _stlxBatchesL(){ var b = _stlxLS('stlx_batch_v1', []); return Array.isArray(b) ? b : []; }   /* [v831] 이 PC 것만 */
+function _stlxBatches(){ var b = _stlxBatchesL(); if (stx_ok()) { var ids = {}, add = 0; b.forEach(function(x){ if (x && x.id) ids[x.id] = 1; }); Object.keys(STX.B).forEach(function(id){ if (!ids[id]) { b.push(stx_mark_(STX.B[id])); add++; } }); if (add) b.sort(function(x, y){ return (+(x && x.t) || 0) - (+(y && y.t) || 0); }); } return b; }   /* [v831] 다른 PC에서 받은 파일 포함 */
 /* [v825] 이체 확인 (홈버튼 처리 전) — 이 PC 기록만(서버 변경 없음)
    · stlx_paid_v1(지급 기록) · stlx_flag_v1(반환·이중 출금·금액 다름·이체 실패·확인 필요 표시) · stlx_txper_v1(넣은 거래내역 조회 기간 — 출금 없음 판단)
    · 계좌·이름·통장표시·파일 이름은 담지 않음 · 대시보드는 홈버튼·시트를 건드리지 않음 · 확인 못 하면 ✅로 단정하지 않음 */
 var STLX_FK = { '이중 출금': 5, '반환': 4, '금액 다름': 3, '이체 실패': 2, '확인 필요': 1 };
-function _stlxFlags(){ var f = _stlxLS('stlx_flag_v1', {}); return (f && typeof f === 'object' && !Array.isArray(f)) ? f : {}; }
-function _stlxTxPers(){ var p = _stlxLS('stlx_txper_v1', []); return Array.isArray(p) ? p.filter(function(x){ return x && typeof x === 'object'; }) : []; }
+function _stlxFlags(){ var f = _stlxLS('stlx_flag_v1', {}); f = (f && typeof f === 'object' && !Array.isArray(f)) ? f : {}; if (stx_ok()) Object.keys(STX.F).forEach(function(k){ var s = STX.F[k], l = f[k], ts = Math.max(+s.at || 0, +s.res || 0), tl = (l && typeof l === 'object') ? Math.max(+l.at || 0, +l.res || 0) : -1; if (ts > tl) f[k] = stx_mark_(s, l || null); }); return f; }   /* [v831] 더 나중 표시가 이김(이 PC 기록은 저장할 때 그대로 남김) */
+function _stlxTxPers(){ var p = _stlxLS('stlx_txper_v1', []); p = Array.isArray(p) ? p.filter(function(x){ return x && typeof x === 'object'; }) : []; if (stx_ok()) { var seen = {}; p.forEach(function(x){ seen[x.fp || ('at' + x.at)] = 1; }); Object.keys(STX.T).forEach(function(k){ var x = STX.T[k]; if (!seen[x.fp || ('at' + x.at)]) p.push(stx_mark_(x)); }); } return p; }   /* [v831] */
+/* [v831] 🏦 이체 확인 공유 — 다른 PC에서도 같은 이체 확인(STX)
+   · 쓰기: 전용 웹앱(STX_URL · 팀 PIN) — 받은 파일(정산서 번호·계약번호·금액·정산서 이름 · 통장표시 빼고)·지급 기록·반환·표시·넣은 거래내역 기간
+   · 읽기: 운영 대시보드 미러 시트 '정산 이체확인 공유' 탭(최근 200일 · 다른 탭과 같은 방식) — 다른 PC 기록은 화면에서만 합치고 이 PC 저장에는 넣지 않음
+   · STX_URL이 비면 전부 꺼짐(이 PC 기록만 — 이전과 같음) · 공유를 읽는 중·못 읽음이면 파일 받기를 멈춤('이 PC 기록만으로 받기'는 직접 골라야)
+   · 보내기는 XHR(대시보드 시트 캐시·자동 갱신을 건드리지 않음) · 같은 기록을 두 번 보내도 결과는 같음 */
+var STX_URL = '';
+var STX_TAB = '정산 이체확인 공유';
+var STX_DAYS = 200;
+var STX_KIND = { stlx_batch_v1: 'batch', stlx_paid_v1: 'paid', stlx_flag_v1: 'flag', stlx_txper_v1: 'txper' };
+var STX = { st: 'off', at: 0, err: '', B: {}, P: {}, U: {}, F: {}, T: {}, H: {}, n: 0, p: null, q: 0, sending: false, msg: '', okAt: 0, uact: 0, bad: 0 };
+function stx_on(){ return typeof STX_URL === 'string' && /^https:\/\/script\.google\.com\/macros\/s\/[\w-]{20,}\/exec$/.test(STX_URL); }
+function stx_ok(){ return stx_on() && typeof STX === 'object' && !!STX && STX.st === 'ok'; }
+function stx_fresh_(){ return stx_ok() && !STX.p && Date.now() - STX.at < 180000; }
+function stx_h_(s){ s = String(s); var h = 0x811c9dc5; for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return ('0000000' + h.toString(16)).slice(-8) + s.length.toString(36); }
+function stx_raw_(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch(_e8){ return false; } }
+function stx_dev(){ var d = ''; try { d = localStorage.getItem('stx_dev') || ''; if (!d) { d = 'PC-' + Math.random().toString(36).slice(2, 6).toUpperCase(); localStorage.setItem('stx_dev', d); } } catch(_e8){ d = 'PC-?'; } return d; }
+/* 다른 PC 기록 표시 — __s: 받은 그대로(바뀌지 않았으면 이 PC 저장에서 뺌) · __l: 그 자리에 있던 이 PC 기록(저장할 때 되돌림) */
+function stx_mark_(o, l){ var c = JSON.parse(JSON.stringify(o)); try { Object.defineProperty(c, '__s', { value: JSON.stringify(c), enumerable: false, writable: true }); if (l) Object.defineProperty(c, '__l', { value: l, enumerable: false, writable: true }); } catch(_e8){ } return c; }
+function stx_mine_(e){ return !(e && typeof e === 'object' && e.__s && JSON.stringify(e) === e.__s); }
+function stx_strip_(v){ if (Array.isArray(v)) return v.filter(stx_mine_); if (!v || typeof v !== 'object') return v; var o = {}; Object.keys(v).forEach(function(k){ var e = v[k]; if (stx_mine_(e)) o[k] = e; else if (e.__l) o[k] = e.__l; }); return o; }
+/* 읽기 — 공유 탭(최근 200일) → 받은 파일(B)·지급 기록(P)·반환(U)·표시(F)·거래내역 기간(T)·받은 기록(H) · 줄 순서 = 기록 순서(뒤가 최신) */
+function stx_load(force){
+  if (!stx_on()) return Promise.resolve(null);
+  if (STX.p) return STX.p;
+  if (!force && STX.st === 'ok' && Date.now() - STX.at < 60000) return Promise.resolve(STX);
+  if (STX.st !== 'ok') STX.st = 'loading';
+  var since = _stlxYmd(new Date(Date.now() - STX_DAYS * 864e5)), ac = null, tm = null;
+  var url = 'https://docs.google.com/spreadsheets/d/' + SHEET_ID + '/gviz/tq?tqx=out:json&sheet=' + encodeURIComponent(STX_TAB) + '&headers=1&tq=' + encodeURIComponent("SELECT A,B,C,D WHERE A >= '" + since + "'") + '&_t=' + Date.now() + '&_fresh=1';
+  try { ac = new AbortController(); tm = setTimeout(function(){ try { ac.abort(); } catch(_e8){ } }, 20000); } catch(_e8){ ac = null; }
+  STX.p = fetch(url, ac ? { cache: 'no-store', signal: ac.signal } : { cache: 'no-store' }).then(function(r){ return r.text(); }).then(function(text){
+    var m = text.match(/setResponse\((\{[\s\S]+\})\)/); if (!m) throw new Error('응답 형식이 다름');
+    var j = JSON.parse(m[1]), tb = j && j.table;
+    if (!j || j.status === 'error' || !tb) throw new Error('공유 탭을 읽지 못함');
+    var cols = (tb.cols || []).map(function(c){ return String((c && c.label) || '').trim(); });
+    if (cols[0] !== '기록시각' || cols[1] !== '종류' || cols[2] !== '키' || cols[3] !== '내용') throw new Error('공유 탭 머리글이 예상과 다름');
+    stx_set_((tb.rows || []).map(function(r){ return (r.c || []).map(function(c){ return c ? (c.v == null ? '' : c.v) : ''; }); }));
+    STX.st = 'ok'; STX.at = Date.now(); STX.err = ''; return STX;
+  }).catch(function(e){ STX.st = 'fail'; STX.err = (e && e.name === 'AbortError') ? '20초 안에 응답 없음' : String((e && e.message) || e).slice(0, 80); return null; }).then(function(x){ if (tm) clearTimeout(tm); STX.p = null; return x; });
+  return STX.p;
+}
+function stx_set_(rows){
+  var B = {}, P = {}, U = {}, F = {}, T = {}, H = {}, PP = {}, lim = Date.now() - 400 * 864e5, n = 0;
+  rows.forEach(function(r){
+    var kind = String(r[1] || '').trim(), key = String(r[2] == null ? '' : r[2]).trim(), d = null;
+    if (!key) return;
+    try { d = JSON.parse(String(r[3] || '')); } catch(_e8){ return; }
+    if (!d || typeof d !== 'object' || Array.isArray(d)) return;
+    n++;
+    if (kind === 'batch') {
+      if (!Array.isArray(d.rows) || !(+d.t > lim)) return;
+      var bid = String(d.id || key);
+      if (+d.pn > 1) {   /* 큰 파일은 나눠 보냄 → 같은 파일로 합침(같은 조각은 한 번만) */
+        var pp = PP[bid]; if (!pp || pp.t !== +d.t) { pp = PP[bid] = { t: +d.t, c: {} }; B[bid] = { id: d.id, t: +d.t, n: d.n, amt: d.amt, file: d.file || '', rows: [] }; }
+        if (!pp.c[d.pi]) { pp.c[d.pi] = d.rows; B[bid].rows = Object.keys(pp.c).sort(function(a, b){ return a - b; }).reduce(function(a, k){ return a.concat(pp.c[k]); }, []); }
+      } else { B[bid] = d; delete PP[bid]; }
+    }
+    else if (kind === 'paid') { var u0 = U[key], p0 = P[key]; if (d.tx && u0 && u0[String(d.tx)]) return; if (!p0 || String(d.tx || d.d || '') >= String(p0.tx || p0.d || '')) P[key] = d; }   /* 반환으로 기록된 출금은 되살리지 않음 · 늦게 온 옛 기록보다 더 나중 출금이 이김 */
+    else if (kind === 'unpaid') { var t0 = String(d.tx || ''); if (!t0) return; (U[key] = U[key] || {})[t0] = 1; if (P[key] && String(P[key].tx || '') === t0) delete P[key]; }
+    else if (kind === 'flag') { var f0 = F[key]; if (!f0 || Math.max(+d.at || 0, +d.res || 0) >= Math.max(+f0.at || 0, +f0.res || 0)) F[key] = d; }   /* 더 나중 표시가 이김(늦게 보낸 옛 표시가 덮지 않음) */
+    else if (kind === 'txper') T[key] = d;
+  });
+  Object.keys(B).forEach(function(id){ var b = B[id]; (b.rows || []).forEach(function(x){ var s = String((x && x.sid) || ''); if (s && (!H[s] || +b.t > +H[s].t)) H[s] = { b: String(b.id || id), t: +b.t, a: Math.round(+x.amt || 0), c: String(x.cno || '') }; }); });
+  STX.B = B; STX.P = P; STX.U = U; STX.F = F; STX.T = T; STX.H = H; STX.n = n;
+}
+/* 보내기 — 이 PC에서 저장한 것 중 새로 생기거나 바뀐 것만(받은 파일은 통장표시 빼고 · 120줄씩 나눔) */
+function stx_enq_(k, v, quiet){
+  if (!stx_on()) return 0;
+  var kind = STX_KIND[k]; if (!kind) return 0;
+  var sent = _stlxLS('stx_sent_v1', {}), q = _stlxLS('stx_q_v1', []), lim = Date.now() - 400 * 864e5, add = 0, keep = {}, pr = false;
+  if (!sent || typeof sent !== 'object' || Array.isArray(sent)) sent = {}; if (!Array.isArray(q)) q = [];
+  var put = function(key, data){
+    key = String(key == null ? '' : key); if (!key) return; keep[key] = 1;
+    var h = stx_h_(JSON.stringify(data)); if (sent[kind + '|' + key] === h) return;
+    if (q.some(function(x){ return x.kind === kind && x.key === key && x.h === h; })) return;
+    q = q.filter(function(x){ return !(x.kind === kind && x.key === key); }); q.push({ kind: kind, key: key, data: data, h: h }); add++;
+  };
+  if (kind === 'batch') (Array.isArray(v) ? v : []).forEach(function(b){
+    if (!(b && b.id && Array.isArray(b.rows) && +b.t > lim)) return;
+    var rr = b.rows.map(function(r){ return { sid: r.sid, cno: r.cno, key: r.key, amt: r.amt, d: r.d }; }), N = Math.max(1, Math.ceil(rr.length / 120));
+    for (var i = 0; i < N; i++) { var dd = { id: b.id, t: +b.t, n: b.n, amt: b.amt, file: b.file || '', rows: rr.slice(i * 120, i * 120 + 120) }; if (N > 1) { dd.pi = i + 1; dd.pn = N; } put(N > 1 ? b.id + '_p' + (i + 1) : b.id, dd); }
+  });
+  else if (kind === 'txper') (Array.isArray(v) ? v : []).forEach(function(p){ if (p && +p.at > lim) put(p.fp || ('at' + p.at), p); });
+  else Object.keys(v || {}).forEach(function(key){ var e = v[key]; if (e && typeof e === 'object') put(key, e); });
+  Object.keys(sent).forEach(function(sk){ if (sk.indexOf(kind + '|') === 0 && !keep[sk.slice(kind.length + 1)]) { delete sent[sk]; pr = true; } });   /* 이 PC에서 지운 기록의 보냄 표시 정리 */
+  if (pr) stx_raw_('stx_sent_v1', sent);
+  if (add) { stx_raw_('stx_q_v1', q.slice(-3000)); STX.q = q.length; if (!quiet) setTimeout(function(){ stx_flush(false); }, 400); }
+  return add;
+}
+function stx_unpaid_(k, tx){   /* 반환 — 그 출금(시각)의 지급 기록은 모든 PC에서 뺌 · 시각 없으면 보내지 않음 */
+  if (!stx_on()) return;
+  k = String(k); tx = String(tx || ''); if (!k || !tx) return;
+  var q = _stlxLS('stx_q_v1', []), data = { tx: tx }; if (!Array.isArray(q)) q = [];
+  q = q.filter(function(x){ return !(x.kind === 'unpaid' && x.key === k && x.data && x.data.tx === tx); }); q.push({ kind: 'unpaid', key: k, data: data, h: stx_h_(JSON.stringify(data)) });
+  stx_raw_('stx_q_v1', q); STX.q = q.length; (STX.U[k] = (STX.U[k] && typeof STX.U[k] === 'object') ? STX.U[k] : {})[tx] = 1; if (STX.P[k] && String(STX.P[k].tx || '') === tx) delete STX.P[k];
+  setTimeout(function(){ stx_flush(false); }, 400);
+}
+function stx_migrate_(){   /* 처음 한 번 — 이 PC에 있던 기록도 공유로 보냄(최근 400일) */
+  if (!stx_on()) return 0;
+  try { if (localStorage.getItem('stx_mig_v1')) return 0; } catch(_e8){ return 0; }
+  var n = stx_enq_('stlx_batch_v1', _stlxBatchesL(), true) + stx_enq_('stlx_paid_v1', _stlxLS('stlx_paid_v1', {}), true) + stx_enq_('stlx_flag_v1', _stlxLS('stlx_flag_v1', {}), true) + stx_enq_('stlx_txper_v1', _stlxLS('stlx_txper_v1', []), true);
+  try { localStorage.setItem('stx_mig_v1', String(Date.now())); } catch(_e8){ }
+  return n;
+}
+function stx_post_(body, cb){   /* XHR — 대시보드 fetch 감시(시트 캐시 비움·자동 갱신)를 건드리지 않음 */
+  var x = null, fin = false, end = function(err, res){ if (fin) return; fin = true; cb(err, res); };
+  try {
+    x = new XMLHttpRequest(); x.open('POST', STX_URL, true); x.setRequestHeader('Content-Type', 'text/plain;charset=utf-8'); x.timeout = 45000;
+    x.onload = function(){ var j = null; try { j = JSON.parse(x.responseText); } catch(_e8){ } if (!j || typeof j !== 'object') return end('응답 형식이 다름(' + x.status + ')'); end(null, j); };
+    x.onerror = function(){ end('연결 안 됨'); }; x.ontimeout = function(){ end('45초 안에 응답 없음'); };
+    x.send(body);
+  } catch(e){ end(String((e && e.message) || e).slice(0, 60)); }
+}
+function stx_flush(inter){
+  if (!stx_on() || STX.sending) return;
+  var q = _stlxLS('stx_q_v1', []); if (!Array.isArray(q) || !q.length) { STX.q = 0; return; }
+  STX.q = q.length;
+  var pin = ''; try { pin = String(localStorage.getItem('stx_pin') || '').trim(); } catch(_e8){ }
+  if (!pin) {
+    if (!(inter || Date.now() - STX.uact < 120000)) { STX.msg = 'pin'; stx_ui_(); return; }
+    pin = window.prompt('🏦 이체 확인 공유 PIN (팀 공용 · 이 브라우저에만 저장됩니다)\n다른 PC에서도 이 이체 확인이 보이게 보냅니다');
+    if (pin == null || !String(pin).trim()) { STX.msg = 'pin'; stx_ui_(); return; }
+    pin = String(pin).trim(); try { localStorage.setItem('stx_pin', pin); } catch(_e8){ }
+  }
+  var part = [], sz = 0;
+  for (var i = 0; i < q.length && part.length < 200; i++) { var l = JSON.stringify(q[i].data).length + 80; if (part.length && sz + l > 900000) break; part.push(q[i]); sz += l; }
+  var done = function(msg){ STX.sending = false; STX.msg = msg; stx_ui_(); };
+  STX.sending = true; STX.msg = 'send'; stx_ui_();
+  stx_post_(JSON.stringify({ action: 'put', pin: pin, dev: stx_dev(), items: part.map(function(x){ return { kind: x.kind, key: x.key, data: x.data }; }) }), function(err, res){
+    try {
+      if (err) return done('fail:' + String(err).slice(0, 60));
+      if (!res.ok) {
+        if (res.code === 'pin') { try { localStorage.removeItem('stx_pin'); } catch(_e8){ } return done('badpin'); }
+        return done('fail:' + String(res.error || '응답 없음').slice(0, 60));
+      }
+      var sent = _stlxLS('stx_sent_v1', {}), q2 = _stlxLS('stx_q_v1', []);
+      if (!sent || typeof sent !== 'object' || Array.isArray(sent)) sent = {}; if (!Array.isArray(q2)) q2 = [];
+      part.forEach(function(x){ if (x.kind !== 'unpaid') sent[x.kind + '|' + x.key] = x.h; else delete sent['paid|' + x.key]; });
+      q2 = q2.filter(function(y){ return !part.some(function(x){ return x.kind === y.kind && x.key === y.key && x.h === y.h; }); });
+      if (+res.bad > 0) STX.bad += +res.bad;
+      stx_raw_('stx_sent_v1', sent); stx_raw_('stx_q_v1', q2); STX.q = q2.length; STX.okAt = Date.now(); STX.sending = false;
+      if (q2.length) { STX.msg = 'send'; setTimeout(function(){ stx_flush(true); }, 300); return; }
+      STX.msg = 'ok'; stx_load(true).then(function(){ stx_ui_(true); });
+    } catch(e){ done('fail:' + String((e && e.message) || e).slice(0, 60)); }
+  });
+}
+function stx_ui_(rebuild){ try { if (window.STLX) { if (rebuild) _stlxBuild(); _stlxRender(); } } catch(_e8){ } }
+function stx_reload(){ stx_load(true).then(function(){ stx_ui_(true); }); stx_ui_(); }
+function stx_local(){ if (!window.STLX) return; STLX.stxLocal = true; STLX.msg = ''; _stlxRender(); }   /* 공유를 못 읽을 때 — 이 PC 기록만으로 받기(직접 고름) */
+function stx_gate_(){   /* 파일 받기 아래 — 공유를 읽는 중·못 읽음(받기를 멈춘 까닭과 할 일) */
+  if (!stx_on() || !window.STLX) return '';
+  var lk = function(t, js){ return '<a class="stlx-lk" onclick="' + js + '">' + t + '</a>'; };
+  if (STX.st === 'fail') return '<div class="stlx-why"><span class="stlx-warn">⚠ 다른 PC 기록(공유)을 읽지 못했습니다(' + _stlxE(STX.err) + ')</span> — ' + lk('다시 읽기', 'stx_reload()') + (STLX.stxLocal ? ' · <span class="stlx-warn">이 PC 기록만으로 받는 중 — 다른 PC에서 받은 파일이 \'앞서 받음\'으로 빠지지 않을 수 있음</span>' : ' · ' + lk('이 PC 기록만으로 받기', 'stx_local()')) + '</div>';
+  if (!stx_fresh_()) return '<div class="stlx-why">🔗 다른 PC 기록(공유) 읽는 중… 끝나면 표가 다시 그려지고 받기가 켜집니다</div>';
+  return '';
+}
+function stx_chip_(){   /* 이체 확인 요약 줄 — 공유 상태 */
+  if (!stx_on()) return '';
+  if (STX.st === 'fail') return '<span class="stlx-warn" style="font-size:11.5px" title="' + _stlxE(STX.err) + '">⚠ 공유 못 읽음</span>';
+  if (STX.st !== 'ok') return '<span class="sub">🔗 공유 읽는 중</span>';
+  return STX.q ? '<span class="stlx-warn" style="font-size:11.5px">🔗 공유 대기 ' + STX.q + '</span>' : '<span class="sub" title="다른 PC에서도 같은 이체 확인이 보입니다">🔗 공유됨</span>';
+}
+function stx_line_(){   /* 이체 확인 칸 안 — 공유 상태 한 줄 */
+  if (!stx_on()) return '';
+  var lk = function(t, js){ return '<a class="stlx-lk" onclick="' + js + '">' + t + '</a>'; }, p2 = function(n){ return ('0' + n).slice(-2); }, hm = function(t){ var d = new Date(+t); return p2(d.getHours()) + ':' + p2(d.getMinutes()); };
+  var s, loc = !!(window.STLX && STLX.stxLocal);
+  if (STX.st === 'fail') s = '<span class="stlx-warn">⚠ 공유 기록을 읽지 못했습니다(' + _stlxE(STX.err) + ') — 다른 PC에서 받은 파일·지급 기록이 빠져 있을 수 있음</span> · ' + lk('다시 읽기', 'stx_reload()') + (loc ? ' · <span class="stlx-warn">이 PC 기록만으로 받는 중</span>' : ' · ' + lk('이 PC 기록만으로 받기', 'stx_local()'));
+  else if (STX.st !== 'ok') s = '🔗 공유 기록 읽는 중… (끝나면 파일 받기가 켜집니다)';
+  else {
+    s = '🔗 공유 기록 — 다른 PC에서 받은 파일·지급 기록까지 같이 봅니다 · 읽음 ' + hm(STX.at) + ' ' + lk('다시 읽기', 'stx_reload()');
+    var m = String(STX.msg || '');
+    if (STX.sending || m === 'send') s += ' · 보내는 중…';
+    else if (m === 'badpin') s += ' · <span class="stlx-warn">⚠ 공유 PIN이 다릅니다</span> — ' + lk('PIN 다시 넣기', 'stx_flush(true)');
+    else if (STX.q && m === 'pin') s += ' · 보낼 기록 ' + STX.q + '건 — ' + lk('PIN 넣고 보내기', 'stx_flush(true)');
+    else if (STX.q && m.indexOf('fail:') === 0) s += ' · <span class="stlx-warn">⚠ 보내지 못함(' + _stlxE(m.slice(5)) + ')</span> — ' + lk('다시 보내기', 'stx_flush(true)');
+    else if (STX.q) s += ' · 보낼 기록 ' + STX.q + '건 — ' + lk('보내기', 'stx_flush(true)');
+    else s += ' · 이 PC 기록 공유됨';
+    if (STX.bad) s += ' · <span class="stlx-warn">⚠ 형식이 맞지 않아 공유하지 못한 기록 ' + STX.bad + '건(이 PC에만 있음)</span>';
+  }
+  return '<div class="ln" style="font-size:12px;color:#334155;margin-top:2px">' + s + '</div>';
+}
+setTimeout(function(){ try { if (stx_on()) stx_load(); } catch(_e8){ } }, 9000);   /* 입주관리 정산 완료일에도 공유 기록 */
 function _stlxDT(t){ var d = new Date(+t); if (isNaN(d)) return ''; var p2 = function(n){ return ('0' + n).slice(-2); }; return _stlxYmd(d) + ' ' + p2(d.getHours()) + ':' + p2(d.getMinutes()) + ':' + p2(d.getSeconds()); }
 function _stlxYmdS(s){ var m = String(s == null ? '' : s).match(/(\d{4})\D+(\d{1,2})\D+(\d{1,2})/); return m ? m[1] + '-' + ('0' + (+m[2])).slice(-2) + '-' + ('0' + (+m[3])).slice(-2) : ''; }
 function _stlxCov(bt, P){   /* 이 거래내역이 그 시각에 받은 파일의 이체를 담았나 — 받은 날이 조회 기간 안 · 받은 뒤에 넣음 · 받은 날 뒤까지 조회했거나 받은 뒤 거래가 있음(이체 전에 받은 거래내역이면 단정하지 않음) */
@@ -8480,15 +8662,15 @@ function _crSettleKr(I, mon, v){   /* 납기일 줄 — '정산 완료일 : …'
   if (r.k === r.n) s = '<span style="color:' + (r.bank ? '#1D4ED8' : '#166534') + ';font-weight:900">정산 완료일 : ' + (kr(r.d) || '완료') + '</span>';
   else if (r.k) s = '<span style="color:#B45309;font-weight:900">정산 완료일 : 일부 완료 ' + r.k + '/' + r.n + '</span>';
   else { var vd = _bfPd(v), t0 = new Date(); t0.setHours(0, 0, 0, 0); var late = vd ? Math.round((t0 - vd) / 864e5) : 0; s = late > 0 ? '<span style="color:#B45309;font-weight:900">정산 완료일 : 미완료 · 예정일 ' + late + '일 지남</span>' : '<span style="color:#94A3B8;font-weight:800">정산 완료일 : 미완료</span>'; }
-  if (r.bank) x += chip('신한 이체 확인 · 홈버튼 처리 전', '#1D4ED8', '#EFF6FF', '#BFDBFE', '이 PC에 넣은 신한 거래내역으로 확인한 날짜입니다(다른 PC에는 보이지 않음) — 홈버튼에서 완료 처리하면 정산 rawdata 날짜로 바뀝니다');
-  if (r.fl) x += chip('⚠ 신한: ' + _stlxE(r.fl.k), '#B91C1C', '#FEF2F2', '#FCA5A5', String(r.fl.why || '') + ' — 이 PC 기록');
+  if (r.bank) x += chip('신한 이체 확인 · 홈버튼 처리 전', '#1D4ED8', '#EFF6FF', '#BFDBFE', (stx_ok() ? '신한 거래내역으로 확인한 날짜입니다(공유 기록 — 다른 PC에서도 보임)' : '이 PC에 넣은 신한 거래내역으로 확인한 날짜입니다(다른 PC에는 보이지 않음)') + ' — 홈버튼에서 완료 처리하면 정산 rawdata 날짜로 바뀝니다')   /* [v831] */;
+  if (r.fl) x += chip('⚠ 신한: ' + _stlxE(r.fl.k), '#B91C1C', '#FEF2F2', '#FCA5A5', String(r.fl.why || '') + (stx_ok() ? ' — 공유 기록' : ' — 이 PC 기록'));   /* [v831] */
   return { s: s, x: x };
 }
 function _crSettleCell(I, mon, v){   /* 입금 내역 표 정산일 칸 둘째 줄 — 예정일 전 미완료는 안 붙임 */
   var r = I ? I(mon) : null; if (!r) return '';
   var sh = function(s){ var m = String(s || '').match(/(\d{4})\D+(\d{1,2})\D+(\d{1,2})/); return m ? ('0' + (+m[2])).slice(-2) + '.' + ('0' + (+m[3])).slice(-2) : ''; };
-  var fl = r.fl ? ' <span style="color:#B91C1C;font-weight:800" title="' + _stlxE('신한: ' + r.fl.k + ' — ' + (r.fl.why || '') + ' (이 PC 기록)') + '">⚠</span>' : '';
-  if (r.k === r.n) return '<br>' + (r.bank ? '<span style="color:#1D4ED8;font-weight:800" title="이 PC에 넣은 신한 거래내역으로 확인 — 홈버튼 처리 전">✔ ' + (sh(r.d) || '완료') + ' 신한</span><br><span style="color:#64748B;font-size:10px">홈버튼 처리 전</span>' : '<span style="color:#166534;font-weight:800">✔ ' + (sh(r.d) || '완료') + '</span>') + fl;
+  var fl = r.fl ? ' <span style="color:#B91C1C;font-weight:800" title="' + _stlxE('신한: ' + r.fl.k + ' — ' + (r.fl.why || '') + (stx_ok() ? ' (공유 기록)' : ' (이 PC 기록)')) + '">⚠</span>' : '';   /* [v831] */
+  if (r.k === r.n) return '<br>' + (r.bank ? '<span style="color:#1D4ED8;font-weight:800" title="' + (stx_ok() ? '신한 거래내역으로 확인(공유 기록)' : '이 PC에 넣은 신한 거래내역으로 확인') + ' — 홈버튼 처리 전">✔ ' + (sh(r.d) || '완료') + ' 신한</span><br><span style="color:#64748B;font-size:10px">홈버튼 처리 전</span>' : '<span style="color:#166534;font-weight:800">✔ ' + (sh(r.d) || '완료') + '</span>') + fl;
   if (r.k) return '<br><span style="color:#B45309;font-weight:800">일부 완료 ' + r.k + '/' + r.n + '</span>' + fl;
   var vd = _bfPd(v), t0 = new Date(); t0.setHours(0, 0, 0, 0);
   return (vd && vd < t0) ? '<br><span style="color:#B45309;font-weight:800">미완료</span>' + fl : (fl ? '<br>' + fl : '');
@@ -8510,6 +8692,7 @@ function stlx_open(){
     }
     _stlxBuild(); _stlxRender();
     _stlxRawLoad();   /* [v804] ② 정산관리 rawdata 자동 대조 */
+    if (stx_on()) stx_load(true).then(function(x){ if (!STLX) return; if (x) stx_migrate_(); _stlxBuild(); _stlxRender(); stx_flush(false); });   /* [v831] 공유 기록 */
   } catch(e){ console.warn('[v800] 정산 실행 준비', e); }
 }
 function stlx_close(){ var o = document.getElementById('stlxOv'); if (o) o.remove(); STLX = null; }
@@ -8590,7 +8773,7 @@ function _stlxOutMemo(cno, n){   /* 12345_홍길동 → 넘치면 12345홍길동
   if (_stlxB(c + n) <= 14) return c + n;
   return _stlxB(c) >= 14 ? _stlxCut(c, 14) : c + _stlxCut(n, 14 - _stlxB(c));
 }
-function _stlxPaidAll(){ var p = _stlxLS('stlx_paid_v1', {}); return (p && typeof p === 'object' && !Array.isArray(p)) ? p : {}; }
+function _stlxPaidAll(){ var p = _stlxLS('stlx_paid_v1', {}); p = (p && typeof p === 'object' && !Array.isArray(p)) ? p : {}; if (stx_ok()) { Object.keys(STX.U).forEach(function(k){ var u = STX.U[k]; if (p[k] && p[k].tx && u && typeof u === 'object' && u[String(p[k].tx)]) delete p[k]; }); Object.keys(STX.P).forEach(function(k){ if (!p[k]) p[k] = stx_mark_(STX.P[k]); }); } return p; }   /* [v831] 다른 PC 지급 기록 포함 · 다른 PC가 반환으로 지운 것은 뺌 */
 function _stlxPrevT(t){ var d = new Date(t); if (isNaN(d)) return ''; var hm = ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); return _stlxYmd(d) === _stlxYmd(new Date()) ? hm : (d.getMonth() + 1) + '/' + d.getDate() + ' ' + hm; }
 function stlx_reAdd(on){ if (!STLX) return; STLX.reAdd = !!on; _stlxBuild(); _stlxRender(); }
 function _stlxAllT(o, X, on){   /* 전체 선택 대상 — 보이는 행 중 넣을 수 있는 ✅·↩(🟡는 🟡 칸을 눌렀을 때만 · 끌 때는 전부) */
@@ -8991,6 +9174,7 @@ function _stlxReady(){
   if (!(X.maps && X.maps.vacN)) why.push('계약 정보(오입금 점검)를 아직 못 읽음 — 새로고침 후 다시');   /* [v808] */
   if (!(X.maps && X.maps.payN)) why.push('입금내역(청구서 점검)을 아직 못 읽음 — 새로고침 후 다시');
   if (!(X.human[0] && X.human[1] && X.human[2] && X.human[3])) why.push('확인 체크(사전 검토 DM)');
+  if (stx_on() && !(X.stxLocal && STX.st === 'fail')) { if (STX.st === 'fail') why.push('다른 PC 기록(공유)을 못 읽음 — 아래 다시 읽기 또는 이 PC 기록만으로 받기'); else if (!stx_fresh_()) { why.push('다른 PC 기록(공유) 읽는 중'); if (!STX.p) stx_load(true).then(function(){ stx_ui_(true); }); } }   /* [v831] 다른 PC에서 받은 파일이 빠지기 전에 받지 않음 */
   return why;
 }
 function stlx_copyCno(){
@@ -9029,7 +9213,8 @@ function stlx_bank(){
   var hist = _stlxHist(), t0 = Date.now(), lim = t0 - 200 * 864e5;
   Object.keys(hist).forEach(function(k){ if (!hist[k] || !(hist[k].t > lim)) delete hist[k]; });
   rows.forEach(function(o){ hist[o.sid] = { b: batch, t: t0, a: Math.round(o.hb.amt), c: o.cno }; });
-  var bl = _stlxBatches(); bl.push({ id: batch, t: t0, n: S.n, amt: S.amt, file: fname, rows: rows.map(function(o){ return { sid: o.sid, cno: o.out.code, key: o.out.key, amt: +o.out.amt, d: o.dtxt, m: o.out.outM /* [v809] 출금통장표시 — 거래내역 대사 */ }; }) });
+  STX.uact = Date.now();   /* [v831] 받은 직후 공유 보내기 — 처음이면 PIN 묻기 */
+  var bl = _stlxBatchesL(); bl.push({ id: batch, t: t0, n: S.n, amt: S.amt, file: fname, rows: rows.map(function(o){ return { sid: o.sid, cno: o.out.code, key: o.out.key, amt: +o.out.amt, d: o.dtxt, m: o.out.outM /* [v809] 출금통장표시 — 거래내역 대사 */ }; }) });   /* [v831] 이 PC 것만 30개 */
   if (!_stlxLSset('stlx_hist_v1', hist) || !_stlxLSset('stlx_batch_v1', bl.slice(-30))) { X.msg = '⛔ 출력 기록을 저장하지 못해 출력하지 않습니다'; _stlxRender(); return; }
   try { XLSX.writeFile(wb, fname, { bookType: 'xlsx' }); }
   catch(e){ X.msg = '⛔ 파일을 만들지 못했습니다: ' + e.message + ' — 기록은 남았으니, 다시 받으려면 앞서 받음에서 [다시 넣기]'   /* [v808] */; _stlxRender(); return; }
@@ -9262,7 +9447,7 @@ function _stlxTxApply(name, T){   /* 거래내역 출금 ↔ 받은 파일(배�
   /* 지급 기록 — 1:1로 맞은 출금만(반환 본 건은 뺌) */
   var plim = Date.now() - 400 * 864e5, pn = 0, chg = false;
   Object.keys(paid).forEach(function(k){ var d0 = _bfPd(paid[k] && paid[k].d); if (!d0 || d0.getTime() < plim) { delete paid[k]; chg = true; } });
-  Object.keys(unpay).forEach(function(k){ if (paid[k] && paid[k].tx === unpay[k]) { delete paid[k]; chg = true; } });
+  Object.keys(unpay).forEach(function(k){ if (paid[k] && paid[k].tx === unpay[k]) { delete paid[k]; chg = true; } try { stx_unpaid_(k, unpay[k]); } catch(_e8){ } });   /* [v831] 반환은 공유에도 */
   out.forEach(function(r){ if (r.res === '성공' && r.sid && !(paid[r.sid] && paid[r.sid].tx === r.tx)) { paid[r.sid] = { d: r.tx.slice(0, 10), b: r.b, a: r.amt, tx: r.tx }; pn++; } });
   var psv = (pn || chg) ? _stlxLSset('stlx_paid_v1', paid) : true;
   /* [v825] 이체 확인 표시·넣은 거래내역 기간 저장 — 앞선 표시(반환·이체 실패·확인 필요)는 그 뒤 시각의 지급(성공)으로만 풀림 · 이중 출금·금액 다름은 사람이 확인 · 실패해도 지급 기록은 그대로 */
@@ -9304,7 +9489,7 @@ function _stlxTxResHtml(R){   /* 거래내역 대사 결과 */
   return h;
 }
 function stlx_resFile(inp){   /* [v825] 파일 지문(SHA-256)을 먼저 구한 뒤 읽기 — 같은 거래내역을 다시 넣었는지 알려 줌(지문만 이 PC에 · 파일 이름은 남기지 않음) */
-  var f = inp && inp.files && inp.files[0]; if (!f || !STLX) return;
+  var f = inp && inp.files && inp.files[0]; if (!f || !STLX) return; STX.uact = Date.now();   /* [v831] */
   var X = STLX, fb = 'n:' + _stlxSig(String(f.name) + '|' + f.size + '|' + (f.lastModified || ''), ''), go = function(fp){ if (STLX !== X) return; X.resFp = fp || fb; X.txMsg = ''; _stlxResFile0(inp, f); };
   try {
     if (window.crypto && crypto.subtle && f.arrayBuffer) f.arrayBuffer().then(function(ab){ return crypto.subtle.digest('SHA-256', ab); }).then(function(hb){ go(Array.prototype.map.call(new Uint8Array(hb), function(x){ return ('0' + x.toString(16)).slice(-2); }).join('')); }, function(){ go(fb); });
@@ -9418,10 +9603,10 @@ function _stlxTxSec(X, V){   /* [v825] 🏦 이체 확인 (홈버튼 처리 전)
       : full ? '<span class="sub">✅ ' + N.ok + ' · ⛔ ' + (N.miss + N.bad) + ' · 🟡 ' + N.chk + (N.wait ? ' · ⏳ ' + N.wait : '') + '</span>'
       : '<span class="sub">⏳ 거래내역 넣기 전</span>')
     + ((N.miss + N.bad + N.chk) ? ' <span class="stlx-red" style="font-size:12px">' + ((N.miss + N.bad) ? '⛔ ' + (N.miss + N.bad) + '건 출금 확인 안 됨' : '') + ((N.miss + N.bad) && N.chk ? ' · ' : '') + (N.chk ? '🟡 ' + N.chk + '건 확인 필요' : '') + '</span>' : '')
-    + '<button class="stlx-btn pri2 txin" onclick="event.preventDefault();event.stopPropagation();stlx_txPick()">📄 거래내역 PDF ' + (full ? '다시 ' : '') + '넣기</button></summary>';   /* [v828] */
+    + stx_chip_() + '<button class="stlx-btn pri2 txin" onclick="event.preventDefault();event.stopPropagation();stlx_txPick()">📄 거래내역 PDF ' + (full ? '다시 ' : '') + '넣기</button></summary>';   /* [v828] */
   /* 받은 날 고르기 */
   if (V.days.length > 1) h += '<div class="stlx-tabs">' + V.days.slice(0, 10).map(function(x){ var n = {}; x.b.forEach(function(b){ (b.rows || []).forEach(function(r){ if (r && r.sid != null) n[String(r.sid)] = 1; }); }); return '<button class="' + (x.d === V.D ? 'on' : '') + '" onclick="stlx_txDay(\'' + x.d + '\')">' + dlb(x.d) + ' · ' + Object.keys(n).length + '건</button>'; }).join('') + '</div>';
-  h += '<div class="ln" style="color:#64748B">신한 기업뱅킹 → 조회 → 거래내역 조회 → 정산 계좌 · 이체한 날 → <b>PDF 저장</b> → 아래에 놓기 (대량이체 결과 엑셀도 됨 · 브라우저 안에서만 읽고 어디에도 올리지 않음 · 파일을 받은 이 PC에서만 맞춰 볼 수 있음)</div>';
+  h += '<div class="ln" style="color:#64748B">신한 기업뱅킹 → 조회 → 거래내역 조회 → 정산 계좌 · 이체한 날 → <b>PDF 저장</b> → 아래에 놓기 (대량이체 결과 엑셀도 됨 · 브라우저 안에서만 읽고 어디에도 올리지 않음 · ' + (stx_on() ? '맞춘 결과는 공유 기록으로 다른 PC에서도 보임' : '파일을 받은 이 PC에서만 맞춰 볼 수 있음') + ')</div>' + stx_line_();   /* [v831] 공유 상태 */
   /* 놓는 곳 — 읽은 파일 요약 */
   var rd = (R && R.mode === 'tx') ? '📄 ' + E(R.name) + ' 읽음 — 출금 ' + R.outN + '건 ' + W(R.outSum) + (R.inN ? ' · 입금 ' + R.inN + '건 ' + W(R.inSum) : '') + (R.foot ? ' · 합계 줄과 같음' : ' · <span class="stlx-warn">합계 줄 없음 — 신한 화면의 출금 건수·합계와 같은지 확인</span>') + (R.dupAt ? ' · 같은 파일을 ' + E(_stlxPrevT(R.dupAt)) + '에도 넣음' : '') + (R.wrapN ? ' · 두 줄로 찍힌 내용 ' + R.wrapN + '건 붙여 읽음' : '') + (R.blankN ? ' · <span class="stlx-warn">내용을 못 읽은 출금 ' + R.blankN + '건 — 같은 금액 정산서는 🟡 확인 필요</span>' : '')   /* [v826] */
     : R ? '📄 ' + E(R.name) + ' 읽음 — 대량이체 결과 파일 · 성공 ' + R.ok + ' · 실패 ' + R.ng + ' · 미확인 ' + R.un : '';
@@ -9682,7 +9867,7 @@ function _stlxRender(){   /* [v808] 정산서 = 이체 파일 — 대조 상태 
     + '<div class="stlx-row"><button class="stlx-btn pri big" onclick="stlx_bank()" ' + (why.length ? 'disabled' : '') + '>⬇ 신한 대량이체 파일 받기 · ' + S.n + '건 · ' + _stlxWon(S.amt) + '</button>'
     + '<span class="stlx-links"><a onclick="stlx_list()">점검표 받기</a> · <a onclick="stlx_copyCno()">계약번호 복사(슬랙 확인용)</a></span></div>'
     + '<textarea id="stlxCnoBox" style="display:none;width:100%;height:54px;margin-top:6px;font-size:11px"></textarea>'
-    + (why.length ? '<div class="stlx-why">받기 전에: ' + why.map(_stlxE).join(' · ') + '</div>' : '<div class="stlx-why">받은 파일을 신한 기업뱅킹 대량이체에 올리고, 업로드 화면의 건수·합계가 같은지 본 뒤 결재하세요.</div>')
+    + (why.length ? '<div class="stlx-why">받기 전에: ' + why.map(_stlxE).join(' · ') + '</div>' : '<div class="stlx-why">받은 파일을 신한 기업뱅킹 대량이체에 올리고, 업로드 화면의 건수·합계가 같은지 본 뒤 결재하세요.</div>') + stx_gate_()   /* [v831] */
     + (X.msg ? '<div class="stlx-msg">' + _stlxE(X.msg) + '</div>' : '') + '</div>';
   /* 더보기 — 예정일 지난 건 · 홈버튼 파일(계좌 대조) · 이체 결과 대사(지급 기록) */
   var lateN = (C.late || []).length, lateAmt = (C.late || []).reduce(function(a, s){ return a + (s.amt || 0); }, 0), R = X.res;
@@ -9691,7 +9876,7 @@ function _stlxRender(){   /* [v808] 정산서 = 이체 파일 — 대조 상태 
     + (lateN ? '<div class="stlx-sec"><label class="ln" style="display:inline-flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" ' + (X.lateOn ? 'checked ' : '') + 'onchange="stlx_late(this.checked)"> 예정일 지난 미지급 <b>' + lateN + '건 · ' + _stlxWon(lateAmt) + '</b>도 표에 넣기 — 🟡 확인 후 포함(앞서 받은 건·지급 기록은 자동으로 빠짐)</label></div>' : '')
     + '<div class="stlx-sec"><h4>홈버튼 파일로 계좌 대조 (선택)</h4><div class="ln" style="color:#64748B">⛔ 계좌 건(앞자리 0 확인 불가·계약 정보와 다름)을 풀 때 — 홈버튼 → 정산서 목록 → 엑셀 내려받기 → 그 파일을 열지 말고 아래에 놓기 (브라우저 안에서만 읽음)</div>'
     + drop('stlxHbIn', 'stlx_hbFile', '홈버튼 정산서 목록 엑셀을 끌어다 놓거나 눌러서 선택', '.xlsx,.xls') + '</div>'
-    + (TXV ? '' : '<div class="stlx-sec"><div class="ln" style="color:#64748B">🏦 이체 확인(거래내역 대사)은 신한 대량이체 파일을 받은 PC·브라우저에서 보입니다 — 이 브라우저에서 받은 파일이 최근 35일 안에 없습니다</div></div>')   /* [v825] 거래내역 대사는 위 이체 확인 칸으로 */
+    + (TXV ? '' : '<div class="stlx-sec"><div class="ln" style="color:#64748B">' + (!stx_on() ? '🏦 이체 확인(거래내역 대사)은 신한 대량이체 파일을 받은 PC·브라우저에서 보입니다 — 이 브라우저에서 받은 파일이 최근 35일 안에 없습니다' : STX.st === 'ok' ? '🏦 이체 확인: 최근 35일 안에 받은 파일이 없습니다(공유 기록 포함)' : STX.st === 'fail' ? '🏦 이체 확인: 공유 기록을 읽지 못해 이 PC 기록만 봅니다 — 최근 35일 안에 받은 파일 없음 · <a class="stlx-lk" onclick="stx_reload()">다시 읽기</a>' : '🏦 이체 확인: 공유 기록 읽는 중…') + '</div></div>')   /* [v825] 거래내역 대사는 위 이체 확인 칸으로 */
     + '<div class="stlx-note" style="margin-top:8px">🔒 대시보드는 파일만 만듭니다(은행 접속·이체·시트 쓰기 없음) · 오입금 판단은 사전 검토와 같은 기준 · 계좌 앞자리 0은 계약 정보 정산계좌와 숫자가 같을 때만 복원 · 앞서 받은 정산서는 기본으로 빠짐 · 지급 기록은 이 브라우저에 남음 · 이체는 신한 기업뱅킹에서 업로드·결재(작성자·승인자 분리 권장)</div>'
     + '</details>';
   h += '</div></div>';
