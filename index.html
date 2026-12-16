@@ -9272,12 +9272,57 @@ function _stlxFetchFresh(gid){   /* 대시보드 gviz 캐시(60초)를 건너뛰
   var url = 'https://docs.google.com/spreadsheets/d/' + SHEET_ID + '/gviz/tq?tqx=out:json&gid=' + gid + '&range=A:ZZ&tq=' + encodeURIComponent('SELECT *') + '&headers=1&_t=' + Date.now() + '&_fresh=1';
   return fetch(url, { cache: 'no-store' }).then(function(res){ return res.text(); }).then(function(text){ var m = text.match(/setResponse\((\{[\s\S]+\})\)/); if (!m) throw new Error('rawdata 응답을 읽지 못했습니다'); return JSON.parse(m[1]); });
 }
+/* [v835] 💸 신한 대량이체 창 — 정산 rawdata는 대조에 쓰는 19칸(C~K·N·O·P·T·V·X·Y·AA·AB·AC)만 받기 (29칸 전체의 약 2/3 크기 · 창 여는 시간 단축)
+   · 받은 칸은 원래 자리(0~28)로 펼쳐서 넘김 → 아래 읽기·머리글 확인 코드는 그대로 · 대시보드 gviz 캐시·자동 갱신 기록은 건드리지 않음(XHR)
+   · 오류·시간 초과·칸 id 다름·머리글 자리 다름·그 밖의 예외 → 예전과 똑같이 전체(SELECT *)로 다시 받음 */
+var STLX_RAWSEL = ['C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'N', 'O', 'P', 'T', 'V', 'X', 'Y', 'AA', 'AB', 'AC'];
+function _stlxRawFetch_(gid){
+  var t0 = Date.now();
+  var full = function(why){
+    window.__stlxRawStat = { mode: 'full', why: String(why || '').slice(0, 80), at: Date.now() };
+    console.warn('[v835] 정산 rawdata 19칸 받기 실패 → 전체로 다시 받음:', why);
+    if (!window.STLX) return Promise.reject(new Error('창이 닫혀 다시 받지 않음'));
+    return _stlxFetchFresh(gid);
+  };
+  return new Promise(function(ok, no){
+    var x = new XMLHttpRequest();
+    x.open('GET', 'https://docs.google.com/spreadsheets/d/' + SHEET_ID + '/gviz/tq?tqx=out:json&gid=' + gid + '&range=A:ZZ&tq=' + encodeURIComponent('SELECT ' + STLX_RAWSEL.join(',')) + '&headers=1&_t=' + Date.now(), true);
+    x.timeout = 60000;
+    x.onload = function(){ if (x.status === 200) ok(String(x.responseText || '')); else no(new Error('HTTP ' + x.status)); };
+    x.onerror = function(){ no(new Error('연결 안 됨')); };
+    x.ontimeout = function(){ no(new Error('60초 안에 응답 없음')); };
+    x.send();
+  }).then(function(text){
+    var m = text.match(/setResponse\((\{[\s\S]+\})\)/); if (!m) throw new Error('응답 형식이 다름');
+    var resp = JSON.parse(m[1]), tb = resp && resp.table;
+    if (!tb || resp.status !== 'ok') throw new Error('응답 상태 ' + (resp && resp.status));
+    var cols = tb.cols || [], rows = tb.rows || [], ix = [], out = new Array(rows.length), i, j, k;
+    if (cols.length !== STLX_RAWSEL.length) throw new Error('칸 수 ' + cols.length);
+    for (k = 0; k < cols.length; k++) {
+      var id = String((cols[k] && cols[k].id) || '');
+      if (id !== STLX_RAWSEL[k]) throw new Error('칸 id ' + id);
+      ix.push(id.length === 1 ? id.charCodeAt(0) - 65 : (id.charCodeAt(0) - 64) * 26 + id.charCodeAt(1) - 65);
+    }
+    for (i = 0; i < rows.length; i++) {
+      var c = (rows[i] && rows[i].c) || [], f = [];
+      for (j = 0; j < 29; j++) f.push(null);
+      for (k = 0; k < ix.length; k++) if (c[k] != null) f[ix[k]] = c[k];
+      out[i] = { c: f };
+    }
+    var hdr = false;
+    for (i = 0; i < Math.min(out.length, 6) && !hdr; i++) { var c0 = out[i].c; hdr = Object.keys(STLX_RAWHDR).every(function(h){ var x0 = c0[+h]; return !!x0 && String(x0.v == null ? '' : x0.v).trim() === STLX_RAWHDR[h]; }); }
+    if (!hdr) throw new Error('머리글 자리가 다름');
+    var st = window.__stlxRawStat = { mode: 'proj', ms: Date.now() - t0, mb: Math.round(text.length / 104858) / 10, rows: out.length, at: Date.now() };
+    console.log('[v835] 정산 rawdata 19칸 ' + st.mb + 'MB · ' + (st.ms / 1000).toFixed(1) + 's · ' + st.rows + '행');
+    return { status: 'ok', table: { cols: [], rows: out } };
+  }).catch(function(e){ return full((e && e.message) || String(e)); });
+}
 function _stlxRawLoad(force){
   var X = STLX; if (!X) return;
   X.rawState = 'loading'; X.rawErr = ''; _stlxRender();
   var go = function(){
     if (STLX !== X) return;
-    _stlxFetchFresh('1253974103').then(function(resp){
+    _stlxRawFetch_('1253974103').then(function(resp){   /* [v835] 19칸만 받기(실패하면 예전처럼 전체) */
       if (STLX !== X) return;
       var rows = (resp && resp.table && resp.table.rows) || [], hi = -1, i, r;
       for (i = 0; i < Math.min(rows.length, 6); i++) {
