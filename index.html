@@ -8649,14 +8649,24 @@ function stq_src_(){   /* 찾을 자료 — 창에서 새로 읽은 rawdata(또�
   var S = window.__stlSchedRows; if (Array.isArray(S) && S.length) return { key: S, src: 'page' };
   return null;
 }
+function stq_acct4_(h){   /* [v837] 정산계좌 끝 4자리(우리 ••8219) — 앞자리 0이 빠져도 끝자리는 같음 · 16자리 이상 숫자 칸(끝자리가 깨짐)은 숨김 */
+  if (!h || h.acctHow === 'big') return '';
+  var d = String(h.acctD || h.rawD || '').replace(/\D/g, '');
+  if (d.length < 4 || ((h.acctNum || h.rawNum) && d.length > 15)) return '';
+  return d.slice(-4);
+}
+function stq_bkH_(s){   /* [v837] 은행 · 계좌 칸 — 신한 대량이체 창 표와 같은 모양(은행 ••끝 4자리) */
+  var b = String(s.bank || '').trim().replace(/은행$/, ''), a = s.a4 ? '••' + s.a4 : '';
+  return (b || a) ? _stlxE((b + ' ' + a).trim()) : '<span class="stq-sub">—</span>';
+}
 function stq_idx_(src){   /* 정산서 행으로 맞춤 — 같은 자료면 다시 만들지 않음 */
   var I = window.__stqIdx; if (I && I.key === src.key) return I;
   var L = function(x){ return String(x == null ? '' : x).toLowerCase(); }, rows = [];
-  if (Array.isArray(src.key)) src.key.forEach(function(s){ if (s) rows.push({ sid: String(s.sid == null ? '' : s.sid), cno: String(s.cno == null ? '' : s.cno), dtxt: s.dtxt || '', mon: s.mon || '', state: s.state || '', v: s.v || '', done: s.paidAt || '', landlord: s.landlord || '', room: s.h || '', tenant: s.tenant || '', amt: +s.amt || 0 }); });
+  if (Array.isArray(src.key)) src.key.forEach(function(s){ if (s) rows.push({ sid: String(s.sid == null ? '' : s.sid), cno: String(s.cno == null ? '' : s.cno), dtxt: s.dtxt || '', mon: s.mon || '', state: s.state || '', v: s.v || '', done: s.paidAt || '', landlord: s.landlord || '', room: s.h || '', tenant: s.tenant || '', amt: +s.amt || 0, bank: s.bank || '', a4: '' }); });   /* [v837] 페이지 정산 시트엔 계좌 숫자가 없어 은행만 */
   else Object.keys(src.key).forEach(function(k){
     var h = src.key[k]; if (!h) return;
     var mm = String(h.dtxt || '').match(/(\d{4})\s*년\s*(\d{1,2})\s*월/);
-    rows.push({ sid: String(h.sid || k), cno: String(h.cno == null ? '' : h.cno), dtxt: h.dtxt || '', mon: mm ? mm[1] + '-' + ('0' + mm[2]).slice(-2) : '', state: h.state || '', v: h.v || '', done: h.done || h.exec || '', landlord: h.landlord || '', room: h.room || '', tenant: h.tenant || '', amt: +h.amt || 0 });
+    rows.push({ sid: String(h.sid || k), cno: String(h.cno == null ? '' : h.cno), dtxt: h.dtxt || '', mon: mm ? mm[1] + '-' + ('0' + mm[2]).slice(-2) : '', state: h.state || '', v: h.v || '', done: h.done || h.exec || '', landlord: h.landlord || '', room: h.room || '', tenant: h.tenant || '', amt: +h.amt || 0, bank: h.bank || '', a4: stq_acct4_(h) });   /* [v837] 은행 · 계좌 끝 4자리 */
   });
   I = { key: src.key, rows: rows, ix: rows.map(function(r){ return [L(r.landlord), L(r.tenant), r.cno, r.sid, L(r.room)]; }) };
   window.__stqIdx = I; return I;
@@ -8734,11 +8744,11 @@ function stq_html_(src){
     return '<button class="stq-chip' + (f === c[0] ? ' on' : '') + (N[c[0]] ? '' : ' zero') + '" onclick="stq_filter(\'' + c[0] + '\')">' + lb + '</button>'; }).join('') + '</div>';
   if (!R.length) return h + '<div class="stq-empty">‘' + _stlxE(q) + '’ — 정산관리 rawdata ' + I.rows.length.toLocaleString() + '건 중 맞는 정산서가 없습니다(임대인명·전차인명·계약번호·정산서 번호 · 띄어 쓴 낱말은 모두 맞아야)</div></div>';
   if (fb) h += '<div class="stq-fb">📅 정산 예정 건이 없어 전체를 보여 줍니다</div>';
-  h += '<div class="stq-tw"><table class="stq-t"><thead><tr><th title="홈버튼 정산상태(정산관리 rawdata) 그대로 — 지급 여부는 신한 이체 칸">정산 상태 (홈버튼)</th><th>정산서</th><th>예정일 · 완료일</th><th>계약번호</th><th>임대인 · 호실</th><th>전차인</th><th style="text-align:right">정산금</th><th>신한 이체 (대시보드 기록)</th><th>정산서 번호</th></tr></thead><tbody>';   /* [v836] 정산 상태 (홈버튼) */
+  h += '<div class="stq-tw"><table class="stq-t"><thead><tr><th title="홈버튼 정산상태(정산관리 rawdata) 그대로 — 지급 여부는 신한 이체 칸">정산 상태 (홈버튼)</th><th>정산서</th><th>예정일 · 완료일</th><th>계약번호</th><th>임대인 · 호실</th><th>전차인</th><th style="text-align:right">정산금</th><th title="정산계좌 — 정산관리 rawdata(홈버튼) 기준 · 계좌는 끝 4자리만">은행 · 계좌</th><th>신한 이체 (대시보드 기록)</th><th>정산서 번호</th></tr></thead><tbody>';   /* [v836] 정산 상태 (홈버튼) · [v837] 은행 · 계좌 */
   V.slice(0, STQ.lim).forEach(function(x){
     var s = x.s, r = x.r;
     h += '<tr><td>' + stq_stH_(r) + '</td><td>' + _stlxE(String(s.dtxt || s.mon || '').replace(/\s*정산서\s*$/, '')) + '</td><td>' + stq_dateH_(s, r) + '</td><td>' + _stlxE(s.cno) + '</td>'
-      + '<td>' + _stlxE(String((s.landlord || '') + ' ' + (s.room || '')).trim()) + '</td><td>' + _stlxE(s.tenant || '') + '</td><td class="r">' + _stlxWon(s.amt) + '</td><td>' + stq_txH_(r) + '</td><td class="stq-sub">' + _stlxE(s.sid || '') + '</td></tr>';
+      + '<td>' + _stlxE(String((s.landlord || '') + ' ' + (s.room || '')).trim()) + '</td><td>' + _stlxE(s.tenant || '') + '</td><td class="r">' + _stlxWon(s.amt) + '</td><td>' + stq_bkH_(s) + '</td><td>' + stq_txH_(r) + '</td><td class="stq-sub">' + _stlxE(s.sid || '') + '</td></tr>';
   });
   h += '</tbody></table></div>';
   if (V.length > STQ.lim) h += '<div style="margin-top:8px"><button class="stq-chip" onclick="stq_more()">더 보기 (' + (V.length - STQ.lim).toLocaleString() + '건 남음)</button></div>';
