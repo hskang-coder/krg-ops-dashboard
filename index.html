@@ -8827,7 +8827,7 @@ function _crSettleIdx(cno){
       if (hb) { r.hb++; d = _stlxYmdS(s.paidAt); } else if (pd) { r.bank++; d = _stlxYmdS(pd.d); }
       if (hb || pd) { r.k++; if (d > r.d) r.d = d; }
       var f = s.sid ? F[s.sid] : null;
-      if (f && typeof f === 'object' && (!f.res || f.k === '이중 출금') && (!r.fl || (STLX_FK[f.k] || 0) > (STLX_FK[r.fl.k] || 0))) r.fl = f;
+      if (f && typeof f === 'object' && (!f.res || (f.k === '이중 출금' && !f.alt)) && (!r.fl || (STLX_FK[f.k] || 0) > (STLX_FK[r.fl.k] || 0))) r.fl = f;
     });
     return (cache[mon] = r);
   };
@@ -8876,6 +8876,11 @@ function stlx_open(){
 function stlx_close(){ var o = document.getElementById('stlxOv'); if (o) o.remove(); STLX = null; }
 
 /* 점검용 지도 — 열 때 한 번 (입금내역 계약상태 · 계약 정보 퇴실 · 대응내역 중도퇴실 · 정산내역 지난 지급) */
+function _stlxMemoH(cno){   /* [v838] 완료 처리 금지 표 — Daily Report 메모 한 줄씩(최근 2건) */
+  var M = STLX && STLX.maps, L = (M && M.memo) ? M.memo[_normCno(cno)] : null;
+  if (!L || !L.length) return '';
+  return L.map(function(t){ return '<div class="memo" style="margin-top:3px;color:#475569;font-size:11px;white-space:normal">📝 DR ' + _stlxE(t) + '</div>'; }).join('');
+}
 function _stlxMaps(){
   var X = STLX, M = { cs: {}, vac: {}, dr: {}, done: {}, doneKey: {}, prevAmt: {}, rows: {}, doneRow: {}, doneMon: {}, prevAmtSig: {} };   /* [v823] doneRow·doneMon·prevAmtSig — 같은 계약 두 번째 정산서 */
   var P = (typeof paymentRawData !== 'undefined' && Array.isArray(paymentRawData)) ? paymentRawData : [];
@@ -8885,6 +8890,16 @@ function _stlxMaps(){
   var R = (typeof daeungRawData !== 'undefined' && Array.isArray(daeungRawData)) ? daeungRawData : [], lim = new Date(); lim.setHours(0, 0, 0, 0); lim.setDate(lim.getDate() - 60);
   R.forEach(function(r){ if (!r || String(r.jobType || '').indexOf('중도퇴실') < 0) return; var c = _normCno(r.no); var d = _bfPd(r.date); if (!c || !d || d < lim) return; if (!M.dr[c] || d > M.dr[c]) M.dr[c] = d; });
   M.drN = R.length;
+  /* [v838] 계약별 Daily Report 메모 — 최근 120일 · 정산·계좌·보류·퇴실 관련 행 최근 2건(완료 처리 금지 표 사유 아래에 한 줄씩) · 계좌번호는 끝 4자리만 */
+  M.memo = {}; var lim2 = new Date(); lim2.setHours(0, 0, 0, 0); lim2.setDate(lim2.getDate() - 120);
+  var mre = /정산|계좌|보류|차감|상계|반환|퇴실|해지|철회|이체|일할|수동|재발행/;
+  R.forEach(function(r){
+    if (!r) return; var c = _normCno(r.no), d = _bfPd(r.date); if (!c || !d || d < lim2) return;
+    var t = String(r.content || '').replace(/\s+/g, ' ').trim(); if (!t || !mre.test(t + ' ' + (r.jobSub || '') + ' ' + (r.jobType || ''))) return;
+    t = t.replace(/\d[\d-]{7,}\d/g, function(x){ var q = x.replace(/\D/g, ''); return '••' + q.slice(-4); });
+    (M.memo[c] = M.memo[c] || []).push({ d: d, i: r._idx || 0, s: (d.getMonth() + 1) + '/' + d.getDate() + ' ' + (r.person || '') + ': ' + (t.length > 80 ? t.slice(0, 80) + '…' : t) });
+  });
+  Object.keys(M.memo).forEach(function(c){ M.memo[c] = M.memo[c].sort(function(x, y){ return (y.d - x.d) || (y.i - x.i); }).slice(0, 2).map(function(x){ return x.s; }); });
   (window.__stlSchedRows || []).forEach(function(s){
     if (!s || !s.cno) return;
     if (s.state === '완료' || s.paidAt) {
@@ -9604,7 +9619,7 @@ function _stlxTxApply(name, T){   /* 거래내역 출금 ↔ 받은 파일(배�
   }); });
   var paid = _stlxPaidAll(), got = {}, unpay = {}, out = [], ok = 0, ng = 0, un = 0, ext = 0, miss = 0, same = 0;
   /* [v825] 이번 거래내역에서 단 표시 — 정산서마다 가장 무거운 것 하나(이중 출금 > 반환 > 금액 다름 > 이체 실패 > 확인 필요) · 이름·계좌·통장표시는 담지 않음 */
-  var now0 = Date.now(), FL = {}, pre = {}, retAt = {}, blank = [];   /* [v826] blank = 내용을 못 읽은 출금 */
+  var now0 = Date.now(), FL = {}, pre = {}, retAt = {}, blank = [], reDup = {};   /* [v838] reDup = 다른 달 정산서로 풀린 두 번째 출금 */   /* [v826] blank = 내용을 못 읽은 출금 */
   var dName = function(k){ var q = bySid[k]; q = q && q[q.length - 1]; return (q && q.d) || k; };
   var flag = function(k, kind, why, tx, c){
     try {
@@ -9629,7 +9644,20 @@ function _stlxTxApply(name, T){   /* 거래내역 출금 ↔ 받은 파일(배�
       ext++; out.push({ b: '', sid: '', cno: dg, d: '', amt: L.out, res: '참고', why: '대시보드에서 받은 파일에 없는 출금 · ' + w + (mk.length ? ' · ⚠ 금액만 다른 정산서 ' + mk.map(dName).join(' / ') : '') }); return;
     }
     if (free.length > 1) { un++; out.push({ b: '', sid: '', cno: dg, d: '', amt: L.out, res: '미확인', why: '같은 금액·내용 정산서 ' + free.length + '건 — 직접 확인 · ' + w }); free.forEach(function(k){ flag(k, '확인 필요', '같은 금액·내용 정산서 ' + free.length + '건(' + free.map(dName).join(' / ') + ')에 출금 1건(' + when(L.dt) + ') — 어느 정산서인지 직접 확인', L.dt, free); }); return; }   /* [v825] 표시 */
-    if (!free.length) { ng++; var g0 = got[ks[0]]; out.push({ b: g0.b, sid: ks[0], cno: g0.cno, d: g0.d, amt: L.out, res: '실패', why: '⛔ 같은 정산서 출금 두 번(' + when(g0.dt) + ' · ' + when(L.dt) + ') — 이중 지급 확인 · ' + (L.memo || '') }); ks.forEach(function(k){ flag(k, '이중 출금', '같은 정산서 출금 두 번(' + when(got[k].dt) + ' · ' + when(L.dt) + ')' + (ks.length > 1 ? ' — 같은 내용 정산서 ' + ks.length + '건(' + ks.map(dName).join(' / ') + ') 중 어느 것인지 확인' : ''), L.dt); }); return; }   /* [v825] 표시 */
+    if (!free.length) {   /* [v838] 같은 계약의 다른 달 미지급 정산서(실패·승인취소·미승인 등, 같은 금액)가 있으면 그 달분을 함께 보낸 출금으로 보고 이중 출금으로 잡지 않음 — 예: 64797 12월분 + 11월분(50500) · 업체사용key에 'YYYY년 MM월 정산서'로 기록 */
+      try {
+        var g1 = got[ks[0]], c1 = _normCno(g1.cno), d1 = String(g1.d || ''), kM = String(L.key || '').replace(/\s/g, ''), alt = [];
+        Object.keys(Hm).forEach(function(k){ var h = Hm[k]; if (!h || got[k] || k === ks[0]) return;
+          if (_normCno(_stlxIds(h.idsT)[0] || h.cno) !== c1 && _normCno(h.cno) !== c1) return;
+          if (+h.amt !== L.out || String(h.dtxt || '') === d1 || h.done || h.state === '완료' || h.state === '제외' || (paid[k] && paid[k].tx)) return;
+          if (kM && String(h.dtxt || '').replace(/\s/g, '') !== kM) return;
+          alt.push(h); });
+        if (alt.length === 1) { var a1 = alt[0]; got[a1.sid] = { b: '', cno: g1.cno, d: a1.dtxt, dt: L.dt, amt: L.out, memo: L.memo }; ext++;
+          reDup[ks[0]] = L.dt;
+          out.push({ b: '', sid: a1.sid, cno: g1.cno, d: a1.dtxt, amt: L.out, res: '참고', why: '같은 계약 두 번째 출금 — 다른 달 미지급 정산서 ' + a1.dtxt + ' ' + a1.sid + '(' + (a1.state || '') + (a1.apr ? '·' + a1.apr : '') + ')를 함께 보낸 것으로 보임 · ' + w + ' — 홈버튼에서 ' + a1.sid + ' 처리(완료·재발행) 확인' });
+          return; }
+      } catch(_e9){ }
+      ng++; var g0 = got[ks[0]]; out.push({ b: g0.b, sid: ks[0], cno: g0.cno, d: g0.d, amt: L.out, res: '실패', why: '⛔ 같은 정산서 출금 두 번(' + when(g0.dt) + ' · ' + when(L.dt) + ') — 이중 지급 확인 · ' + (L.memo || '') }); ks.forEach(function(k){ flag(k, '이중 출금', '같은 정산서 출금 두 번(' + when(got[k].dt) + ' · ' + when(L.dt) + ')' + (ks.length > 1 ? ' — 같은 내용 정산서 ' + ks.length + '건(' + ks.map(dName).join(' / ') + ') 중 어느 것인지 확인' : ''), L.dt); }); return; }   /* [v825] 표시 */
     var sid = free[0], last = bySid[sid].reduce(function(a, p){ return (!a || p.bt > a.bt) ? p : a; }, null), pv = paid[sid], cn = last.first || last.cno;
     got[sid] = { b: last.b, cno: cn, d: last.d, dt: L.dt, amt: L.out, memo: L.memo };
     if (pv && pv.tx && pv.tx !== L.dt) { ng++; out.push({ b: last.b, sid: sid, cno: cn, d: last.d, amt: L.out, res: '실패', why: '⛔ 이미 지급 기록 있음(' + when(pv.tx) + ') — 이중 지급 확인 · ' + w }); pre[sid] = { dt: L.dt, pv: pv.tx }; return; }   /* [v825] 이중 출금 표시는 반환을 본 뒤 */
@@ -9680,6 +9708,7 @@ function _stlxTxApply(name, T){   /* 거래내역 출금 ↔ 받은 파일(배�
     var F = _stlxFlags(), fch = false;
     Object.keys(F).forEach(function(k){ var f = F[k]; if (!f || typeof f !== 'object' || !(+f.at > plim)) { delete F[k]; fch = true; } });
     out.forEach(function(r){ if (r.res !== '성공' || !r.sid || FL[r.sid]) return; var f = F[r.sid]; if (f && !f.res && /^(반환|이체 실패|확인 필요)$/.test(f.k) && (!f.tx || String(f.tx) < String(r.tx) || (f.k === '확인 필요' && String(f.tx) === String(r.tx)))) { f.res = now0; f.rby = r.tx; fch = true; }   /* [v826] 확인 필요는 같은 출금이 1:1로 맞으면 풀림 */ });
+    Object.keys(reDup).forEach(function(k){ var f = F[k]; if (f && !f.res && f.k === '이중 출금' && String(f.tx) === String(reDup[k])) { f.res = now0; f.rby = reDup[k]; f.alt = 1; fch = true; } });   /* [v838] 다른 달 정산서 지급으로 본 출금 — 앞서 단 이중 출금 표시 풀기 */
     Object.keys(FL).forEach(function(k){
       var n = FL[k], o = F[k]; n.why = String(n.why).slice(0, 300);
       if (o && o.res && o.k === n.k && o.tx === n.tx) return;   /* 이미 풀린 같은 표시(같은 거래내역을 다시 넣음) */
@@ -9865,7 +9894,7 @@ function _stlxTxSec(X, V){   /* [v825] 🏦 이체 확인 (홈버튼 처리 전)
     badR.sort(function(a, b){ return ordC[a.st.cat] - ordC[b.st.cat] || (STLX_FK[b.st.k] || 0) - (STLX_FK[a.st.k] || 0) || String(a.cno).localeCompare(String(b.cno)); });
     if (badR.length) h += '<div style="margin:12px 0 6px;font-size:13px;font-weight:900;color:#B91C1C">⛔ 홈버튼 완료 처리 금지 ' + badR.length + '건 · ' + W(badR.reduce(function(a, o){ return a + o.amt; }, 0)) + ' <span style="font-size:11px;font-weight:700;color:#64748B">— 출금이 확인되지 않았거나 이상이 있음 · 신한에서 이체 결과를 본 뒤 다시 이체하거나 정산서를 확인</span></div>'
       + '<div class="stlx-tw" style="max-height:300px"><table class="stlx-t"><thead><tr><th>결과</th><th>계약번호</th><th>정산서 번호</th><th>임대인 · 호실</th><th>전차인</th><th class="r">정산금</th><th>사유</th><th>홈버튼</th></tr></thead><tbody>'
-      + badR.map(function(o){ var c = o.st.cat === 'chk'; return '<tr class="' + (c ? 'chk' : 'out') + '"><td class="' + (c ? 'ys' : 'rs') + '" style="white-space:nowrap">' + (c ? '🟡 ' : '⛔ ') + E(o.st.k) + '</td><td>' + E(o.cno) + '</td><td>' + E(o.sid) + '</td><td>' + nm(o) + '</td><td>' + tn(o) + '</td><td class="r">' + W(o.amt) + '</td><td>' + E(o.st.why) + (o.st.pd ? ' <span class="memo">· 지급 기록 ' + E(pdT(o.st.pd)) + '</span>' : '') + '</td><td>' + hbCell(o) + '</td></tr>'; }).join('')
+      + badR.map(function(o){ var c = o.st.cat === 'chk'; return '<tr class="' + (c ? 'chk' : 'out') + '"><td class="' + (c ? 'ys' : 'rs') + '" style="white-space:nowrap">' + (c ? '🟡 ' : '⛔ ') + E(o.st.k) + '</td><td>' + E(o.cno) + '</td><td>' + E(o.sid) + '</td><td>' + nm(o) + '</td><td>' + tn(o) + '</td><td class="r">' + W(o.amt) + '</td><td>' + E(o.st.why) + (o.st.pd ? ' <span class="memo">· 지급 기록 ' + E(pdT(o.st.pd)) + '</span>' : '') + _stlxMemoH(o.cno) + '</td><td>' + hbCell(o) + '</td></tr>'; }).join('')
       + '</tbody></table></div>';
     var waitR = V.rows.filter(function(o){ return o.st.cat === 'wait'; });
     if (waitR.length) h += '<div class="ln" style="margin-top:8px">⏳ <b>거래내역 확인 전 ' + waitR.length + '건 · ' + W(V.A.wait) + '</b> — ' + E(hint) + ' <span style="color:#94A3B8">(계약 ' + E(waitR.slice(0, 8).map(function(o){ return o.cno; }).join(', ') + (waitR.length > 8 ? ' 외 ' + (waitR.length - 8) : '')) + ')</span></div>';
