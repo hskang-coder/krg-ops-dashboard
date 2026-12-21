@@ -8723,10 +8723,10 @@ function stq_stH_(r){
 function stq_txH_(r){   /* 신한 이체 — 대시보드 기록 */
   var t = r.tx, hh = r.hh, pd = t && t.pd;
   if (!t) return '<span class="stq-sub">—</span>';
-  if (t.cat === 'ok') return '<span class="stq-ok">✅ ' + _stlxE(stq_when_(pd.tx || pd.d)) + ' 출금 확인</span>';
+  if (t.cat === 'ok') return '<span class="stq-ok" title="대시보드에 넣은 신한 예금 거래내역(또는 대량이체 결과 파일)에서 이 정산서 출금이 확인된 시각 — 임대인 대응 시 실제 입금 완료 시점">✅ 신한 대량이체 입금 완료 ' + _stlxE(stq_when_(pd.tx || pd.d)) + ' <small>(거래내역 기준)</small></span>';   /* [v845] 문구 명확화 */
   if (t.cat === 'bad' || t.cat === 'miss') return '<span class="stq-bad" title="' + _stlxE(t.why) + '">⛔ ' + _stlxE(t.k || '출금 없음') + '</span>';
   if (t.cat === 'chk') return '<span class="stq-chk" title="' + _stlxE(t.why) + '">🟡 ' + _stlxE(t.k || '확인 필요') + '</span>';
-  if (hh) return (r.k === 'done' || r.k === 'ex') ? '<span class="stq-sub">↩ 파일 받음 ' + _stlxE(_stlxPrevT(+hh.t)) + '</span>' : '<span class="stq-wait">↩ 파일 받음 ' + _stlxE(_stlxPrevT(+hh.t)) + ' · ⏳ 거래내역 확인 전</span>';
+  if (hh) return (r.k === 'ex') ? '<span class="stq-sub">📄 대량이체 파일만 받음 ' + _stlxE(_stlxPrevT(+hh.t)) + '</span>' : '<span class="stq-wait" title="신한 대량이체 파일에 넣어 받은 기록만 있음 — 그 파일이 실제로 이체됐는지는 그날 신한 거래내역을 대시보드에 넣어야 확인됨' + (r.k === 'done' ? ' · 홈버튼 정산 완료는 사람이 수동 처리한 상태값이라 입금 증빙이 아님' : '') + '">📄 대량이체 파일만 받음 ' + _stlxE(_stlxPrevT(+hh.t)) + ' · ⏳ 입금 완료 미확인(그날 거래내역 미등록)</span>';   /* [v845] 파일 받음 ≠ 입금 완료 */
   return '<span class="stq-sub">—</span>';
 }
 function stq_dateH_(s, r){
@@ -8761,7 +8761,7 @@ function stq_html_(src){
     return '<button class="stq-chip' + (f === c[0] ? ' on' : '') + (N[c[0]] ? '' : ' zero') + '" onclick="stq_filter(\'' + c[0] + '\')">' + lb + '</button>'; }).join('') + '</div>';
   if (!R.length) return h + '<div class="stq-empty">‘' + _stlxE(q) + '’ — 정산관리 rawdata ' + I.rows.length.toLocaleString() + '건 중 맞는 정산서가 없습니다(임대인명·전차인명·계약번호·정산서 번호 · 띄어 쓴 낱말은 모두 맞아야)</div></div>';
   if (fb) h += '<div class="stq-fb">📅 정산 예정 건이 없어 전체를 보여 줍니다</div>';
-  h += '<div class="stq-tw"><table class="stq-t"><thead><tr><th title="홈버튼 정산상태(정산관리 rawdata) 그대로 — 지급 여부는 신한 이체 칸">정산 상태 (홈버튼)</th><th>정산서</th><th>예정일 · 완료일</th><th>계약번호</th><th>임대인 · 호실</th><th>전차인</th><th style="text-align:right">정산금</th><th title="정산계좌 — 정산관리 rawdata(홈버튼) 기준 · 계좌는 끝 4자리만">은행 · 계좌</th><th>신한 이체 (대시보드 기록)</th><th>정산서 번호</th></tr></thead><tbody>';   /* [v836] 정산 상태 (홈버튼) · [v837] 은행 · 계좌 */
+  h += '<div class="stq-tw"><table class="stq-t"><thead><tr><th title="홈버튼 정산상태(정산관리 rawdata) 그대로 — 실제 지급 여부는 신한 대량이체 입금 칸">정산 상태 (홈버튼)</th><th>정산서</th><th>예정일 · 완료일</th><th>계약번호</th><th>임대인 · 호실</th><th>전차인</th><th style="text-align:right">정산금</th><th title="정산계좌 — 정산관리 rawdata(홈버튼) 기준 · 계좌는 끝 4자리만">은행 · 계좌</th><th>신한 대량이체 입금 (거래내역 기준)</th><th>정산서 번호</th></tr></thead><tbody>';   /* [v836] 정산 상태 (홈버튼) · [v837] 은행 · 계좌 */
   V.slice(0, STQ.lim).forEach(function(x){
     var s = x.s, r = x.r;
     h += '<tr><td>' + stq_stH_(r) + '</td><td>' + _stlxE(String(s.dtxt || s.mon || '').replace(/\s*정산서\s*$/, '')) + '</td><td>' + stq_dateH_(s, r) + '</td><td>' + _stlxE(s.cno) + '</td>'
@@ -8770,7 +8770,7 @@ function stq_html_(src){
   h += '</tbody></table></div>';
   if (V.length > STQ.lim) h += '<div style="margin-top:8px"><button class="stq-chip" onclick="stq_more()">더 보기 (' + (V.length - STQ.lim).toLocaleString() + '건 남음)</button></div>';
   var stxN = !stx_on() ? '' : STX.st === 'ok' ? ' · 공유 기록 포함(읽음 ' + _stlxE(_stlxPrevT(STX.at)) + ')' : STX.st === 'fail' ? ' · ⚠ 공유 기록을 못 읽어 이 PC 기록만' : ' · 공유 기록 읽는 중';
-  h += '<div class="stq-note"><b>정산 상태 (홈버튼)</b> 칸은 홈버튼 정산상태(정산관리 rawdata) 그대로(✅ 완료 · 📅 예정 · ⛔ 실패 · ➖ 제외) — <b>⛔ 실패여도 신한 이체 칸이 ✅ 출금 확인이면 지급은 끝난 것</b>(홈버튼에서 수동 반영하면 ✅ 정산 완료) · 예정 중 신한 출금이 확인된 건은 <b>🔵 신한 이체 확인 · 홈버튼 처리 전</b>(📅 정산 예정에 함께). 신한 이체 칸은 대시보드 기록(🏦 이체 확인과 같은 기준' + stxN + '). 최근 정산월부터 · 이름은 이 PC에서만 찾고 어디에도 보내지 않음 · 조회 전용</div></div>';   /* [v836] 정산 상태 (홈버튼) 안내 */
+  h += '<div class="stq-note"><b>정산 상태 (홈버튼)</b> 칸은 홈버튼 정산상태(정산관리 rawdata) 그대로(✅ 완료 · 📅 예정 · ⛔ 실패 · ➖ 제외) — <b>⛔ 실패여도 신한 대량이체 입금 칸이 ✅ 입금 완료면 지급은 끝난 것</b>(홈버튼에서 수동 반영하면 ✅ 정산 완료) · 예정 중 신한 출금이 확인된 건은 <b>🔵 신한 이체 확인 · 홈버튼 처리 전</b>(📅 정산 예정에 함께). <b>신한 대량이체 입금</b> 칸: <b>✅ 입금 완료 일시</b> = 신한 거래내역(대량이체 결과)으로 출금이 확인된 실제 입금 시점(임대인 대응 기준) · <b>📄 파일만 받음</b> = 대량이체 파일에 넣어 받은 기록뿐, 입금 증빙 아님(그날 거래내역을 넣으면 확인) · 홈버튼 ✅ 정산 완료는 수동 처리 상태값이라 입금 증빙이 아님(🏦 이체 확인과 같은 기준' + stxN + '). 최근 정산월부터 · 이름은 이 PC에서만 찾고 어디에도 보내지 않음 · 조회 전용</div></div>';   /* [v836] 정산 상태 (홈버튼) 안내 */
   return h;
 }
 function stq_render(){
