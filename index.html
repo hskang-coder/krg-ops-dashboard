@@ -9053,7 +9053,7 @@ function _stlxBuild(){
     var G = {}, rmN = function(t){ return String(t == null ? '' : t).replace(/\s/g, '').toUpperCase().replace(/호$/, ''); };
     Object.keys(H.map).forEach(function(k){
       var x = H.map[k]; x.grpKey = '';
-      if (!x.gp || ['미실행', '완료', '실패'].indexOf(x.state) < 0) return;
+      if (!x.gp || (['미실행', '완료', '실패'].indexOf(x.state) < 0 && !/^예약/.test(String(x.state || '')))) return;   /* [v842] 예약도 같은 호실 묶음에 */
       var i0 = _stlxIds(x.idsT)[0] || x.cno, rm = rmN(x.gp[4]) || rmN(M.vac[i0] && M.vac[i0].propRoom);
       if (!rm) return;
       x.grpKey = [x.gp[0], x.gp[1], x.gp[2], x.gp[3], rm].join('|');
@@ -9129,7 +9129,8 @@ function _stlxBuild(){
         o.hb = h; if (h.tenant) o.tenant = h.tenant;
         if (h.state === '완료') add(o.red, '이미 지급 — 정산상태 완료');
         if (h.state === '제외') add(o.red, '정산상태 제외');
-        if (h.state && ['미실행', '실패', '완료', '제외'].indexOf(h.state) < 0) add(o.red, '정산상태 ' + h.state + ' — 지급 대상 아님');   /* [v818] 삭제 등 낯선 상태 */
+        if (/^예약/.test(String(h.state || ''))) add(o.info, '홈버튼 정산상태 ' + h.state + ' — 미실행과 같이 지급 대상(홈버튼은 이체하지 않음·신한 파일로 지급)');   /* [v842] 주말·휴일 예정분이 '예약(다음 영업일)'로 바뀜 */
+        else if (h.state && ['미실행', '실패', '완료', '제외'].indexOf(h.state) < 0) add(o.red, '정산상태 ' + h.state + ' — 지급 대상 아님');   /* [v818] 삭제 등 낯선 상태 */
         if (h.done) add(o.red, '이미 지급 — 정산완료일 ' + _stlxMd(h.done));
         if (h.exec) add(o.red, '이미 지급 — 정산실행일 ' + _stlxMd(h.exec));
         if (h.dupe) add(o.red, (H.src === 'raw' ? 'rawdata' : '홈버튼 파일') + '에 같은 정산서 번호가 두 번');
