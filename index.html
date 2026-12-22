@@ -9105,7 +9105,8 @@ function _stlxBuild(){
     else if (aprV === '미승인') add(o.yel, '승인상태 미승인 — 홈버튼 승인 전 · 지급해도 되는지 확인 후 포함');   /* [v830] 미승인은 🟡 — 체크하면 파일에 들어감(승인취소 등은 그대로 ⛔) */
     else if (aprV !== '승인') add(o.red, '승인상태 ' + aprV + ' — 홈버튼에서 승인한 뒤 다시 열기');
     /* [v843] 승인취소 정산서인데 같은 계약·같은 달에 승인된 다른 정산서가 있으면(임대인 변경·재발행) 그쪽으로 지급 — 제외 목록에서 뺌 */
-    if (aprV === '승인취소' && H && H.map) { try { var c0 = _normCno(o.cno), d0 = String(o.dtxt || '').replace(/\s/g, '');
+    if ((aprV === '승인취소' || aprV === '미승인') && H && H.map) {   /* [v846] 미승인도 — 같은 계약·같은 달 승인 정산서가 있으면 그쪽이 지급 대상, 미승인 쪽은 중복이라 표·파일에서 뺌 */
+       try { var c0 = _normCno(o.cno), d0 = String(o.dtxt || '').replace(/\s/g, '');
       Object.keys(H.map).forEach(function(k){ var x = H.map[k]; if (o.alt || !x || k === o.sid || String(x.apr || '').trim() !== '승인' || x.state === '제외') return;
         if ((_normCno(_stlxIds(x.idsT)[0] || x.cno) === c0 || _normCno(x.cno) === c0) && String(x.dtxt || '').replace(/\s/g, '') === d0) o.alt = k; }); } catch(_e9){ } }
     if (h0 && h0.grpKey && H._grp) {   /* 같은 호실·같은 달 다른 계약 정산서(동이 다르면 다른 호실) */
@@ -9188,7 +9189,7 @@ function _stlxBuild(){
         o.out = { bank: code, acct: h.acctD, holder: _stlxCut(holder, 20), amt: String(Math.round(h.amt || 0)), outM: outM, inM: inM, code: cnoOut, memo: '정산서', key: key, bankName: h.bank, holderFull: holder };
       }
     }
-    if (o.alt) { (X.altRows || (X.altRows = [])).push(o); return; }   /* [v843] 대체된 승인취소 정산서는 표에서 뺌 */
+    if (o.alt) { (X.altRows || (X.altRows = [])).push(o); return; }   /* [v843·v846] 같은 계약·같은 달 승인 정산서로 대체된 승인취소·미승인 정산서는 표·파일에서 뺌 */
     X.rows.push(o);
   });
   /* 같은 파일 안 중복 — 같은 계좌+금액+계약 */
