@@ -3623,16 +3623,18 @@ function buildResponseTableHTML(responses) {
     ? responses
     : (jobFilter === '법무관리')
       ? responses.filter(_respIsLegal)
-      : responses.filter(r => String(r.jobType||'').trim() === jobFilter);
+      : (jobFilter === '방문이력')
+        ? responses.filter(_respIsVisit)   /* [v847] 연체관리 현장방문 · 수납관리 연락불가자 방문 */
+        : responses.filter(r => String(r.jobType||'').trim() === jobFilter);
   if (filtered.length === 0)
-    return `<div style="text-align:center;color:#B0BDCE;padding:20px;font-size:13px">${jobFilter==='전체'?'대응 내역이 없습니다':jobFilter+' 대응 내역이 없습니다'}</div>`;
+    return `<div style="text-align:center;color:#B0BDCE;padding:20px;font-size:13px">${jobFilter==='전체'?'대응 내역이 없습니다':jobFilter==='방문이력'?'방문 기록(연체관리 현장방문 · 수납관리 연락불가자 방문)이 없습니다':jobFilter+' 대응 내역이 없습니다'}</div>`;
   // [v225] 컬럼 헤더 — jobFilter에 따라 입금예정일 / 재연락일정 동적 변경
-  const dateColLabel = (jobFilter === '수납관리' || jobFilter === '연체관리' || jobFilter === '법무관리') ? '입금예정일'
+  const dateColLabel = (jobFilter === '수납관리' || jobFilter === '연체관리' || jobFilter === '법무관리' || jobFilter === '방문이력') ? '입금예정일'   /* [v847] */
                      : (jobFilter === '중도퇴실관리' || jobFilter === '퇴실관리') ? '실퇴실일'   // [v547] D열 = 실퇴실일
                      : (jobFilter === '갱신관리' || jobFilter === '계약(입주)관리' || jobFilter === '물건(임대인)관리') ? '재연락일정'
                      : '입금예정일/대응일';  // [v480] 라벨 변경
   // [v427 crx] 타임라인 렌더 — 필터·데이터 로직은 기존 그대로, 표시만 변경
-  const payLabel = (jobFilter === '수납관리' || jobFilter === '연체관리' || jobFilter === '법무관리') ? '입금예정'
+  const payLabel = (jobFilter === '수납관리' || jobFilter === '연체관리' || jobFilter === '법무관리' || jobFilter === '방문이력') ? '입금예정'   /* [v847] */
                  : (jobFilter === '중도퇴실관리' || jobFilter === '퇴실관리') ? '실퇴실'   // [v547]
                  : (jobFilter === '갱신관리' || jobFilter === '계약(입주)관리' || jobFilter === '물건(임대인)관리') ? '재연락'
                  : '예정일';
@@ -3783,11 +3785,17 @@ function _respIsLegal(r){
   var n=String(r.jobSub||'').replace(/\s/g,'');
   return n.indexOf('법적조치검토')>=0||n.indexOf('내용증명발송')>=0||n.indexOf('지급명령')>=0||n.indexOf('보정명령')>=0||n.indexOf('기타집행')>=0||n.indexOf('기타조치')>=0||n.indexOf('민사(선고기일)')>=0||n.indexOf('민사(변론기일)')>=0;   /* [v819] 민사 기일 */   /* [v600] 지급명령 도달·확정은 '지급명령' 키워드로 커버 */
 }
+// [v847] 방문이력 = 연체관리 '현장방문' · 수납관리 '연락불가자 방문' 기록 (대응 현황 방문대응 v811과 같은 기준 · 띄어쓰기 무시)
+function _respIsVisit(r){
+  var jt=String(r.jobType||'').trim(); if(jt!=='연체관리'&&jt!=='수납관리')return false;
+  var n=String(r.jobSub||'').replace(/\s/g,'');
+  return n==='현장방문'||n==='연락불가자방문';
+}
 function buildJobFilterBar(responses) {
   const sel = window._respJobFilter || '전체';
   // [v66] 계약(입주)관리 추가
-  const counts = { '전체': responses.length, '연체관리': 0, '중도퇴실관리': 0, '퇴실관리': 0, '수납관리': 0, '갱신관리': 0, '계약(입주)관리': 0, '물건(임대인)관리': 0, '법무관리': 0 };   /* [v786] */   /* [v547] */
-  responses.forEach(r => { const jt = String(r.jobType||'').trim(); if (counts[jt] !== undefined) counts[jt]++; if (_respIsLegal(r)) counts['법무관리']++; });
+  const counts = { '전체': responses.length, '연체관리': 0, '중도퇴실관리': 0, '퇴실관리': 0, '수납관리': 0, '갱신관리': 0, '계약(입주)관리': 0, '물건(임대인)관리': 0, '법무관리': 0, '방문이력': 0 };   /* [v786] */   /* [v547] */   /* [v847] 방문이력 */
+  responses.forEach(r => { const jt = String(r.jobType||'').trim(); if (counts[jt] !== undefined) counts[jt]++; if (_respIsLegal(r)) counts['법무관리']++; if (_respIsVisit(r)) counts['방문이력']++; });   /* [v847] */
   function pill(val) {
     const active = (val === sel);
     // [v64] 업무구분 배지 색상과 매칭 — inactive도 light tone, active는 dark
@@ -3801,11 +3809,12 @@ function buildJobFilterBar(responses) {
     else if (val === '계약(입주)관리') { bg = active ? '#16A34A' : '#DCFCE7'; fg = active ? '#fff' : '#166534'; }  /* [v66] */
     else if (val === '법무관리') { bg = active ? '#854F0B' : '#FAEEDA'; fg = active ? '#fff' : '#854F0B'; }  /* [v388] */
     else if (val === '물건(임대인)관리') { bg = active ? '#EA580C' : '#FFEDD5'; fg = active ? '#fff' : '#C2410C'; }  /* [v786] */
+    else if (val === '방문이력') { bg = active ? '#DB2777' : '#FCE7F3'; fg = active ? '#fff' : '#BE185D'; }  /* [v847] */
     else { bg = active ? '#4F46E5' : '#F3F4F6'; fg = active ? '#fff' : '#374151'; }
-    return `<button onclick="setRespJobFilter('${val}')" style="background:${bg};color:${fg};border:none;padding:4px 12px;border-radius:14px;font-size:11.5px;font-weight:700;cursor:pointer;margin-right:6px">${val} <span style="opacity:.7;font-weight:600">(${counts[val]})</span></button>`;
+    return `<button onclick="setRespJobFilter('${val}')"${val === '방문이력' ? ' title="연체관리 현장방문 · 수납관리 연락불가자 방문 기록만"' : ''} style="background:${bg};color:${fg};border:none;padding:4px 12px;border-radius:14px;font-size:11.5px;font-weight:700;cursor:pointer;margin-right:6px">${val} <span style="opacity:.7;font-weight:600">(${counts[val]})</span></button>`;
   }
   // [v66/v70] 순서: 전체 → 수납관리 → 연체관리 → 갱신관리 → 중도퇴실관리 → 계약(입주)관리 (담당자 필터는 v69 별도 컬럼으로 대체)
-  return `<div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;padding:0 4px 8px">${pill('전체')}${pill('수납관리')}${pill('연체관리')}${pill('갱신관리')}${pill('중도퇴실관리')}${pill('퇴실관리')}${pill('계약(입주)관리')}${pill('물건(임대인)관리')}${pill('법무관리')}</div>`;
+  return `<div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;padding:0 4px 8px">${pill('전체')}${pill('수납관리')}${pill('연체관리')}${pill('방문이력')}${pill('갱신관리')}${pill('중도퇴실관리')}${pill('퇴실관리')}${pill('계약(입주)관리')}${pill('물건(임대인)관리')}${pill('법무관리')}</div>`;
 }
 
 // [v503] 갱신심사 카드 지연 재판정 — 입금데이터 로딩 완료 후 승인/조건부/거절 갱신
