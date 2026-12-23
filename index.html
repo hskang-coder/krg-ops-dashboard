@@ -25084,6 +25084,17 @@ function cG_buildExtraPartyCard(party, fontSize, guarNote) {
     + '</div>';
 }
 
+/* [v848] 계약서 국적 칸 — 계약관리 H열 '국적구분' + I열 '국적'
+   · 외국인인데 국적(I열)이 비면 '외국인'만 (예전: 빈칸이면 무조건 '한국'을 붙여 '외국인 한국')
+   · 국적구분이 비었는데 국적에 다른 나라만 적혀 있으면 '외국인 ○○' (직접 입력 계약서 등) · 그 밖(내국인·빈칸)은 예전 그대로 */
+function _cGNatTxt(d){
+  var t = String((d && d.natType) || '').trim(), n = String((d && d.nationality) || '').trim();
+  var kr = /^(한국|대한민국|korea|republic of korea|south korea)$/i.test(n), s;
+  if (t === '외국인') s = n ? '외국인 ' + n : '외국인';
+  else if (!t && n && !kr) s = '외국인 ' + n;
+  else s = (t || '내국인') + ' ' + (n || '한국');
+  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
 function buildGuaranteezContractHtml(d, specialNotes, extraParties) {
   extraParties = Array.isArray(extraParties) ? extraParties : [];
   var refNo         = cG_refNo(d.contractNo);
@@ -25272,7 +25283,7 @@ function buildGuaranteezContractHtml(d, specialNotes, extraParties) {
     + '<colgroup><col style="width:22%"><col style="width:28%"><col style="width:22%"><col style="width:28%"></colgroup>'
     + '<tr><td class="sg-lbl" style="padding:3px 7px">주소</td><td colspan="3" style="border:1px dashed #c0c0c0;padding:3px 7px">' + (d.tenantAddr||'') + '</td></tr>'
     + '<tr><td class="sg-lbl" style="padding:3px 7px">연락처</td><td style="border:1px dashed #c0c0c0;padding:3px 7px">' + (d.tenantPhone||'') + '</td>'
-    +   '<td class="sg-lbl" style="padding:3px 7px">국적</td><td style="border:1px dashed #c0c0c0;padding:3px 7px">' + (d.natType||'내국인') + ' ' + (d.nationality||'한국') + '</td></tr>'
+    +   '<td class="sg-lbl" style="padding:3px 7px">국적</td><td style="border:1px dashed #c0c0c0;padding:3px 7px">' + _cGNatTxt(d) + '</td></tr>'   /* [v848] 외국인 + 국적 빈칸 → '한국' 안 붙임 */
     + '<tr><td class="sg-lbl" style="padding:3px 7px">주민등록번호</td><td style="border:1px dashed #c0c0c0;padding:3px 7px">' + (function(r){ if(!r) return '*******'; var c = String(r).replace(/\s/g,''); return c.length>=8 ? (c.slice(0,8)+'******') : c; })(d.tenantIdNo) + '</td>'
     +   '<td class="sg-lbl" style="padding:3px 7px">긴급연락처</td><td style="border:1px dashed #c0c0c0;padding:3px 7px">' + (d.emergPhone||'') + '</td></tr>'
     + '<tr><td class="sg-lbl" style="padding:3px 7px">이름(법인명)</td><td style="border:1px dashed #c0c0c0;padding:3px 7px;font-weight:600">' + (d.tenantName||'') + '</td>'
