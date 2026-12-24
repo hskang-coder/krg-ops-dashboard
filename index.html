@@ -29,6 +29,13 @@ body { font-family: 'Apple SD Gothic Neo','Noto Sans KR',sans-serif; background:
 /* [v42] 상단 헤더 고정 프레임 (sticky) */
 .header { background: #0F172A; position: sticky; top: 0; z-index: 1000; box-shadow: 0 2px 10px rgba(0,0,0,0.18); }
 .header-inner { padding: 0 24px; }
+/* [v851] 홈버튼 종료 안내 — 2027-01-01(한국 시간)부터 개런티즈 전환 전까지 (위쪽 띠 #hbfzBar · 문서·정산 창 한 줄 .hbfz-note) */
+.header .hbfz-bar { background: #FEF3C7; color: #78350F; border-top: 2px solid #F59E0B; padding: 6px 24px; font-size: 12.5px; line-height: 1.55; word-break: keep-all; }
+.header .hbfz-bar b, .hbfz-note b { color: #7C2D12; }
+.header .hbfz-bar a, .hbfz-note a { color: #9A3412; font-weight: 700; text-decoration: underline; white-space: nowrap; margin-left: 4px; }
+.header .hbfz-bar .hbfz-s { display: none; }
+@media (max-width: 760px) { .header .hbfz-bar { padding: 5px 12px; font-size: 11.5px; } .header .hbfz-bar .hbfz-l { display: none; } .header .hbfz-bar .hbfz-s { display: inline; } }
+.hbfz-note { margin: 0 0 10px; padding: 8px 11px; background: #FFFBEB; border-left: 3px solid #F59E0B; border-radius: 4px; font-size: 12px; line-height: 1.55; color: #78350F; text-align: left; word-break: keep-all; }
 .header-top {
   display: flex; align-items: center; justify-content: space-between;
   padding: 14px 0 10px; flex-wrap: wrap; gap: 8px;
@@ -1427,6 +1434,12 @@ body { font-family: 'Apple SD Gothic Neo','Noto Sans KR',sans-serif; background:
     <button class="person-tab"        onclick="selectPerson('이지희')">이지희</button>
     <button class="person-tab"        onclick="selectPerson('강휘수')">강휘수</button>
     <button class="person-tab"        onclick="selectPerson('전체')" style="margin-left:8px;border-left:1px solid rgba(255,255,255,0.3);padding-left:12px">전체 보기</button>
+  </div>
+  <!-- [v851] 홈버튼 종료 안내 띠 — 2027-01-01(한국 시간)부터 개런티즈 전환 전까지 보임(_hbfzApply) · 전환 배포 때 HBFZ_ON = false -->
+  <div id="hbfzBar" class="hbfz-bar" style="display:none" role="status">
+    <span class="hbfz-l">⚠️ <b>1/1부터 입금·정산은 개런티즈 시스템에서 처리합니다</b>(정산 완료 체크는 정산서관리). 대시보드는 전환 전까지 홈버튼 마지막 데이터 기준이라 <b>1/1 이후 입금·정산이 보이지 않습니다</b> — 연체 문자·KCB 사전고지·내용증명을 보내거나 이체하기 전에 개런티즈에서 꼭 확인하세요.</span>
+    <span class="hbfz-s">⚠️ <b>1/1 이후 입금·정산은 대시보드에 안 보입니다</b> — 개런티즈에서 확인하세요.</span>
+    <a href="https://gs.guaranteez.co.kr/us/desk/ws/desktop" target="_blank" rel="noopener noreferrer">개런티즈 시스템 열기 ↗</a>
   </div>
 </div>
 
@@ -5425,6 +5438,30 @@ async function crDlqDoc(type){
   }
 }
 
+/* [v851] 홈버튼 종료 안내 — 2027-01-01(한국 시간, 기기 시간대와 무관)부터 개런티즈 전환 전까지 위쪽 띠와 문서·정산 창 한 줄을 보임
+   · 1/1부터 입금·정산은 개런티즈 시스템에서 처리(1월 정산분부터 정산 완료 체크는 개런티즈 정산서관리) — 대시보드는 전환 전까지 홈버튼 마지막 데이터 기준
+   · 개런티즈로 전환하는 배포에서 HBFZ_ON = false 로 끔 · 화면을 켜 둔 채 1/1 0시를 넘겨도 10분 안에 띠가 뜸 */
+var HBFZ_ON = true;
+var HBFZ_FROM = '2027-01-01';
+var HBFZ_GS = 'https://gs.guaranteez.co.kr/us/desk/ws/desktop';
+function _hbfzActive(){
+  try { if (!HBFZ_ON) return false; return new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10) >= HBFZ_FROM; } catch (e) { return false; }
+}
+function _hbfzNote_(kind){
+  try {
+    if (!_hbfzActive()) return '';
+    var a = '<a href="' + HBFZ_GS + '" target="_blank" rel="noopener noreferrer">개런티즈 시스템 열기 ↗</a>';
+    var t = kind === 'stq' ? '<b>1/1 이후 정산은 대시보드에 아직 보이지 않습니다</b>(홈버튼 마지막 데이터 기준). 1월 정산분의 정산 완료 여부는 개런티즈 시스템 <b>정산서관리</b>에서 확인하세요.'
+      : kind === 'stlx' ? '<b>1/1부터 정산은 개런티즈 시스템에서 처리합니다.</b> 여기 정산 예정·상태는 홈버튼 마지막 데이터 기준이라, 이체 파일을 받기 전에 개런티즈 <b>정산서관리</b>에서 정산 상태를 꼭 확인하세요(이미 처리한 건을 다시 이체하지 않도록).'
+      : '<b>1/1 이후 입금은 대시보드에 아직 보이지 않습니다</b>(홈버튼 마지막 데이터 기준). 보내기 전에 개런티즈 시스템에서 입금 여부를 꼭 확인하세요.';
+    return '<div class="hbfz-note">⚠️ ' + t + ' ' + a + '</div>';
+  } catch (e) { return ''; }
+}
+function _hbfzApply(){
+  try { var b = document.getElementById('hbfzBar'); if (b) b.style.display = _hbfzActive() ? '' : 'none'; } catch (e) {}
+}
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', _hbfzApply); else _hbfzApply();
+setInterval(_hbfzApply, 10 * 60 * 1000);
 /* [v813.1] ⚖️ 법무대응 — 버튼 하나 → 모달에서 문서 고르기 · 고르면 모달을 닫고 바로 crDlqDoc(type) (같은 클릭 안에서 문서 창을 열어 팝업 차단 방지) */
 function crLegalOpen(){
   var no = _normCno(window._crCurrentNo || '');
@@ -5446,6 +5483,7 @@ function crLegalOpen(){
     + '<div style="padding:13px 18px;background:#7F1D1D;color:#fff;display:flex;align-items:center;gap:10px;border-radius:10px 10px 0 0"><div style="font-size:15.5px;font-weight:700;flex:1">⚖️ 법무대응</div><button type="button" onclick="crLegalClose()" title="닫기" style="background:transparent;border:none;width:26px;height:26px;color:#fff;font-size:18px;cursor:pointer;opacity:.75">✕</button></div>'
     + '<div style="padding:16px 18px 12px">'
     +   '<div style="margin-bottom:12px;padding:8px 11px;background:#FEF2F2;border-left:3px solid #7F1D1D;border-radius:4px;font-size:12px;color:#450A0A">' + esc(who) + '</div>'
+    +   ((typeof _hbfzNote_ === 'function') ? _hbfzNote_('doc') : '')   /* [v851] 1/1~ 보내기 전 개런티즈에서 입금 확인 */
     +   '<div style="font-size:11.5px;font-weight:700;color:#475569;margin-bottom:7px">문서 종류 <span style="font-weight:500;color:#94A3B8">— 누르면 바로 만들어집니다</span></div>'
     +   opt('notice', '📄', '연체독촉안내문', '연체 금액·연체일수 안내 — 연체관리 「연체독촉안내문」과 같은 문서', '#B45309', '#FFFBEB')
     +   opt('sms', '📩', '내용증명 문자', '문자에 붙여 넣을 글 + 정식 내용증명 양식 — 연체관리 「내용증명 문자 발송」과 같은 문서', '#7F1D1D', '#FEF2F2')
@@ -8765,7 +8803,7 @@ function stq_html_(src){
   if (f !== 'all' && !N[f]) { fb = f === 'plan' && R.length > 0; f = 'all'; }
   var V = f === 'all' ? R : R.filter(function(x){ return grp(x.r.k) === f; });
   var CH = [['plan', '📅 정산 예정'], ['done', '✅ 정산 완료'], ['fail', '⛔ 실패'], ['ex', '➖ 제외'], ['all', '전체']];
-  var h = '<div class="stq-panel"><div class="stq-chips">' + CH.filter(function(c){ return c[0] === 'all' || c[0] === 'plan' || N[c[0]]; }).map(function(c){
+  var h = '<div class="stq-panel">' + /* [v851] */ ((typeof _hbfzNote_ === 'function') ? _hbfzNote_('stq') : '') + '<div class="stq-chips">' + CH.filter(function(c){ return c[0] === 'all' || c[0] === 'plan' || N[c[0]]; }).map(function(c){
     var lb = c[1] + ' ' + N[c[0]].toLocaleString() + (c[0] === 'plan' && N.bank ? ' (🔵 이체 확인 ' + N.bank + ')' : '');
     return '<button class="stq-chip' + (f === c[0] ? ' on' : '') + (N[c[0]] ? '' : ' zero') + '" onclick="stq_filter(\'' + c[0] + '\')">' + lb + '</button>'; }).join('') + '</div>';
   if (!R.length) return h + '<div class="stq-empty">‘' + _stlxE(q) + '’ — 정산관리 rawdata ' + I.rows.length.toLocaleString() + '건 중 맞는 정산서가 없습니다(임대인명·전차인명·계약번호·정산서 번호 · 띄어 쓴 낱말은 모두 맞아야)</div></div>';
@@ -10115,7 +10153,7 @@ function _stlxRender(){   /* [v808] 정산서 = 이체 파일 — 대조 상태 
     : X.rawState === 'fail' ? '<span class="stlx-red">⛔ rawdata를 읽지 못했습니다 — ' + _stlxE(X.rawErr) + '</span> ' + lk('다시 읽기', '_stlxRawLoad(1)') : '';
   var h = '<div class="stlx-md s" onclick="event.stopPropagation()">'
     + '<div class="stlx-h"><b>💸 신한 대량이체 — 정산 예정 ' + (C.n || 0) + '건 · ' + _stlxWon(C.amt) + '</b><span class="sub">' + _stlxE(C.rs || '') + (C.re && C.re !== C.rs ? ' ~ ' + _stlxE(C.re) : '') + '</span><span class="sp"></span><button class="stlx-btn" onclick="stq_open()" title="임대인명·전차인명·계약번호로 정산 예정·완료 찾기 — 조회 전용 · 창 열 때 새로 읽은 rawdata 기준 [v834]">🔎 정산 조회</button><button class="stlx-btn" onclick="stlx_close()">닫기</button></div>'   /* [v833] */
-    + '<div class="stlx-b"><div class="stlx-src">' + src + '</div>' + _stlxStepsH(X, S, why, TXV)   /* [v828] 할 일 순서 */
+    + '<div class="stlx-b">' + /* [v851] */ ((typeof _hbfzNote_ === 'function') ? _hbfzNote_('stlx') : '') + '<div class="stlx-src">' + src + '</div>' + _stlxStepsH(X, S, why, TXV)   /* [v828] 할 일 순서 */
     + (X.mismatch ? '<div class="stlx-bad">⛔ ' + _stlxE(X.mismatch) + '</div>' : '')
     + (X.hbErr ? '<div class="stlx-bad">⛔ ' + _stlxE(X.hbErr) + '</div>' : '')
     + (X.vacLow ? '<div class="stlx-bad" style="margin:0 0 10px">⛔ 계약 정보가 덜 읽힌 것 같습니다 — 대상 ' + _stlxE(X.vacLow.split('/')[1]) + '건 중 ' + _stlxE(X.vacLow.split('/')[0]) + '건이 \'계약 정보에 없음\'으로 나와 받기를 막았습니다. 잠시 뒤 <a class="stlx-lk" onclick="stlx_remap()">다시 맞춰 보기</a>(안 되면 화면 새로고침 뒤 다시 열기)</div>' : '');   /* [v824] */
@@ -14274,6 +14312,7 @@ function buildDlqUI(d1, d2, d3, d4) {
     <!-- 연체자 테이블 -->
     <div class="dlq-table-section">
       <!-- 증빙 발행 버튼 -->
+      ${(typeof _hbfzNote_ === 'function') ? _hbfzNote_('doc') : ''}<!-- [v851] 1/1~ 보내기 전 개런티즈에서 입금 확인 -->
       <div class="dlq-table-header-row" style="flex-wrap:wrap;gap:6px">
         <div style="display:flex;align-items:center;gap:8px;flex-shrink:0">
           <div class="dlq-section-title no-border">연체자 현황</div>
