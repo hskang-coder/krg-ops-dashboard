@@ -23273,7 +23273,7 @@ function cG_arrPenNoteHtml(p, vac, fmtKr, fmtMon){
     + '</div>';
 }
 /* [v853] 미납내역서 — 연대보증인(병): 계약정보(O열)가 연대보증인이고 계약관리 BA열(공동계약자이름)이 있을 때만 · 납부증빙 모달에서 체크할 때만 표에 1줄
-   (공동전차인은 지금처럼 임(전)차인 칸 · 이름 끝 괄호 '(연대보증인)'은 뗌 · 주계약자와 같은 이름이면 넣지 않음) */
+   (공동전차인은 지금처럼 임(전)차인 칸 · 이름 끝 괄호 '(연대보증인)'은 뗌 · [v854] 임(전)차인 칸에 이미 있는 이름이면 넣지 않음 · 표 글자는 공동계약인(병)) */
 function cG_arrGuarOf(contractNo){
   try {
     var no = String(contractNo == null ? '' : contractNo).trim();
@@ -23283,8 +23283,10 @@ function cG_arrGuarOf(contractNo){
     var nm = String(v.coName == null ? '' : v.coName).replace(/\s*[\(（][^)）]*[\)）]\s*$/, '').trim();
     if (!nm || nm === '-' || nm === '—') return null;
     var c = ((typeof contractRawData !== 'undefined' && Array.isArray(contractRawData)) ? contractRawData : []).find(function(x){ return String((x && x['계약번호']) == null ? '' : x['계약번호']).trim() === no; }) || {};
-    var main = String(c['임차인명'] || v.tenant1Name || '').trim();
-    if (main && nm === main) return null;
+    var nz = function(x){ return String(x == null ? '' : x).replace(/\s*[\(（][^)）]*[\)）]\s*$/, '').replace(/\s+/g, ''); };
+    var parts = String(c['임차인명'] || c['임차인'] || '').split(/[,，·\/]/).map(nz).filter(Boolean);   /* [v854] 미납내역서 임(전)차인 칸과 같은 값 */
+    if (v.tenant1Name) parts.push(nz(v.tenant1Name));
+    if (parts.indexOf(nz(nm)) >= 0) return null;   /* 임(전)차인 칸에 이미 있으면 따로 넣지 않음 */
     var ci = [v.contractInfo, c['계약정보'], c['계약형태'], c['계약구분'], c['계약유형']].map(function(x){ return String(x == null ? '' : x).replace(/\s+/g, ''); }).join('|');
     if (!/연대보증인|연대|보증인/.test(ci)) return null;
     return { name: nm, h: nm.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;') };
@@ -23350,7 +23352,7 @@ function cG_genArrearsStatement(contractNo){
       +     '<div class="lbl">계약상태</div><div>' + esc(statusStr) + '</div>'
       +     '<div class="lbl">임(전)차인</div><div>' + esc(tenant) + '</div>'
       +     '<div class="lbl">임대인</div><div>' + esc(landlord) + '</div>'
-      +     (function(){ var g = ((document.getElementById('crIncRcptArrGuarOn') || {}).checked && typeof cG_arrGuarOf === 'function') ? cG_arrGuarOf(contractNo) : null; return g ? '<div class="lbl">연대보증인(병)</div><div style="grid-column:span 3">' + esc(g.name) + '</div>' : ''; })()   /* [v853] 모달에서 체크했을 때만 */
+      +     (function(){ var g = ((document.getElementById('crIncRcptArrGuarOn') || {}).checked && typeof cG_arrGuarOf === 'function') ? cG_arrGuarOf(contractNo) : null; return g ? '<div class="lbl">공동계약인(병)</div><div style="grid-column:span 3">' + esc(g.name) + '</div>' : ''; })()   /* [v853] 모달에서 체크했을 때만 · [v854] 표 글자 연대보증인(병) → 공동계약인(병) (계약서와 같은 이름) */
       +     '<div class="lbl">계약물건</div><div style="grid-column:span 3">' + esc(contractInfo) + '</div>'
       +     '<div class="lbl">계약기간</div><div style="grid-column:span 3">' + esc(period) + '</div>'
       +   '</div>'
