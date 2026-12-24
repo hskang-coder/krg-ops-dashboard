@@ -7493,6 +7493,32 @@ async function cG_loadSettleSheet(){
 // 연체 롤포워드 = 발생월 고정 코호트 (발생액 불변 · 회수는 현재까지 누적 · 손실처리 기준 미정 → 0).
 /* [v641] 법비용 청구서명 키워드 — 단일 소스 (법비용 카드·코호트·상세 모달 공용) */
 var _LAW_RE=/법비용|내용증명|지급명령|소송|송달|가처분|압류|추심|주소보정|진술최고|채권최고|인지대|집행|공탁|명도|고발|변호사|법무/;
+/* [v855] ▼ 연체채권 총액 = 대위변제 기준 (임대인 등에게 당사가 대신 낸 돈)
+   포함: 임대료 + 퇴실정산 — 공과금·퇴실청소비·잔치물처리비·원상복구·부동산컨설팅(중개비 등)·임대인 합의금·위약금 등 임대인 등에게 대위변제한 금액
+   제외: 지연손해금(연체료 ⑥, 일부 납부분은 지연손해금부터 충당) · 당사 위약벌(월세 4개월분) · 서비스/잔여 서비스 수수료 · 법비용 · 계약보증금
+         · 입주 후 청소비('퇴실' 없는 청소비 청구 중 계약 시작 62일 안 납기 — 입주 후 2개월 청구서는 퇴실정산이 아님) */
+var _DV_EXIT_RE=/퇴실|정산|공과금|전기|가스|수도|관리비|청소|원상|도배|장판|수리|수선|유류물|잔치물|잔존물|적치물|폐기|파손|누수|코일|배관|개문|열쇠|중개|컨설팅|합의|위약금|손해배상/;
+function _dvDebtKind(p, sdMap){
+  var b=String(p['청구서명']||''), k=String(p['납부종류']||'').trim();
+  if(k==='계약보증금') return '';
+  if(_LAW_RE.test(b)) return '';                                     // 법비용은 ⚖️ 카드에서 따로
+  if(/수수료|이용료/.test(b) && !/중개|컨설팅/.test(b)) return '';      // 서비스·잔여 서비스 수수료 (중개수수료·컨설팅은 퇴실정산)
+  if(/위약벌/.test(b)) return '';                                    // 당사 위약벌(월세 4개월분)
+  if(k==='임대료') return '임대료';
+  if(/청소/.test(b) && !/퇴실/.test(b)){                              // 입주 후 청소비는 퇴실정산 아님
+    var sd=sdMap ? sdMap[String(p['계약번호']||'').trim()] : null, dd=_bfPd(p['납기일']);
+    if(sd && dd && (dd-sd)/86400000 <= 62) return '';
+  }
+  if(_DV_EXIT_RE.test(b)) return '퇴실정산';
+  if(/임대료/.test(b)) return '임대료';                               // 변동관리비로 청구된 임대료(정기·합의·잔여)
+  return '';
+}
+function _dvDebtSplit(p){                                            // 미납 = 원금 + 지연손해금
+  var out=_bfNum(p['미납(연체)금액(원)']), gen=_bfNum(p['최종 청구금액(원)(①+②+③-④-⑤+⑥)'])||out, lf=_bfNum(p['연체료(원)(⑥)']||p['_col_Z']);
+  var lfOut=Math.max(0, Math.min(lf, out-Math.max(0, gen-lf)));
+  return { p:out-lfOut, lf:lfOut };
+}
+/* [v855] ▲ */
 /* [v647] 위약 청구서명 키워드 — 단일 소스 (🚪 중도퇴실 위약 카드 · 연체 발생·회수 상세 모달 납부종류 '위약금' 칩 공용) */
 var _PEN_RE=/위약/;
 async function renderSettlementView(){
@@ -7605,7 +7631,7 @@ async function renderSettlementView(){
     var _cohRows={};   // { '2025-10'|'prev' : { A:[], E:[] } }
     var _nmMap={}; V.forEach(function(v){ var c=String(v.no||'').trim(); if(c) _nmMap[c]={nm:(v.tenant1Name||v.tenantName||'-'), tel:(v.tenantPhone||'-')}; });
     /* [v571] 연체채권 집계기 — R=검색기간 발생분, A=전체 누적 */
-    var _dZ=function(){ return {active:0,ended:0,rent:0,exit:0,cs:{},csA:{},csE:{}}; };   /* [v639] csA/csE 계약중·종료 인원 */
+    var _dZ=function(){ return {active:0,ended:0,rent:0,exit:0,lf:0,cs:{},csA:{},csE:{}}; };   /* [v855] lf=지연손해금(별도 표시) */   /* [v639] csA/csE 계약중·종료 인원 */
     var _dR=_dZ(), _dA=_dZ();
     /* [v572] 계약 시작일 기준 코호트 — 검색기간 내 시작한 계약만 별도 집계 */
     var cohS={}, prevGS={A:_z(), E:_z()}, _cohRowsS={};
@@ -7657,18 +7683,27 @@ async function renderSettlementView(){
         if(!_cohRowsS[_rk]) _cohRowsS[_rk]={A:[],E:[]};
         _cohRowsS[_rk][gk].push(_rowO);
       }
-      /* [v570] 연체채권 총액 = 임대료 + 퇴실정산만 (수수료·순수 변동관리비 제외)
-         [v571] 기간검색 연동 — _dR=검색기간 발생분 / _dA=전체 누적 (토글로 선택) */
-      if(out>0 && isDebtItem(p)){
-        var _tg = monthsInR[bm] ? [_dR,_dA] : [_dA];
-        _tg.forEach(function(D){
-          var _c8=String(p['계약번호']||'').trim();
-          if(ended){ D.ended+=out; D.csE[_c8]=1; } else { D.active+=out; D.csA[_c8]=1; }   /* [v639] */
-          if(isRent(p)) D.rent+=out; else D.exit+=out;
-          D.cs[_c8]=1;
-        });
-      }
+      /* [v570/571] 연체채권 총액 집계는 [v855]부터 아래 전용 집계로 옮김 (③ 코호트는 그대로) */
     });
+    /* [v855] ▼ 연체채권 총액 — 대위변제 기준 전용 집계 (중개수수료처럼 '수수료' 글자가 있어도 퇴실정산이면 포함 · 지연손해금은 lf로 따로) */
+    P.forEach(function(p){
+      if(!alive(p)) return;
+      var st=String(p['납부상태']||'').trim();
+      var days=parseInt(String(p['연체일수']==null?'':p['연체일수']).replace(/[^0-9\-]/g,''),10)||0;
+      if(!(days>0 || st==='연체중' || st==='분납중')) return;
+      var bm=billMonth(p); if(!bm || bm > win[win.length-1]) return;
+      var kd=_dvDebtKind(p, _sdMap); if(!kd) return;
+      var sp=_dvDebtSplit(p); if(sp.p<=0 && sp.lf<=0) return;
+      var ended=String(p['계약상태']||'').trim()==='종료', _c8=String(p['계약번호']||'').trim();
+      (monthsInR[bm] ? [_dR,_dA] : [_dA]).forEach(function(D){
+        D.lf+=sp.lf;
+        if(sp.p<=0) return;
+        if(ended){ D.ended+=sp.p; D.csE[_c8]=1; } else { D.active+=sp.p; D.csA[_c8]=1; }
+        if(kd==='임대료') D.rent+=sp.p; else D.exit+=sp.p;
+        D.cs[_c8]=1;
+      });
+    });
+    /* [v855] ▲ */
     /* [v572] 코호트 기준 — bill(청구 발행월, 기본) / start(계약 시작일이 검색기간 내) */
     var _cohBase=(window._stlCohBase==='start')?'start':'bill';
     var COH=(_cohBase==='start')?cohS:coh, PREVG=(_cohBase==='start')?prevGS:prevG;
@@ -7681,7 +7716,7 @@ async function renderSettlementView(){
     /* [v570/571] 연체채권 — 기간검색 발생분(range) / 전체 누적(all) 토글 */
     var _dScope=(window._stlDebtScope==='all')?'all':'range';
     var _dSel=(_dScope==='all')?_dA:_dR, _dOth=(_dScope==='all')?_dR:_dA;
-    var outActive=_dSel.active, outEnded=_dSel.ended, outRent=_dSel.rent, outExit=_dSel.exit;
+    var outActive=_dSel.active, outEnded=_dSel.ended, outRent=_dSel.rent, outExit=_dSel.exit, outLf=_dSel.lf||0;   /* [v855] */
     var outCs=Object.keys(_dSel.cs).length, othTot=_dOth.active+_dOth.ended;
     totalOut = outActive + outEnded;   /* [v570] 연체채권 총액 = 임대료+퇴실정산 (수수료 제외) — 계약중/종료 합과 일치 */
     /* [v637] ⚖️ 법비용 흐름 — 청구서명 '법비용' 행 (납부종류는 변동관리비/기타계약금으로 내려옴)
@@ -8033,18 +8068,18 @@ async function renderSettlementView(){
       tiles:[ _fcTile({label:'첫 입주 청소비 <span style="color:#93C5FD">(유보금)</span>', val:mil(cleanF.a), cnt:cleanF.n+'건', col:'#1D4ED8', sub:'청구 '+mil(cleanF.b)+' · 입금률 '+_pcF(cleanF.a,cleanF.b)+'%'}),
               _fcTile({label:'퇴실 청소비 <span style="color:#93C5FD">(실비)</span>', val:mil(cleanE.a), cnt:cleanE.n+'건', col:'#0E7490', sub:'청구 '+mil(cleanE.b)+' · 입금률 '+_pcF(cleanE.a,cleanE.b)+'%'}) ],
       foot:'입금내역(gid=131074722) 청소비 청구 · 실입금 = 청구 − 미납 (납부예정 제외) · 구분 = 청구서명 \'퇴실\' 포함 여부' });
-    /* 📕 연체채권 총액 — [v570] 임대료+퇴실정산 · [v571] 기간/전체 누적 토글 · [v572.1] 발생월 라벨 */
+    /* 📕 연체채권 총액 — [v570] 임대료+퇴실정산 · [v571] 기간/전체 누적 토글 · [v572.1] 발생월 라벨 · [v855] 대위변제 기준(지연손해금 별도) */
     var _csA=Object.keys(_dSel.csA||{}).length, _csE=Object.keys(_dSel.csE||{}).length;
-    var cardDebt=_fcCard({ flex:1.12, minw:270, bg:'#FEF2F2', bd:'#FCA5A5', fg:'#7F1D1D', icon:'📕', title:'연체채권 총액', sub:'', subTip:'임대료 + 퇴실정산 (서비스 수수료·변동관리비 연체는 제외)',
+    var cardDebt=_fcCard({ flex:1.12, minw:270, bg:'#FEF2F2', bd:'#FCA5A5', fg:'#7F1D1D', icon:'📕', title:'연체채권 총액', sub:'', subTip:'임대료 + 퇴실정산 — 당사가 임대인 등에게 대위변제한 원금 (지연손해금·위약벌·서비스 수수료·법비용·입주 후 청소비 제외)',
       chips:_fcChips(_dScope,'stl_setDebtScope','#B91C1C','#FCA5A5',[['range','기간','검색기간이 걸친 발생월의 청구분만 집계 (청구서가 월 단위라 하루만 검색해도 그 달 전체가 잡힙니다)'],['all','전체 누적','기간 이전 미회수분까지 전부 집계']]),
-      head:mil(totalOut), headTip:'미회수 합계 '+won(totalOut), headCnt:'· '+outCs+'명',
+      head:mil(totalOut), headTip:'미회수 대위변제 원금 '+won(totalOut)+' · 지연손해금 '+won(outLf)+' 별도', headCnt:'· '+outCs+'명',
       bar:_fcBar([{pct:totalOut>0?outActive/totalOut*100:0,col:'#B45309'},{pct:totalOut>0?outEnded/totalOut*100:0,col:'#B91C1C'}], '#FEE2E2', '계약중 '+_pc0(outActive,totalOut)+'% · 계약종료 '+_pc0(outEnded,totalOut)+'%'),
       ctx:(_dScope==='range'
            ? ('<b>'+cmLbl+'</b>월 발생분 <span style="opacity:.8">(검색기간 '+rlbl+'가 걸친 달)</span> <span style="opacity:.85">· 전체 누적 '+mil(othTot)+'</span>')
            : ('전체 누적 (기간 이전 포함) <span style="opacity:.85">· <b>'+cmLbl+'</b>월 발생분 '+mil(othTot)+'</span>')),
       tiles:[ _fcTile({label:'계약중', val:mil(outActive), cnt:_csA+'명', col:'#B45309'}),
               _fcTile({label:'계약종료 (퇴실채권)', val:mil(outEnded), cnt:_csE+'명', col:'#B91C1C'}) ],
-      foot:'항목별 — 임대료 <b>'+mil(outRent)+'</b> · 퇴실정산 <b>'+mil(outExit)+'</b> <span style="opacity:.8">· 서비스 수수료·변동관리비 연체는 제외</span>' });
+      foot:'항목별 — 임대료 <b>'+mil(outRent)+'</b> · 퇴실정산 <b>'+mil(outExit)+'</b> <span style="opacity:.8">(공과금·퇴실청소비·잔치물처리·원상복구·중개·컨설팅·임대인 합의금) · 지연손해금 '+mil(outLf)+' 별도 · 위약벌·서비스 수수료·법비용 제외</span>' });
     /* ⚖️ 법비용 — [v637] 청구 → 회수·연체 · [v638] 키워드 확장 · [v642] 환급(법원 송달료·보관금 환급 입금) · 기본 범위 기간 */
     var _lwBase=LW.gen, _lwCs=Object.keys(LW.cs).length, _lwR=LW.refund||{amt:0,n:0,kinds:{},amtAll:0,nAll:0};
     /* [v643] 순피해 = 회수 + 환급 − 연체 (음수 = 피해, 양수 = 순회수) */
