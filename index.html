@@ -9156,7 +9156,13 @@ function _stlxBuild(){
       /* [v823] 같은 계약·같은 달 두 번째 정산서(월세·관리비 계좌 분리) — 완료된 정산서가 모두 다른 계좌이고 다른 금액이면 🟡 확인 후 포함 · 아니면 그대로 ⛔ */
       var dd = (M.doneRow[o.cno + '|' + o.mon] || []).filter(function(s){ return s.sid !== o.sid; });
       if (o.asig && dd.length && dd.every(function(s){ return s.asig && s.asig !== o.asig && Math.round(s.amt || 0) !== Math.round(o.amt || 0); })) add(o.yel, '같은 계약·같은 달 완료된 정산서 ' + dd.length + '건(' + dd.map(function(s){ return _stlxWon(s.amt); }).join('·') + ')과 계좌·금액이 다름 — 두 번째 정산서(월세·관리비)로 보임 · 중복 정산서가 아닌지 확인');
-      else add(o.red, '이미 지급 — 같은 계약·같은 정산월 완료 지급 있음');
+      else {
+        /* [v847] 예정일 지난 승인 정산서(누락·재발행분) — 같은 정산월 완료 지급보다 예정일이 20일 넘게 뒤면 월 표기만 같은 다른 달 몫일 수 있음 → 🟡 확인 후 포함 · 나머지는 그대로 ⛔ */
+        var apr7 = String((h0 && h0.apr) || o.apr || '').trim(), vd7 = _bfPd(o.v);
+        var gap7 = dd.length && vd7 ? Math.min.apply(null, dd.map(function(s){ var pd7 = _bfPd(s.paidAt || s.v); return pd7 ? Math.round((vd7 - pd7) / 864e5) : -1; })) : -1;
+        if (r.late && apr7 === '승인' && gap7 >= 20) add(o.yel, '같은 정산월 완료 정산서 ' + dd.map(function(s){ return (s.sid || '?') + '(' + _stlxMd(s.paidAt || s.v) + ' 지급)'; }).join('·') + '보다 예정일이 ' + gap7 + '일 뒤 — 월 표기만 같은 누락·재발행분인지(임차인 납부 달) 확인 후 포함');
+        else add(o.red, '이미 지급 — 같은 계약·같은 정산월 완료 지급 있음');
+      }
     }
     /* 오입금 — 묶인 계약이 모두 '지급하면 안 되는 상태'일 때만 (사전 검토와 같은 문구) */
     var due = _bfPd(o.v), ids = h0 ? _stlxIds(h0.idsT) : []; if (!ids.length) ids = [o.cno];
@@ -9186,6 +9192,14 @@ function _stlxBuild(){
     if (!aprV) add(o.yel, '승인상태 빈칸 — 홈버튼에서 승인 여부 확인');
     else if (aprV === '미승인') add(o.yel, '승인상태 미승인 — 홈버튼 승인 전 · 지급해도 되는지 확인 후 포함');   /* [v830] 미승인은 🟡 — 체크하면 파일에 들어감(승인취소 등은 그대로 ⛔) */
     else if (aprV !== '승인') add(o.red, '승인상태 ' + aprV + ' — 홈버튼에서 승인한 뒤 다시 열기');
+    if (o.late && aprV !== '승인') add(o.red, '예정일 지난 정산서는 승인된 것만 — 홈버튼에서 승인한 뒤 창 다시 열기');   /* [v847] */
+    if (o.late && !pd) { try {   /* [v847] 예정일 다음 날~어제 사이 신한 거래내역을 넣은 날만 출금 없음 확인 — 빈 날은 수동이체 여부를 사람이 확인 */
+      var vd8 = _bfPd(o.v), t8 = new Date(); t8.setHours(0, 0, 0, 0); var TPs = _stlxTxPers(), gapD = [];
+      var ymd8 = function(d){ return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); };
+      if (vd8) for (var d8 = new Date(vd8); d8 < t8; d8.setDate(d8.getDate() + 1)) { var y8 = ymd8(d8); if (!TPs.some(function(p){ return p && y8 >= String(p.p0) && y8 <= String(p.p1); })) gapD.push(y8); }
+      if (gapD.length) add(o.yel, '예정일(' + _stlxMd(o.v) + ') 뒤 신한 거래내역 없는 날 ' + gapD.length + '일(' + _stlxMd(gapD[0]) + (gapD.length > 1 ? '~' + _stlxMd(gapD[gapD.length - 1]) : '') + ') — 그 사이 수동이체로 보내지 않았는지 확인 후 포함');
+      else if (vd8) add(o.info, '예정일(' + _stlxMd(o.v) + ')~어제 신한 거래내역에 이 정산서 출금 없음');
+    } catch(_e47){ add(o.yel, '예정일 뒤 거래내역 확인 실패 — 수동이체 여부 확인 후 포함'); } }
     /* [v843] 승인취소 정산서인데 같은 계약·같은 달에 승인된 다른 정산서가 있으면(임대인 변경·재발행) 그쪽으로 지급 — 제외 목록에서 뺌 */
     if ((aprV === '승인취소' || aprV === '미승인') && H && H.map) {   /* [v846] 미승인도 — 같은 계약·같은 달 승인 정산서가 있으면 그쪽이 지급 대상, 미승인 쪽은 중복이라 표·파일에서 뺌 */
        try { var c0 = _normCno(o.cno), d0 = String(o.dtxt || '').replace(/\s/g, '');
@@ -9262,6 +9276,8 @@ function _stlxBuild(){
         var land = _stlxClean(h.landlord), rmT = _stlxRoomT(h.room || o.vroom), cnoM = _stlxIds(h.idsT)[0] || _stlxClean(h.cno);
         var vt = M.vac[cnoM] || M.vac[o.cno] || {}, tnm = _stlxTnm(o.tenant || h.tenant || vt.tenantName || vt.tenant1Name || '');
         var inM = _stlxInMemo(rmT), outM = _stlxOutMemo(cnoM, tnm);
+        var lm7 = o.late ? String(h.dtxt || o.dtxt || '').match(/(\d{1,2})월/) : null;   /* [v847] 지난 예정일 건 — 출금통장표시에 정산월(계약번호_11월분) */
+        if (lm7) { outM = cnoM + '_' + (+lm7[1]) + '월분'; if (_stlxB(outM) > 14) outM = _stlxOutMemo(cnoM, tnm); else add(o.info, '지난 예정일 건 — 출금통장표시 ' + outM); }
         if (!rmT) add(o.info, '호실 빈칸 — 입금통장표시는 "개런티즈"만');
         else if (inM !== '개런티즈_' + rmT) add(o.info, '입금통장표시 줄임 ' + inM);
         if (!tnm) add(o.info, '전차인명 없음 — 출금통장표시는 계약번호만');
