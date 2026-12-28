@@ -8018,6 +8018,7 @@ async function renderSettlementView(){
         ? kpi('대위변제금액 <span style="font-weight:400">(실행)</span>', won(subroX.amt), subroX.n+'건 · 기간 내 실지급 정산 중 임차인 미납 → KRG 선지급', '#FEF2F2','#A32D2D')
         + kpi('정산완료건수', doneS.n+'건', '기간 내 임대인 실지급(X열) 완료', '#F0FDF4','#166534')
         + kpi('정산완료금액', won(doneS.amt), '기간 내 임대인 지급 완료 (정산내역 T열)', '#F0FDF4','#166534')
+        + (sched.n ? kpi('⚠ 미지급 (기간 내 예정)', sched.n+'건 · '+won(sched.amt), '예정일이 지났는데 아직 지급 안 됨(미실행·실패)<br><span style="color:#B91C1C;font-weight:800;text-decoration:underline dotted;text-underline-offset:2px">💸 이 날짜로 정산 실행 준비 ›</span>', '#FEF2F2','#B91C1C').replace('<div style="', '<div onclick="stlx_open()" title="클릭 → 💸 정산 실행 준비 — 선택한 기간의 미지급 정산서로 신한 대량이체 파일" style="cursor:pointer;') : '')   /* [v849] 지난 기간 검색 — 미지급 남은 정산서도 정산 실행 준비로 */
         : kpi('대위변제금액 <span style="font-weight:400">(예정)</span>', won(subro.amt), subro.n+'건 · 정산예정 중 임차인 미납 → KRG 선지급 예정', '#FEF2F2','#A32D2D')
         + kpi('정산예정건수', sched.n+'건', '기간 내 정산예정일 · 미지급(미실행·실패·이체예약)'+(sched.rsvN?' · 이체예약 '+sched.rsvN+'건 포함':'')+(smOk?'':' · 판별불가')
             +(sched.lateN?'<br><span title="정산예정일이 오늘 이전인데 아직 미지급(미실행·실패)인 건 — 선택 기간과 무관" style="color:#B91C1C;font-weight:700">⚠ 예정일 경과 미지급 '+sched.lateN+'건 · '+won(sched.lateAmt)+'</span>':'')
@@ -9193,7 +9194,7 @@ function _stlxBuild(){
     else if (aprV === '미승인') add(o.yel, '승인상태 미승인 — 홈버튼 승인 전 · 지급해도 되는지 확인 후 포함');   /* [v830] 미승인은 🟡 — 체크하면 파일에 들어감(승인취소 등은 그대로 ⛔) */
     else if (aprV !== '승인') add(o.red, '승인상태 ' + aprV + ' — 홈버튼에서 승인한 뒤 다시 열기');
     if (o.late && aprV !== '승인') add(o.red, '예정일 지난 정산서는 승인된 것만 — 홈버튼에서 승인한 뒤 창 다시 열기');   /* [v847] */
-    if (o.late && !pd) { try {   /* [v847] 예정일 다음 날~어제 사이 신한 거래내역을 넣은 날만 출금 없음 확인 — 빈 날은 수동이체 여부를 사람이 확인 */
+    var vdP = _bfPd(o.v); if ((o.late || (vdP && vdP < today)) && !pd) { try {   /* [v849] 지난 날짜로 검색한 기간 안 건도 같은 거래내역 확인 */   /* [v847] 예정일 다음 날~어제 사이 신한 거래내역을 넣은 날만 출금 없음 확인 — 빈 날은 수동이체 여부를 사람이 확인 */
       var vd8 = _bfPd(o.v), t8 = new Date(); t8.setHours(0, 0, 0, 0); var TPs = _stlxTxPers(), gapD = [];
       var ymd8 = function(d){ return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); };
       if (vd8) for (var d8 = new Date(vd8); d8 < t8; d8.setDate(d8.getDate() + 1)) { var y8 = ymd8(d8); if (!TPs.some(function(p){ return p && y8 >= String(p.p0) && y8 <= String(p.p1); })) gapD.push(y8); }
