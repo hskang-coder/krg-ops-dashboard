@@ -9544,6 +9544,10 @@ function _stlxRawLoad(force){
     if (!llN0 && typeof loadLandlordAccounts === 'function') loadLandlordAccounts().then(go, go); else go();
   } catch(e){ X.rawState = 'fail'; X.rawErr = e.message || String(e); _stlxRender(); }
 }
+function _stlxSidCell(o, hb){   /* [v848] 정산서 번호 칸 — 번호 + 정산월·예정일 */
+  var t = String(o.dtxt || (hb && hb.dtxt) || ''), m = t.match(/(\d{1,2})월/), sub = (m ? (+m[1]) + '월분' : '') + (o.v ? (m ? ' · ' : '') + '예정 ' + _stlxMd(o.v) : '');
+  return _stlxE(o.sid || '') + (sub ? '<br><small style="color:#64748B">' + _stlxE(sub) + '</small>' : '');
+}
 function stlx_late(on){ if (!STLX) return; STLX.lateOn = !!on; _stlxBuild(); _stlxRender(); }
 function stlx_inc(sid, on){ if (!STLX) return; var o = (STLX.rows || []).filter(function(x){ return x.sid === sid; })[0]; STLX.inc[sid] = !!on; if (o) STLX.incSig[sid] = o.sig; _stlxBuild(); _stlxRender(); }
 function stlx_why(sid, el){ if (!STLX) return; STLX.why[sid] = String(el && el.value || ''); _stlxBuild(); _stlxRender(); var e2 = document.getElementById('stlxWhy_' + sid); if (e2) { e2.focus(); try { e2.setSelectionRange(e2.value.length, e2.value.length); } catch(_){ } } }
@@ -10241,7 +10245,7 @@ function _stlxRender(){   /* [v808] 정산서 = 이체 파일 — 대조 상태 
   /* 표 — 상태는 첫 사유 한 줄(마우스를 올리면 전체) */
   var TRIV = /통장표시 줄임|예금주≠임대인|앞자리 0 복원/;
   var allT = vis.filter(function(o){ return _stlxAllT(o, X, true); }), allOn = allT.length > 0 && allT.every(function(o){ return o.inc; });
-  h += '<div class="stlx-tw"><table class="stlx-t"><thead><tr><th><label class="stlx-all" title="보이는 행 전체 선택 · 🟡 확인 후 포함은 행마다(🟡 칸을 누른 뒤 전체 선택하면 🟡만)"><input type="checkbox" ' + (allOn ? 'checked ' : '') + (allT.length ? '' : 'disabled ') + 'onchange="stlx_incAll(this.checked)"> 전체</label></th><th>계약번호</th><th>임대인 · 호실</th><th>전차인</th><th class="r">정산금</th><th>은행 · 계좌</th><th>상태</th></tr></thead><tbody>'
+  h += '<div class="stlx-tw"><table class="stlx-t"><thead><tr><th><label class="stlx-all" title="보이는 행 전체 선택 · 🟡 확인 후 포함은 행마다(🟡 칸을 누른 뒤 전체 선택하면 🟡만)"><input type="checkbox" ' + (allOn ? 'checked ' : '') + (allT.length ? '' : 'disabled ') + 'onchange="stlx_incAll(this.checked)"> 전체</label></th><th>계약번호</th><th>정산서 번호</th><th>임대인 · 호실</th><th>전차인</th><th class="r">정산금</th><th>은행 · 계좌</th><th>상태</th></tr></thead><tbody>'
     + (vis.map(function(o){
         var hb = o.hb || {}, sq = _stlxE(o.sid).replace(/'/g, ''), c = cat(o);
         var memo = o.info.filter(function(t){ return !TRIV.test(t); });
@@ -10258,10 +10262,10 @@ function _stlxRender(){   /* [v808] 정산서 = 이체 파일 — 대조 상태 
         else st = '<span class="stlx-ok">✅ 이체</span>';
         if (c !== 'out' && c !== 'wait' && memo.length) st += ' <span class="memo">📝 ' + _stlxE(memo[0]) + (memo.length > 1 ? ' 외 ' + (memo.length - 1) : '') + '</span>';
         var box = (c === 'out' && !o.canInc) ? '<span class="stlx-no">—</span>' : '<input type="checkbox" ' + (c === 'out' ? 'title="오입금 후보 — 확인한 뒤 체크하면 파일에 들어감" ' : '') + (o.inc ? 'checked ' : '') + (o.canInc ? '' : 'disabled ') + 'onchange="stlx_inc(\'' + sq + '\',this.checked)">';
-        return '<tr class="' + (paidOk ? 'paid' : (c === 'in' ? '' : c)) + '"><td>' + box + '</td><td>' + _stlxE(o.cno) + '</td><td>' + _stlxE(hb.landlord || o.landlord || '') + ' ' + _stlxE(hb.room || o.room || o.vroom || '') + '</td><td>' + _stlxE(o.tenant || '') + '</td>'
+        return '<tr class="' + (paidOk ? 'paid' : (c === 'in' ? '' : c)) + '"><td>' + box + '</td><td>' + _stlxE(o.cno) + '</td><td>' + _stlxSidCell(o, hb) + '</td><td>' + _stlxE(hb.landlord || o.landlord || '') + ' ' + _stlxE(hb.room || o.room || o.vroom || '') + '</td><td>' + _stlxE(o.tenant || '') + '</td>'
           + '<td class="r">' + _stlxWon(o.amt) + '</td><td>' + _stlxE(String(hb.bank || '').replace(/은행$/, '')) + (hb.acctD ? ' ••' + _stlxE(hb.acctD.slice(-4)) : '') + '</td>'
           + '<td class="st' + (st.indexOf('class="memo"') >= 0 ? ' more' : '') + '" title="' + _stlxE(tip) + '" onclick="this.classList.toggle(\'open\')">' + st + '</td></tr>';   /* [v828] 눌러서 자세히 */
-      }).join('') || '<tr><td colspan="7" class="stlx-empty">' + (X.rawState === 'loading' ? 'rawdata 읽는 중…' : '해당 행이 없습니다') + '</td></tr>')
+      }).join('') || '<tr><td colspan="8" class="stlx-empty">' + (X.rawState === 'loading' ? 'rawdata 읽는 중…' : '해당 행이 없습니다') + '</td></tr>')
     + '</tbody></table></div>';
   /* 확인 1개 + 받기 */
   var allChk = X.human[0] && X.human[1] && X.human[2] && X.human[3];
