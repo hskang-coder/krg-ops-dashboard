@@ -9284,8 +9284,9 @@ function _stlxBuild(){
         if (!tnm) add(o.info, '전차인명 없음 — 출금통장표시는 계약번호만');
         else if (outM !== cnoM + '_' + tnm) add(o.info, '출금통장표시 줄임 ' + outM);
         if (holder && land && holder.replace(/\s/g, '') !== land.replace(/\s/g, '')) add(o.info, '예금주≠임대인');
-        var cnoOut = _stlxClean(h.cno); if (!cnoOut) add(o.red, '계약번호 없음'); else if (_stlxB(cnoOut) > 32) add(o.red, '계약번호 32바이트 초과');
-        o.out = { bank: code, acct: h.acctD, holder: _stlxCut(holder, 20), amt: String(Math.round(h.amt || 0)), outM: outM, inM: inM, code: cnoOut, memo: '정산서', key: key, bankName: h.bank, holderFull: holder };
+        var cnoOut = _stlxClean(h.cno); if (!cnoOut) add(o.red, '계약번호 없음');
+        var sidOut = _stlxClean(o.sid || h.sid); if (!sidOut) add(o.red, '정산서 번호 없음 — 입금인코드 빈칸'); else if (_stlxB(sidOut) > 32) add(o.red, '정산서 번호 32바이트 초과');   /* [v856] 입금인코드 = 정산서 번호(계약번호 → 정산서 번호) */
+        o.out = { bank: code, acct: h.acctD, holder: _stlxCut(holder, 20), amt: String(Math.round(h.amt || 0)), outM: outM, inM: inM, code: sidOut, cno: cnoOut, memo: '정산서', key: key, bankName: h.bank, holderFull: holder };
       }
     }
     if (o.alt) { (X.altRows || (X.altRows = [])).push(o); return; }   /* [v843·v846] 같은 계약·같은 달 승인 정산서로 대체된 승인취소·미승인 정산서는 표·파일에서 뺌 */
@@ -9606,7 +9607,7 @@ function stlx_bank(){
   Object.keys(hist).forEach(function(k){ if (!hist[k] || !(hist[k].t > lim)) delete hist[k]; });
   rows.forEach(function(o){ hist[o.sid] = { b: batch, t: t0, a: Math.round(o.hb.amt), c: o.cno }; });
   STX.uact = Date.now();   /* [v831] 받은 직후 공유 보내기 — 처음이면 PIN 묻기 */
-  var bl = _stlxBatchesL(); bl.push({ id: batch, t: t0, n: S.n, amt: S.amt, file: fname, rows: rows.map(function(o){ return { sid: o.sid, cno: o.out.code, key: o.out.key, amt: +o.out.amt, d: o.dtxt, m: o.out.outM /* [v809] 출금통장표시 — 거래내역 대사 */ }; }) });   /* [v831] 이 PC 것만 30개 */
+  var bl = _stlxBatchesL(); bl.push({ id: batch, t: t0, n: S.n, amt: S.amt, file: fname, rows: rows.map(function(o){ return { sid: o.sid, cno: o.out.cno || o.out.code /* [v856] 입금인코드가 정산서 번호로 바뀌어 계약번호는 따로 */, key: o.out.key, amt: +o.out.amt, d: o.dtxt, m: o.out.outM /* [v809] 출금통장표시 — 거래내역 대사 */ }; }) });   /* [v831] 이 PC 것만 30개 */
   if (!_stlxLSset('stlx_hist_v1', hist) || !_stlxLSset('stlx_batch_v1', bl.slice(-30))) { X.msg = '⛔ 출력 기록을 저장하지 못해 출력하지 않습니다'; _stlxRender(); return; }
   try { XLSX.writeFile(wb, fname, { bookType: 'xlsx' }); }
   catch(e){ X.msg = '⛔ 파일을 만들지 못했습니다: ' + e.message + ' — 기록은 남았으니, 다시 받으려면 앞서 받음에서 [다시 넣기]'   /* [v808] */; _stlxRender(); return; }
@@ -9934,13 +9935,14 @@ function _stlxResFile0(inp, f){
       for (var r = hi + 1; r < A.length; r++) {
         var row = A[r] || []; var code = _normCno(_stlxId(row[c.code])); if (!code) continue;
         var key = String(row[c.key] == null ? '' : row[c.key]).trim(), amt = _stlxNum(row[c.amt]), stt = String(row[c.st] == null ? '' : row[c.st]).trim(), wy = c.why >= 0 ? String(row[c.why] == null ? '' : row[c.why]).trim() : '';
-        var cand = pool.filter(function(p){ return !p.used && p.cno === code && p.key === key && p.amt === amt; });
+        var cand = pool.filter(function(p){ return !p.used && p.sid != null && _normCno(String(p.sid)) === code && p.amt === amt; });   /* [v856] 새 파일: 입금인코드 = 정산서 번호 */
+        if (!cand.length) cand = pool.filter(function(p){ return !p.used && p.cno === code && p.key === key && p.amt === amt; });   /* 예전 파일: 입금인코드 = 계약번호 */
         if (cand.length > 1) { var cs1 = {}; cand.forEach(function(p){ cs1[p.sid] = 1; }); if (Object.keys(cs1).length === 1) { cand.forEach(function(p){ p.used = true; }); cand = [cand[cand.length - 1]]; } }   /* [v808] 다시 받은 같은 정산서 */
         var tx = stt + ' ' + wy, res = /불능|오류|실패|에러|거절|취소/.test(tx) ? '실패' : (/정상|성공|완료/.test(tx) ? '성공' : '미확인');
         if (cand.length !== 1) res = '미확인';
         if (cand.length === 1) cand[0].used = true;
         if (res === '성공') ok++; else if (res === '실패') ng++; else un++;
-        out.push({ b: cand.length === 1 ? cand[0].b : '', sid: cand.length === 1 ? cand[0].sid : '', cno: code, key: key, amt: amt, d: cand.length === 1 ? cand[0].d : key, res: res, why: (cand.length !== 1 ? (cand.length ? '같은 조건 ' + cand.length + '건 — 직접 확인' : '출력 기록에 없음') + ' · ' : '') + (wy || stt), cs: cand.map(function(p){ return String(p.sid); }) });   /* [v825] cs */
+        out.push({ b: cand.length === 1 ? cand[0].b : '', sid: cand.length === 1 ? cand[0].sid : '', cno: cand.length === 1 ? cand[0].cno : code, key: key, amt: amt, d: cand.length === 1 ? cand[0].d : key, res: res, why: (cand.length !== 1 ? (cand.length ? '같은 조건 ' + cand.length + '건 — 직접 확인' : '출력 기록에 없음') + ' · ' : '') + (wy || stt), cs: cand.map(function(p){ return String(p.sid); }) });   /* [v825] cs */
       }
       /* [v808] 지급 기록 — 성공 건(출력 기록과 1:1로 맞은 것만)을 이 브라우저에 남겨 다음부터 자동 제외 */
       var paid = _stlxPaidAll(), pday = _stlxYmd(new Date()), pn = 0, plim = Date.now() - 400 * 864e5;
