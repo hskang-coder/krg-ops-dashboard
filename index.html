@@ -427,6 +427,8 @@ body { font-family: 'Apple SD Gothic Neo','Noto Sans KR',sans-serif; background:
 .crx-chip.crx-chk.chk-cms { background:#EEF2FF; color:#4338CA; }
 .crx-chip.crx-chk.chk-past { background:#F1F5F9; color:#64748B; }
 .crx-chip.crx-chk.chk-check { background:#FEF3C7; color:#92400E; }
+.crx-chip.crx-newno { background:#EEF2FF; color:#3730A3; }   /* [v858] 개런티즈 신번호 칩 */
+.stq-newno { font-size:10.5px; color:#3730A3; background:#EEF2FF; padding:1px 6px; border-radius:6px; margin-left:4px; white-space:nowrap; }
 .crx-cond-cell { background:#F8FAFC; border-radius:8px; padding:9px 12px; }
 .crx-cond-cell .l { font-size:10px; color:#94A3B8; font-weight:600; margin-bottom:3px; }
 .crx-cond-cell .v { font-size:13.5px; font-weight:700; color:#4338CA; }
@@ -3895,6 +3897,34 @@ function _coBadge775(c){
     return ' <span style="font-size:10.5px;font-weight:700;color:#7C3AED;white-space:nowrap">(공동계약자 ' + e + ')</span>';
   } catch(_){ return ''; }
 }
+/* [v858] 구번호(홈버튼·7.0) ↔ 신번호(개런티즈) 대응 — OD '번호대응(Raw DATA)' 탭(숫자만: 구분·구번호·신번호·구계약번호)
+   계약·청구·정산 어느 번호로 넣어도 같은 건을 찾음 · 정산번호는 구·신 숫자가 겹칠 수 있어 양쪽을 함께 보여 줌 */
+var GSNO = { st: '', n: 0, p: null, ctrN2O: {}, ctrO2N: {}, billN2O: {}, billO2N: {}, billCtr: {}, setN2O: {}, setO2N: {}, setCtr: {} };
+function _gsNoS(v){ var s = String(v == null ? '' : v).replace(/[,\s]/g, '').replace(/\.0+$/, ''); return /^\d+$/.test(s) ? String(+s) : ''; }
+function gsNoLoad(){
+  if (GSNO.p) return GSNO.p;
+  GSNO.st = 'loading';
+  GSNO.p = fetchSheetByName('번호대응(Raw DATA)').then(function(g){
+    var rows = gvizToObjects(g) || [];
+    rows.forEach(function(r){
+      var k = String(r['구분'] == null ? '' : r['구분']).trim(), o = _gsNoS(r['구번호']), n = _gsNoS(r['신번호']), c = _gsNoS(r['구계약번호']);
+      if (!n) return;
+      if (k === '계약') { if (o) { GSNO.ctrN2O[n] = o; GSNO.ctrO2N[o] = n; } }
+      else if (k === '청구') { if (o) { GSNO.billN2O[n] = o; GSNO.billO2N[o] = n; } if (c) { GSNO.billCtr[n] = c; if (o) GSNO.billCtr[o] = c; } }
+      else if (k === '정산') { if (o) { GSNO.setN2O[n] = o; GSNO.setO2N[o] = n; } if (c) GSNO.setCtr[n] = c; }
+    });
+    GSNO.n = rows.length; GSNO.st = rows.length ? 'ok' : 'empty';
+  }).catch(function(e){ GSNO.st = 'fail'; GSNO.p = null; console.warn('번호대응 읽기 실패', e); });
+  return GSNO.p;
+}
+function gsCtrNew(o){ return GSNO.ctrO2N[_gsNoS(o)] || ''; }
+function _gsCtrTag858(o){ var n = gsCtrNew(o); return n ? '<span class="crx-chip crx-newno" title="개런티즈 계약번호(신번호) — 이 번호로도 검색됩니다">신 ' + n + '</span>' : ''; }
+function _gsSetTag858(sid){ var n = GSNO.setO2N[_gsNoS(sid)]; return n ? ' <span class="stq-newno" title="개런티즈 정산번호(신번호)">신 ' + n + '</span>' : ''; }
+function _gsCtrCands858(q){   /* 숫자 → 구 계약번호 후보: 개런티즈 계약번호 · 청구번호(구 납부번호·신 청구번호) · 개런티즈 정산번호 */
+  q = _gsNoS(q); if (!q) return [];
+  var out = []; [GSNO.ctrN2O[q], GSNO.billCtr[q], GSNO.setCtr[q]].forEach(function(x){ if (x && out.indexOf(x) < 0) out.push(x); });
+  return out;
+}
 function searchContract() {
   const q = document.getElementById('crInput').value.trim();
   const el = document.getElementById('crResult');
@@ -3906,6 +3936,16 @@ function searchContract() {
     return;
   }
   if (!q) return;
+  /* [v858] 숫자인데 구 계약번호에 없으면 → 개런티즈 번호(계약·청구·정산)나 구 납부번호로 구 계약번호를 찾아 보여 줌 */
+  var _gsC858 = [];
+  if (crMode === 'no' && /^\d+$/.test(q) && !contractRawData.some(function(r){ return String(r['계약번호']||'').trim() === q; })) {
+    if (GSNO.st === 'ok') _gsC858 = _gsCtrCands858(q);
+    else if (GSNO.st !== 'fail' && GSNO.st !== 'empty') {
+      el.innerHTML = '<div class="cr-empty">📡 개런티즈 번호 대응표 읽는 중… 끝나면 바로 찾습니다</div>';
+      gsNoLoad().then(function(){ if (GSNO.st === 'ok' && document.getElementById('crInput').value.trim() === q) searchContract(); });
+      return;
+    }
+  }
 
   // [v213] 계약번호 탭은 자동 감지: 숫자면 계약번호, 한글이면 임(전)차인명으로 검색
   // 한글 검색은 2글자 이상 필요
@@ -3920,7 +3960,9 @@ function searchContract() {
   }
 
   let matches = [];
-  if (crMode === 'no') {
+  if (crMode === 'no' && _gsC858.length) {   /* [v858] 신번호·청구번호로 찾은 구 계약 */
+    matches = contractRawData.filter(r => _gsC858.indexOf(String(r['계약번호']||'').trim()) >= 0);
+  } else if (crMode === 'no') {
     if (isNumericQ) {
       // 1) 계약번호 검색 (완전일치 또는 포함)
       matches = contractRawData.filter(r =>
@@ -4551,6 +4593,7 @@ function dlqCmsBadgeFilter(v){
 }
 /* [v807.1] 페이지를 열 때 미리 불러오기 시작 — 연체관리 탭을 누를 때는 대부분 준비 완료 */
 setTimeout(function(){ try { _crmBadgeLoad(); } catch(_){} }, 0);
+setTimeout(function(){ try { gsNoLoad(); } catch(_){} }, 3000);   /* [v858] 번호대응 미리 읽기 */
 /* [v857] 잔여기간 → 'N개월' — 시트에서 날짜 서식으로 바뀐 칸(1899/12/31 등)은 일련번호로 되돌려 개월 수로 표시 */
 function _remainMonths857(v){
   var s = String(v == null ? '' : v).trim();
@@ -8851,6 +8894,12 @@ function stq_html_(src){
   if (src.loading) { stq_waitRaw_(); return '<div class="stq-panel"><div class="stq-empty">정산관리 rawdata 읽는 중(창 열 때 새로 읽음)… 끝나면 바로 찾습니다</div></div>'; }
   if (stx_on() && !STX.p && STX.st !== 'fail' && (STX.st !== 'ok' || Date.now() - STX.at > 60000)) stx_load().then(function(){ stq_render(); });   /* 신한 이체 칸 — 공유 기록을 새로 */
   var I = stq_idx_(src), M = stq_find_(I, q), today = new Date(); today.setHours(0, 0, 0, 0);
+  if (/^\d+$/.test(q)) {   /* [v858] 개런티즈 신번호(정산·계약·청구)로 넣어도 구번호 정산서를 함께 찾음 — 같은 숫자가 구·신 양쪽에 있으면 둘 다 */
+    if (GSNO.st === 'ok') {
+      var _q8 = _gsNoS(q), _alt8 = [GSNO.setN2O[_q8], GSNO.ctrN2O[_q8], GSNO.billCtr[_q8]].filter(function(x, i, a){ return x && x !== _q8 && a.indexOf(x) === i; });
+      _alt8.forEach(function(a){ stq_find_(I, a).forEach(function(s){ if (M.indexOf(s) < 0) M.push(s); }); });
+    } else if (GSNO.st !== 'fail' && GSNO.st !== 'empty') gsNoLoad().then(function(){ if (GSNO.st === 'ok') stq_render(); });
+  }
   var P = _stlxPaidAll(), F = _stlxFlags(), TP = _stlxTxPers(), HI = _stlxHist();
   var R = M.map(function(s){ return { s: s, r: stq_st_(s, P, F, TP, HI, today) }; });
   var qd = /^[\d\s-]+$/.test(q) ? q.replace(/\D/g, '') : '', ex = function(x){ return (qd && (x.s.cno === qd || x.s.sid === qd)) ? 1 : 0; };
@@ -8869,7 +8918,7 @@ function stq_html_(src){
   h += '<div class="stq-tw"><table class="stq-t"><thead><tr><th title="홈버튼 정산상태(정산관리 rawdata) 그대로 — 실제 지급 여부는 신한 대량이체 입금 칸">정산 상태 (홈버튼)</th><th>정산서</th><th>예정일 · 완료일</th><th>계약번호</th><th>임대인 · 호실</th><th>전차인</th><th style="text-align:right">정산금</th><th title="정산계좌 — 정산관리 rawdata(홈버튼) 기준 · 계좌는 끝 4자리만">은행 · 계좌</th><th>신한 대량이체 입금 (거래내역 기준)</th><th>정산서 번호</th></tr></thead><tbody>';   /* [v836] 정산 상태 (홈버튼) · [v837] 은행 · 계좌 */
   V.slice(0, STQ.lim).forEach(function(x){
     var s = x.s, r = x.r;
-    h += '<tr><td>' + stq_stH_(r) + '</td><td>' + _stlxE(String(s.dtxt || s.mon || '').replace(/\s*정산서\s*$/, '')) + '</td><td>' + stq_dateH_(s, r) + '</td><td>' + _stlxE(s.cno) + '</td>'
+    h += '<tr><td>' + stq_stH_(r) + '</td><td>' + _stlxE(String(s.dtxt || s.mon || '').replace(/\s*정산서\s*$/, '')) + _gsSetTag858(s.sid) /* [v858] */ + '</td><td>' + stq_dateH_(s, r) + '</td><td>' + _stlxE(s.cno) + '</td>'
       + '<td>' + _stlxE(String((s.landlord || '') + ' ' + (s.room || '')).trim()) + '</td><td>' + _stlxE(s.tenant || '') + '</td><td class="r">' + _stlxWon(s.amt) + '</td><td>' + stq_bkH_(s) + '</td><td>' + stq_txH_(r) + '</td><td class="stq-sub">' + _stlxE(s.sid || '') + '</td></tr>';
   });
   h += '</tbody></table></div>';
@@ -10907,7 +10956,7 @@ function renderContractRecord(c, payments, responses = []) {
       <div>
         <div style="font-size:11px;color:#94A3B8;font-weight:600;margin-bottom:4px">계약번호 · 계약자</div>
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-          <span class="cr-contract-no">${c['계약번호']}</span><!-- [v560.1] 계약번호를 맨 앞으로 -->
+          <span class="cr-contract-no">${c['계약번호']}</span><!-- [v560.1] 계약번호를 맨 앞으로 -->${_gsCtrTag858(c['계약번호'])}<!-- [v858] 개런티즈 신번호 -->
           <span style="font-size:20px;font-weight:800;color:#0F172A">${(function(){ /* [v551.6] 주계약자 + 부계약자(공동전차인/연대보증인) 표기 */
             let v=null; try{ v=(Array.isArray(vacancyRawData)?vacancyRawData:[]).find(x=>String(x.no||'').trim()===String(c['계약번호']||'').trim())||null; }catch(e){}
             let n=String(fmt(c['임차인명'])||'').trim(); if(!n||n==='—'||n==='-') n=(v&&(v.tenant1Name||v.tenantName))||'—';
