@@ -428,6 +428,8 @@ body { font-family: 'Apple SD Gothic Neo','Noto Sans KR',sans-serif; background:
 .crx-chip.crx-chk.chk-past { background:#F1F5F9; color:#64748B; }
 .crx-chip.crx-chk.chk-check { background:#FEF3C7; color:#92400E; }
 .crx-chip.crx-newno { background:#EEF2FF; color:#3730A3; }   /* [v858] 개런티즈 신번호 칩 */
+.gsno-banner { font-size:12px; color:#3730A3; background:#EEF2FF; border:1px solid #C7D2FE; border-radius:8px; padding:7px 12px; margin:0 0 10px; }   /* [v859] */
+.gsno-banner a { color:#4338CA; font-weight:700; text-decoration:underline; cursor:pointer; }
 .stq-newno { font-size:10.5px; color:#3730A3; background:#EEF2FF; padding:1px 6px; border-radius:6px; margin-left:4px; white-space:nowrap; }
 .crx-cond-cell { background:#F8FAFC; border-radius:8px; padding:9px 12px; }
 .crx-cond-cell .l { font-size:10px; color:#94A3B8; font-weight:600; margin-bottom:3px; }
@@ -3925,6 +3927,20 @@ function _gsCtrCands858(q){   /* 숫자 → 구 계약번호 후보: 개런티�
   var out = []; [GSNO.ctrN2O[q], GSNO.billCtr[q], GSNO.setCtr[q]].forEach(function(x){ if (x && out.indexOf(x) < 0) out.push(x); });
   return out;
 }
+function _gsCtrKinds859(q){   /* [v859] 숫자 → [{k:'계약'|'청구'|'정산', to:구 계약번호}] — 계약번호 우선, 같은 계약은 한 번만 */
+  q = _gsNoS(q); if (!q) return [];
+  var out = [], seen = {};
+  [['계약', GSNO.ctrN2O[q]], ['청구', GSNO.billCtr[q]], ['정산', GSNO.setCtr[q]]].forEach(function(x){ if (x[1] && !seen[x[1]]) { seen[x[1]] = 1; out.push({ k: x[0], to: x[1] }); } });
+  return out;
+}
+function _gsBanner859(cno){
+  var H = window._gsHit859; if (!H || !H.list.length || H.list[0].to !== cno) return;
+  setTimeout(function(){
+    var el = document.getElementById('crResult'); if (!el || el.querySelector('.gsno-banner')) return;
+    var f = H.list[0], oth = H.list.slice(1).map(function(o){ return ' · 같은 숫자의 ' + o.k + '번호 → <a onclick="window._gsHit859=null;selectContractRow(\'' + o.to + '\')">계약 ' + o.to + '</a>'; }).join('');
+    el.insertAdjacentHTML('afterbegin', '<div class="gsno-banner">🔁 <b>' + H.q + '</b> = ' + (f.k === '청구' && H.q.length >= 6 ? '홈버튼 납부번호' : '개런티즈 ' + f.k + '번호') + ' → 구 계약번호 <b>' + f.to + '</b>' + oth + '</div>');
+  }, 60);
+}
 function searchContract() {
   const q = document.getElementById('crInput').value.trim();
   const el = document.getElementById('crResult');
@@ -3937,9 +3953,9 @@ function searchContract() {
   }
   if (!q) return;
   /* [v858] 숫자인데 구 계약번호에 없으면 → 개런티즈 번호(계약·청구·정산)나 구 납부번호로 구 계약번호를 찾아 보여 줌 */
-  var _gsC858 = [];
+  var _gsC858 = []; window._gsHit859 = null;   /* [v859] */
   if (crMode === 'no' && /^\d+$/.test(q) && !contractRawData.some(function(r){ return String(r['계약번호']||'').trim() === q; })) {
-    if (GSNO.st === 'ok') _gsC858 = _gsCtrCands858(q);
+    if (GSNO.st === 'ok') { var _k859 = _gsCtrKinds859(q); _gsC858 = _k859.length ? [_k859[0].to] : []; window._gsHit859 = _k859.length ? { q: q, list: _k859 } : null; }   /* [v859] 계약번호 우선 */
     else if (GSNO.st !== 'fail' && GSNO.st !== 'empty') {
       el.innerHTML = '<div class="cr-empty">📡 개런티즈 번호 대응표 읽는 중… 끝나면 바로 찾습니다</div>';
       gsNoLoad().then(function(){ if (GSNO.st === 'ok' && document.getElementById('crInput').value.trim() === q) searchContract(); });
@@ -4041,6 +4057,7 @@ function searchContract() {
   }
   if (matches.length === 1) {
     selectContractRow(String(matches[0]['계약번호']).trim());
+    _gsBanner859(String(matches[0]['계약번호']).trim());   /* [v859] 신번호로 찾았으면 안내줄 */
   } else {
     renderSearchResultList(matches);
   }
